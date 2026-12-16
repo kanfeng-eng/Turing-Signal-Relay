@@ -1,0 +1,40 @@
+{
+  "seasonId": "season-2-poem-4.0.0",
+  "seasonTitle": "第二赛季 · poem-4.0.0 基准试炼",
+  "reservedOfficialTeamId": "0000000000000000000000000000a1ff",
+  "bots": [
+    {
+      "botKey": "boss-poem-4.0.0",
+      "role": "boss",
+      "dimension": 0,
+      "tier": 0,
+      "dimensionCode": "BOSS",
+      "dimensionName": "赛季总关主 · poem-4.0.0",
+      "slug": "poem-4.0.0",
+      "tierName": "赛季 Boss",
+      "targetBand": "全池 Top 92%",
+      "summary": "均衡无偏科官方基模（正面击败即记入匿名破关榜）。",
+      "teamId": "0000000000000000000000000000a1ff",
+      "submissionId": null,
+      "defaultSeed": 1000000007
+    },
+    { "botKey": "ex-d1-t1-vanguard", "role": "examiner", "dimension": 1, "tier": 1, "dimensionCode": "DIM.01", "dimensionName": "破阵 · 正面攻坚", "slug": "vanguard", "tierName": "一阶 · 砥砺", "targetBand": "~30%", "summary": "4 单位常规抢点", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d1-t2-vanguard", "role": "examiner", "dimension": 1, "tier": 2, "dimensionCode": "DIM.01", "dimensionName": "破阵 · 正面攻坚", "slug": "vanguard", "tierName": "二阶 · 精锐", "targetBand": "~65%", "summary": "6 单位准时波次压进", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d1-t3-vanguard", "role": "examiner", "dimension": 1, "tier": 3, "dimensionCode": "DIM.01", "dimensionName": "破阵 · 正面攻坚", "slug": "vanguard", "tierName": "三阶 · 宗师", "targetBand": "~90%", "summary": "7 单位极速满压 + 1800 破僵", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d2-t1-relay",    "role": "examiner", "dimension": 2, "tier": 1, "dimensionCode": "DIM.02", "dimensionName": "星驿 · 极速信网", "slug": "relay",    "tierName": "一阶 · 砥砺", "targetBand": "~30%", "summary": "单桥基础邮差", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d2-t2-relay",    "role": "examiner", "dimension": 2, "tier": 2, "dimensionCode": "DIM.02", "dimensionName": "星驿 · 极速信网", "slug": "relay",    "tierName": "二阶 · 精锐", "targetBand": "~65%", "summary": "双桥 + 密信 + 单通信员运营", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d2-t3-relay",    "role": "examiner", "dimension": 2, "tier": 3, "dimensionCode": "DIM.02", "dimensionName": "星驿 · 极速信网", "slug": "relay",    "tierName": "三阶 · 宗师", "targetBand": "~90%", "summary": "三桥 + 瞬达中继 + 双通信员扫信", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d3-t1-backbone", "role": "examiner", "dimension": 3, "tier": 1, "dimensionCode": "DIM.03", "dimensionName": "铁脊 · 断链抗压", "slug": "backbone", "tierName": "一阶 · 砥砺", "targetBand": "~30%", "summary": "单通信员浅层骚扰", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d3-t2-backbone", "role": "examiner", "dimension": 3, "tier": 2, "dimensionCode": "DIM.03", "dimensionName": "铁脊 · 断链抗压", "slug": "backbone", "tierName": "二阶 · 精锐", "targetBand": "~65%", "summary": "波次切链 + k=2 + 8962 断网", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d3-t3-backbone", "role": "examiner", "dimension": 3, "tier": 3, "dimensionCode": "DIM.03", "dimensionName": "铁脊 · 断链抗压", "slug": "backbone", "tierName": "三阶 · 宗师", "targetBand": "~90%", "summary": "精准波次切链 + 双链堡垒 + 8962", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d4-t1-tempest",  "role": "examiner", "dimension": 4, "tier": 1, "dimensionCode": "DIM.04", "dimensionName": "逆风 · 雷暴突围", "slug": "tempest",  "tierName": "一阶 · 砥砺", "targetBand": "~30%", "summary": "常规抗风暴布链", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d4-t2-tempest",  "role": "examiner", "dimension": 4, "tier": 2, "dimensionCode": "DIM.04", "dimensionName": "逆风 · 雷暴突围", "slug": "tempest",  "tierName": "二阶 · 精锐", "targetBand": "~65%", "summary": "3600 风暴前窗口压制 + 密信狙击", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d4-t3-tempest",  "role": "examiner", "dimension": 4, "tier": 3, "dimensionCode": "DIM.04", "dimensionName": "逆风 · 雷暴突围", "slug": "tempest",  "tierName": "三阶 · 宗师", "targetBand": "~90%", "summary": "中继占位压制 + 风暴前割链", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d5-t1-gambit",   "role": "examiner", "dimension": 5, "tier": 1, "dimensionCode": "DIM.05", "dimensionName": "奇正 · 双翼博弈", "slug": "gambit",   "tierName": "一阶 · 砥砺", "targetBand": "~30%", "summary": "静态 4+2 偏翼", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d5-t2-gambit",   "role": "examiner", "dimension": 5, "tier": 2, "dimensionCode": "DIM.05", "dimensionName": "奇正 · 双翼博弈", "slug": "gambit",   "tierName": "二阶 · 精锐", "targetBand": "~65%", "summary": "6+0 游击 + 公路转翼", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d5-t3-gambit",   "role": "examiner", "dimension": 5, "tier": 3, "dimensionCode": "DIM.05", "dimensionName": "奇正 · 双翼博弈", "slug": "gambit",   "tierName": "三阶 · 宗师", "targetBand": "~90%", "summary": "非对称 Blotto + 重兵翼反读破僵", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d6-t1-duelist",  "role": "examiner", "dimension": 6, "tier": 1, "dimensionCode": "DIM.06", "dimensionName": "孤锋 · 决战单挑", "slug": "duelist",  "tierName": "一阶 · 砥砺", "targetBand": "~30%", "summary": "单链基础决战", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d6-t2-duelist",  "role": "examiner", "dimension": 6, "tier": 2, "dimensionCode": "DIM.06", "dimensionName": "孤锋 · 决战单挑", "slug": "duelist",  "tierName": "二阶 · 精锐", "targetBand": "~65%", "summary": "k=2 双中继决战", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 },
+    { "botKey": "ex-d6-t3-duelist",  "role": "examiner", "dimension": 6, "tier": 3, "dimensionCode": "DIM.06", "dimensionName": "孤锋 · 决战单挑", "slug": "duelist",  "tierName": "三阶 · 宗师", "targetBand": "~90%", "summary": "7 路独立直连防守 + 同步齐射", "teamId": "0000000000000000000000000000a1ff", "submissionId": null, "defaultSeed": 1000000007 }
+  ]
+}

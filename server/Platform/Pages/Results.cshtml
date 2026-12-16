@@ -2,8 +2,23 @@
 @model ResultsModel
 @{ ViewData["Title"] = "比赛结果"; }
 <h1>比赛结果</h1>
+
+@if (!string.IsNullOrEmpty(Model.RematchError))
+{
+  <div class="alert-err" role="alert">@Model.RematchError</div>
+}
+
 @if (Model.Selected is { } match) {
-<p class="match-id">@match.Id · @ResultsModel.StatusLabel(match.Status)</p>
+<div class="match-actions-bar">
+  <div>
+    <p class="match-id">@match.Id · @ResultsModel.StatusLabel(match.Status)</p>
+    <p class="feat-meta">@Model.Teams.GetValueOrDefault(match.TeamAId, match.TeamAId) vs @Model.Teams.GetValueOrDefault(match.TeamBId, match.TeamBId)</p>
+  </div>
+  <form method="post" asp-page-handler="Rematch" class="inline-form">
+    <input type="hidden" name="matchId" value="@match.Id">
+    <button type="submit" class="btn-inline">再来一次</button>
+  </form>
+</div>
 <p>@match.Diagnostic</p>
 @if (Model.Series is { } series) {
 <section class="scores">
@@ -25,7 +40,70 @@
 @if (Model.SpectatorToken.Length > 0) { <label for="spectator-token">观战令牌</label><textarea id="spectator-token" readonly rows="4">@Model.SpectatorToken</textarea> }
 </article>
 }
-<div class="table-wrap"><table><caption>最近100场有权查看的比赛</caption><thead><tr><th>比赛</th><th>双方队伍</th><th>状态</th><th>创建时间（北京时间）</th></tr></thead><tbody>
-@foreach (var item in Model.Matches) { <tr><td><a class="download" asp-page="/Results" asp-route-id="@item.Id">@item.Id</a></td><td>@Model.Teams[item.TeamAId] / @Model.Teams[item.TeamBId]</td><td>@ResultsModel.StatusLabel(item.Status)</td><td>@item.CreatedUtc.AddHours(8).ToString("yyyy-MM-dd HH:mm:ss")</td></tr> }
+
+@if (Model.PendingInvitations.Count > 0)
+{
+  <section class="feat-section" aria-label="待处理再来一次约战">
+    <div class="feat-head">
+      <div>
+        <p class="feat-kicker">PENDING REMATCH INVITATIONS</p>
+        <h2>待处理约战邀请（@Model.PendingInvitations.Count）</h2>
+      </div>
+      <p class="feat-meta">接受后自动使用双方最新可用版本排队开赛</p>
+    </div>
+    <div class="invite-list">
+      @foreach (var inv in Model.PendingInvitations)
+      {
+        string fromName = Model.Teams.GetValueOrDefault(inv.FromTeamId, inv.FromTeamId);
+        string toName = Model.Teams.GetValueOrDefault(inv.ToTeamId, inv.ToTeamId);
+        bool isIncoming = Model.ViewerTeamId != null && inv.ToTeamId == Model.ViewerTeamId;
+        bool isOutgoing = Model.ViewerTeamId != null && inv.FromTeamId == Model.ViewerTeamId;
+        <div class="invite-row">
+          <div>
+            <span class="badge-tag badge-pending">@(isIncoming ? "收到约战" : (isOutgoing ? "已发出" : "待处理"))</span>
+            <strong>@fromName</strong> → <strong>@toName</strong>
+            <div class="invite-meta">发起时间：@inv.CreatedUtc.AddHours(8).ToString("yyyy-MM-dd HH:mm")</div>
+          </div>
+          <div class="invite-actions">
+            @if (isIncoming)
+            {
+              <form method="post" asp-page-handler="AcceptInvite" class="inline-form">
+                <input type="hidden" name="invitationId" value="@inv.Id">
+                <button type="submit" class="btn-inline">接受开赛</button>
+              </form>
+              <form method="post" asp-page-handler="DeclineInvite" class="inline-form">
+                <input type="hidden" name="invitationId" value="@inv.Id">
+                <button type="submit" class="btn-danger-ghost">拒绝</button>
+              </form>
+            }
+            else if (isOutgoing)
+            {
+              <form method="post" asp-page-handler="CancelInvite" class="inline-form">
+                <input type="hidden" name="invitationId" value="@inv.Id">
+                <button type="submit" class="btn-ghost">撤回邀请</button>
+              </form>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </section>
+}
+
+<div class="table-wrap"><table><caption>最近100场有权查看的比赛</caption><thead><tr><th>比赛</th><th>双方队伍</th><th>状态</th><th>创建时间（北京时间）</th><th>快捷操作</th></tr></thead><tbody>
+@foreach (var item in Model.Matches) {
+  <tr>
+    <td><a class="download" asp-page="/Results" asp-route-id="@item.Id">@item.Id</a></td>
+    <td>@Model.Teams.GetValueOrDefault(item.TeamAId, item.TeamAId) / @Model.Teams.GetValueOrDefault(item.TeamBId, item.TeamBId)</td>
+    <td>@ResultsModel.StatusLabel(item.Status)</td>
+    <td>@item.CreatedUtc.AddHours(8).ToString("yyyy-MM-dd HH:mm:ss")</td>
+    <td>
+      <form method="post" asp-page-handler="Rematch" class="inline-form">
+        <input type="hidden" name="matchId" value="@item.Id">
+        <button type="submit" class="btn-ghost">再来一次</button>
+      </form>
+    </td>
+  </tr>
+}
 </tbody></table></div>
 @if (Model.Matches.Count == 0) { <p>还没有比赛。提交编译完成后，由裁判安排对局。</p> }

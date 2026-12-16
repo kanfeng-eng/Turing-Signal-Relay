@@ -1,0 +1,236 @@
+@page
+@model TrialsModel
+@{ ViewData["Title"] = "官方试炼场"; }
+
+<section class="intro">
+  <p class="eyebrow">OFFICIAL TRIALS · @Model.Overview.SeasonId</p>
+  <h1>@Model.Overview.SeasonTitle</h1>
+  <p>面向全体参赛队伍开放 6 维 × 3 阶官方正交考官与赛季总关主。正面击败赛季总关主将匿名记入破关榜，便于无压力检验各战术维度的短板与上限。</p>
+</section>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+  <div class="alert-err" role="alert">@Model.ErrorMessage</div>
+}
+
+<section class="boss-banner" aria-label="赛季总关主">
+  <div>
+    <p class="feat-kicker">@Model.Overview.Boss.Bot.DimensionCode · @Model.Overview.Boss.Bot.TargetBand</p>
+    <h2>@Model.Overview.Boss.Bot.DimensionName</h2>
+    <p>@Model.Overview.Boss.Bot.Summary</p>
+    <div class="boss-meta">
+      <span>已挑战队伍：@Model.Overview.Boss.TotalChallengerTeams</span>
+      <span>已破关队伍：@Model.Overview.Boss.ClearedTeams</span>
+      <span>我方六维通关：@Model.Overview.ViewerClearedCells / 18</span>
+      @if (Model.Overview.Boss.ViewerBestMargin is decimal bm)
+      {
+        <span>我方最佳分差：@(bm >= 0 ? "+" + bm.ToString("0.0") : bm.ToString("0.0"))</span>
+      }
+    </div>
+  </div>
+  <div>
+    @if (!Model.IsJudge && Model.Overview.Boss.Provisioned)
+    {
+      <form method="post" asp-page-handler="Challenge" class="inline-form">
+        <input type="hidden" name="botKey" value="@Model.Overview.Boss.Bot.BotKey">
+        <button type="submit" class="btn-inline" disabled="@(!Model.Overview.ViewerHasReadySubmission)">挑战赛季总关主</button>
+      </form>
+    }
+    else if (!Model.Overview.Boss.Provisioned)
+    {
+      <span class="badge-tag">待裁判绑定官方提交</span>
+    }
+    @if (Model.Overview.Boss.ViewerLastMatchId is string bossMid)
+    {
+      <div><a class="download" asp-page="/Results" asp-route-id="@bossMid">查看最近一场交手</a></div>
+    }
+  </div>
+</section>
+
+<section class="feat-section" aria-label="六维三阶能力矩阵">
+  <div class="feat-head">
+    <div>
+      <p class="feat-kicker">01 // SIX-AXIS EXAMINER MATRIX</p>
+      <h2>六维三阶能力基准矩阵（6 × 3）</h2>
+    </div>
+    <p class="feat-meta">一阶 · 砥砺 (~30%) · 二阶 · 精锐 (~65%) · 三阶 · 宗师 (~90%)</p>
+  </div>
+
+  <div class="matrix-grid">
+    @foreach (var dim in Model.Overview.Dimensions)
+    {
+      <article class="dim-card">
+        <div class="dim-card-head">
+          <h3>@dim.Name</h3>
+          <span class="dim-code">@dim.Code · @dim.Slug.ToUpperInvariant()</span>
+        </div>
+        <p class="dim-desc">@dim.Description</p>
+        <div class="tier-list">
+          @foreach (var cell in dim.Tiers)
+          {
+            string slotCls = !cell.Provisioned ? "tier-slot tier-unprovisioned"
+              : (cell.ClearedByViewer ? "tier-slot tier-cleared" : "tier-slot");
+            <div class="@slotCls">
+              <div>
+                <div class="tier-label">@cell.Bot.TierName</div>
+                <div class="tier-sub">@cell.Bot.TargetBand · 通关 @cell.ClearedTeams/@cell.TotalChallengerTeams</div>
+                <p class="feat-meta">@cell.Bot.Summary</p>
+              </div>
+              <div>
+                @if (cell.ClearedByViewer)
+                {
+                  <span class="badge-tag badge-cleared">已通关 @(cell.ViewerBestMargin is decimal m ? (m >= 0 ? "+" + m.ToString("0.0") : m.ToString("0.0")) : "")</span>
+                }
+                else if (cell.ViewerBestMargin is decimal m2)
+                {
+                  <span class="badge-tag">最佳 @(m2 >= 0 ? "+" + m2.ToString("0.0") : m2.ToString("0.0"))</span>
+                }
+                @if (!Model.IsJudge && cell.Provisioned)
+                {
+                  <form method="post" asp-page-handler="Challenge" class="inline-form">
+                    <input type="hidden" name="botKey" value="@cell.Bot.BotKey">
+                    <button type="submit" class="btn-ghost" disabled="@(!Model.Overview.ViewerHasReadySubmission)">发起试炼</button>
+                  </form>
+                }
+                else if (!cell.Provisioned)
+                {
+                  <span class="badge-tag">待部署</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </article>
+    }
+  </div>
+</section>
+
+<section class="feat-section" aria-label="匿名破关榜">
+  <div class="feat-head">
+    <div>
+      <p class="feat-kicker">02 // ANONYMOUS BENCHMARK BREAKERS</p>
+      <h2>赛季总关主匿名破关榜</h2>
+    </div>
+    <p class="feat-meta">前端仅下发脱敏代号与战绩，严防 F12 泄露真实队名与提交编号</p>
+  </div>
+
+  @if (Model.Overview.AnonymousBreakers.Count == 0)
+  {
+    <p class="feat-meta">本赛季尚无队伍在官方双局换边赛制下击败赛季总关主，静候首位破关者。</p>
+  }
+  else
+  {
+    <div class="table-wrap">
+      <table class="compact-table">
+        <caption>当前赛季破关榜（按对 Boss 净胜分排序）</caption>
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>匿名代号</th>
+            <th class="num-col">最佳净胜</th>
+            <th class="num-col">挑战者 / Boss</th>
+            <th class="num-col">六维通关</th>
+            <th>破关时间（北京时间）</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var row in Model.Overview.AnonymousBreakers)
+          {
+            <tr>
+              <td class="num-col">#@row.Rank</td>
+              <td>
+                <code>@row.Callsign</code>
+                @if (row.IsSelf) { <span class="badge-tag badge-self">本队</span> }
+              </td>
+              <td class="num-col">+@row.BestMargin.ToString("0.0")</td>
+              <td class="num-col">@row.BestChallengerScore.ToString("0.0") : @row.BestBossScore.ToString("0.0")</td>
+              <td class="num-col">@row.ClearedMatrixCells / @row.TotalMatrixCells</td>
+              <td>@row.CompletedUtc.AddHours(8).ToString("yyyy-MM-dd HH:mm")</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (Model.IsJudge)
+{
+  <section class="feat-section" aria-label="裁判真实视角与赛季归档">
+    <div class="feat-head">
+      <div>
+        <p class="feat-kicker">03 // JUDGE BENCHMARK AUDIT &amp; SEASON ARCHIVE</p>
+        <h2>裁判视角 · 真实破关名单与源码/回放下载</h2>
+      </div>
+      <form method="post" asp-page-handler="ArchiveSeason" class="inline-form">
+        <input type="text" name="ArchiveSeasonLabel" placeholder="赛季快照标签（可留空）" maxlength="60">
+        <button type="submit" class="btn-inline">归档当前赛季快照</button>
+      </form>
+    </div>
+
+    @if (Model.JudgeBreakers.Count == 0)
+    {
+      <p class="feat-meta">当前赛季暂无破关记录。</p>
+    }
+    else
+    {
+      <div class="table-wrap">
+        <table class="compact-table">
+          <caption>仅裁判可见：破关队伍真实身份与一键产物下载</caption>
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>真实队名 / 代号</th>
+              <th class="num-col">净胜分</th>
+              <th class="num-col">六维</th>
+              <th>一键下载</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (var row in Model.JudgeBreakers)
+            {
+              <tr>
+                <td class="num-col">#@row.Rank</td>
+                <td>
+                  <strong>@row.TeamName</strong>
+                  <span class="badge-tag">@row.Callsign</span>
+                </td>
+                <td class="num-col">+@row.BestMargin.ToString("0.0")</td>
+                <td class="num-col">@row.ClearedMatrixCells / 18</td>
+                <td>
+                  <a class="download" href="@row.SourceDownloadUrl">ai.cpp</a> ·
+                  <a class="download" href="@row.ResultDownloadUrl">分账</a> ·
+                  <a class="download" href="@row.Replay1DownloadUrl">G1 回放</a> ·
+                  <a class="download" href="@row.Replay2DownloadUrl">G2 回放</a> ·
+                  <a class="download" asp-page="/Results" asp-route-id="@row.MatchId">对局详情</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (Model.Overview.ArchivedSeasons.Count > 0)
+    {
+      <h3>已归档历史赛季快照</h3>
+      <div class="table-wrap">
+        <table class="compact-table">
+          <thead><tr><th>快照文件</th><th>赛季标识</th><th>关主</th><th class="num-col">破关人数</th><th>归档时间（北京时间）</th></tr></thead>
+          <tbody>
+            @foreach (var s in Model.Overview.ArchivedSeasons)
+            {
+              <tr>
+                <td>@s.FileName</td>
+                <td>@s.SeasonId</td>
+                <td>@s.BossKey</td>
+                <td class="num-col">@s.BreakerCount</td>
+                <td>@s.ArchivedUtc.AddHours(8).ToString("yyyy-MM-dd HH:mm:ss")</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}

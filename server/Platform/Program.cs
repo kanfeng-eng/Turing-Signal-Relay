@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TuringSignalRelay.Evaluation;
 using TuringSignalRelay.Platform;
+using TuringSignalRelay.Platform.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 var paths = new ContestPaths(); paths.Initialize();
@@ -36,6 +37,10 @@ builder.Services.AddRazorPages(options => { options.Conventions.AuthorizeFolder(
 builder.Services.AddScoped<ContestOperations>();
 builder.Services.AddScoped<SubmissionReviewService>();
 builder.Services.AddScoped<AccountAdmin>();
+builder.Services.AddScoped<SubmissionHeatmapService>();
+builder.Services.AddSingleton<DossierRegistrationService>();
+builder.Services.AddScoped<OfficialTrialService>();
+builder.Services.AddScoped<RematchService>();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.IncludeFields = true);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 300 * 1024);
 var app = builder.Build();
@@ -82,4 +87,5 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 ContestApi.Map(app);
+FeatureModulesApi.Map(app);
 app.Run();

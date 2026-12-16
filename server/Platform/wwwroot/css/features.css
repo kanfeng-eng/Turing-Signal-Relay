@@ -1,0 +1,537 @@
+/* Decoupled editorial-grade styles for Milestone 3 contest UX & trial modules.
+   Strictly adheres to platform CSP (style-src 'self') and site.css design tokens. */
+
+.feat-section {
+  margin-top: 28px;
+  padding: 24px 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.feat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.feat-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.feat-kicker {
+  margin: 0 0 4px;
+  font: 11px/1.4 Consolas, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.feat-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inline controls that override site.css global width:100% / margin-top:14px */
+.inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+button.btn-inline,
+a.btn-inline {
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 7px;
+  border: 1px solid var(--teal);
+  background: var(--teal);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.btn-inline:hover,
+a.btn-inline:hover {
+  background: #205c5d;
+  border-color: #205c5d;
+}
+
+button.btn-ghost,
+a.btn-ghost {
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.btn-ghost:hover,
+a.btn-ghost:hover {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: #f4f8f6;
+}
+
+button.btn-danger-ghost {
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 7px;
+  border: 1px solid #e2c5c1;
+  background: var(--surface);
+  color: #8c332a;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button.btn-danger-ghost:hover {
+  background: #fff0ed;
+  border-color: var(--red);
+}
+
+button.btn-inline:disabled,
+button.btn-ghost:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
+/* KPI Strip */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kpi-cell {
+  padding: 12px 14px;
+  background: #f8fbfa;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.kpi-cell span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kpi-cell strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+  font-family: Bahnschrift, 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* Module 1: Submission Activity Heatmap (date x hour, zero map coordinates) */
+.heatmap-wrap {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+table.heatmap-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 3px;
+  min-width: 680px;
+}
+
+table.heatmap-table th,
+table.heatmap-table td {
+  padding: 0;
+  border: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+table.heatmap-table th.hm-hour {
+  font: 11px/1.4 Consolas, monospace;
+  color: var(--muted);
+  padding-bottom: 6px;
+  min-width: 22px;
+}
+
+table.heatmap-table td.hm-date {
+  min-width: 82px;
+  max-width: 92px;
+  padding-right: 8px;
+  text-align: right;
+  font: 11px/22px Consolas, monospace;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+table.heatmap-table td.hm-total {
+  min-width: 34px;
+  padding-left: 6px;
+  text-align: left;
+  font: 11px/22px Consolas, monospace;
+  color: var(--muted);
+}
+
+.hm-cell {
+  display: block;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(32, 63, 72, .08);
+  font: 10px/20px Consolas, monospace;
+  color: transparent;
+}
+
+.hm-cell.heat-0 { background: #f2f6f5; }
+.hm-cell.heat-1 { background: #cfe3df; color: var(--ink); }
+.hm-cell.heat-2 { background: #8ec1ba; color: var(--ink); }
+.hm-cell.heat-3 { background: #4b9691; color: #fff; }
+.hm-cell.heat-4 { background: #205c5d; color: #fff; }
+
+.hm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hm-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hm-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(32, 63, 72, .12);
+}
+
+/* Module 2: Season Dossier Email & PR# Registration Card */
+.dossier-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, .9fr);
+  gap: 20px;
+}
+
+.dossier-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr);
+  gap: 14px;
+}
+
+.check-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: #f8fbfa;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  font-weight: 400;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 4px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--teal);
+}
+
+.dossier-note {
+  padding: 16px 18px;
+  background: #f4f8f6;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dossier-note h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.dossier-note ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.dossier-note li {
+  margin-bottom: 6px;
+}
+
+.dossier-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+/* Module 3: Rematch & Pending Invitations */
+.match-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  background: #f8fbfa;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.invite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #f8fbfa;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.invite-row strong {
+  color: var(--ink);
+}
+
+.invite-meta {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.invite-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Module 4: Official 6x3 Trial Matrix & Anonymous Benchmark Breakers */
+.boss-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  border-left: 5px solid var(--red);
+  border-radius: 10px;
+  margin-top: 16px;
+}
+
+.boss-banner h2 {
+  margin: 2px 0 6px;
+  font-size: 24px;
+}
+
+.boss-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  font: 12px/1.5 Consolas, monospace;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dim-card {
+  padding: 18px;
+  background: #fbfdfc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.dim-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.dim-code {
+  font: 11px/1.2 Consolas, monospace;
+  letter-spacing: .12em;
+  color: var(--red);
+}
+
+.dim-card h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.dim-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tier-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tier-slot {
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tier-slot.tier-cleared {
+  border-color: var(--teal);
+  background: #eef7f5;
+}
+
+.tier-slot.tier-unprovisioned {
+  background: #f5f8f7;
+  opacity: .78;
+}
+
+.tier-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tier-sub {
+  font: 11px/1.3 Consolas, monospace;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font: 11px/1.4 Consolas, monospace;
+  border: 1px solid var(--line);
+  background: #eef4f2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-cleared {
+  border-color: #9ec8c1;
+  background: #dfede7;
+  color: #194d4e;
+}
+
+.badge-self {
+  border-color: #dca7a1;
+  background: #fff0ed;
+  color: #8c332a;
+}
+
+.badge-pending {
+  border-color: #b7c8da;
+  background: #edf3f9;
+  color: #2b4e73;
+}
+
+table.compact-table td:first-child {
+  min-width: 56px;
+  max-width: none;
+}
+
+.num-col {
+  text-align: right;
+  font-family: Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.alert-err {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid #dca7a1;
+  border-radius: 8px;
+  background: #fff0ed;
+  color: #8c332a;
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .dossier-grid,
+  .dossier-fields,
+  .matrix-grid,
+  .boss-banner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .tier-list {
+    grid-template-columns: 1fr;
+  }
+}

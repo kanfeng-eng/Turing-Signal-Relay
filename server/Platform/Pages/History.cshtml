@@ -3,6 +3,71 @@
 @{ ViewData["Title"] = "提交历史"; }
 <h1>提交历史</h1>
 <p>队伍版本与诊断记录</p>
+
+@if (Model.Heatmap is { } hm)
+{
+  <section class="feat-section" aria-label="提交活跃热力图">
+    <div class="feat-head">
+      <div>
+        <p class="feat-kicker">TEMPORAL TELEMETRY · UTC+8</p>
+        <h2>@hm.ScopeLabel · 提交时段热力图</h2>
+      </div>
+      <p class="feat-meta">仅统计日期 × 小时提交频次，不涉及任何对局地图坐标</p>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-cell"><span>累计提交</span><strong>@hm.TotalSubmissions</strong></div>
+      <div class="kpi-cell"><span>编译通过</span><strong>@hm.ReadySubmissions</strong></div>
+      <div class="kpi-cell"><span>活跃天数</span><strong>@hm.ActiveDays</strong></div>
+      <div class="kpi-cell"><span>深夜提交 (00–04h)</span><strong>@hm.LateNightCount</strong></div>
+      <div class="kpi-cell"><span>高峰时段</span><strong>@(hm.PeakHourCount > 0 ? $"{hm.PeakHour:00}:00 ({hm.PeakHourCount})" : "—")</strong></div>
+    </div>
+
+    <div class="heatmap-wrap">
+      <table class="heatmap-table">
+        <thead>
+          <tr>
+            <th></th>
+            @for (int h = 0; h < 24; h++) { <th class="hm-hour">@h.ToString("00")</th> }
+            <th class="hm-hour">合计</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var day in hm.Days)
+          {
+            <tr>
+              <td class="hm-date">@day.Date</td>
+              @for (int h = 0; h < 24; h++)
+              {
+                int cnt = day.Hours[h];
+                int lvl = day.Levels[h];
+                string tip = $"{day.Date} {h:00}:00–{h:00}:59 · {cnt} 次提交";
+                <td>
+                  <span class="hm-cell heat-@lvl" title="@tip" aria-label="@tip">@(cnt > 0 ? cnt.ToString() : "")</span>
+                </td>
+              }
+              <td class="hm-total">@day.DayTotal</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="hm-legend">
+      <span>按北京时间（UTC+8）统计近 @hm.Days.Count 天每小时提交密度</span>
+      <span class="hm-scale">
+        <span>低</span>
+        <span class="hm-swatch heat-0"></span>
+        <span class="hm-swatch heat-1"></span>
+        <span class="hm-swatch heat-2"></span>
+        <span class="hm-swatch heat-3"></span>
+        <span class="hm-swatch heat-4"></span>
+        <span>高</span>
+      </span>
+    </div>
+  </section>
+}
+
 <div class="table-wrap">
 <table>
 <caption>@Model.TeamName 的提交记录</caption>

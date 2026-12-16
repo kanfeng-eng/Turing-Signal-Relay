@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>@ViewData["Title"] · 电波接力</title>
 <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+<link rel="stylesheet" href="~/css/features.css" asp-append-version="true">
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要内容</a>
@@ -16,6 +17,7 @@
 <a asp-page="/History" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString() == "/History" ? "page" : null)">提交历史</a>
 @if (User.IsInRole("Judge")) { <a asp-page="/Judge" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString() == "/Judge" ? "page" : null)">裁判台</a> }
 <a asp-page="/Results" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString() == "/Results" ? "page" : null)">比赛结果</a>
+<a asp-page="/Trials" aria-current="@(ViewContext.RouteData.Values["page"]?.ToString() == "/Trials" ? "page" : null)">试炼场</a>
 @if (User.Identity?.IsAuthenticated == true) { <a asp-page="/Logout">@User.Identity.Name · 退出</a> }
 </nav>
 </header>
