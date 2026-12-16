@@ -1,0 +1,103 @@
+{
+  "public_main_parent": "175a301fb9accc4de19d2d4015ec91e921759454",
+  "normalized_text": "UTF-8; CRLF normalized to LF; single final LF for nonempty files",
+  "patches": {
+    "01-versions-heatmap": {
+      "server/Platform/ContestApi.cs": {
+        "base_lf_sha256": "bc67195d2c86f44ae4e0783661998c82fcb457490765b3ad6d15aa02ca0375cf",
+        "result_lf_sha256": "3edbf37bd911bd80181b9f3c12a81fb0083aff96865125f1ec23b9a00bacff9c"
+      },
+      "server/Platform/SubmissionActivity.cs": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "e52785af4e09e6dc801c0a470060dab71862157a98a0f3109d2f2e230939f4a1"
+      },
+      "server/Platform/Pages/AiVersions.cshtml": {
+        "base_lf_sha256": "0f44f7aebdb8882011b668fb506038b252b5a5672ade08ac6eaa2ddc16a9cf95",
+        "result_lf_sha256": "86fbbb6fb0dfdd1acee65be0e1ebc7ca23e680e2478c7daae898c9a5ffd1aa9b"
+      },
+      "server/Platform/Pages/AiVersions.cshtml.cs": {
+        "base_lf_sha256": "ae5a22b48ba9d826a16c3124ea026f2bdd214f308ca1554cfa142b79ecbe99fc",
+        "result_lf_sha256": "5727ef1f8230be343e0149ff88d4499fb2e2f7d9ed9178f960173e873d6ef9d1"
+      },
+      "server/Platform/Pages/History.cshtml": {
+        "base_lf_sha256": "3c32fa1bee38da56568a65d3a721e915a52362f652f24acdae092016dae32fe1",
+        "result_lf_sha256": "74c6824a4e71cf4d6f54558807a753dc8bf0d0358aa95dfa8e82b6dc148d4dcb"
+      },
+      "server/Platform/Pages/Lobby.cshtml": {
+        "base_lf_sha256": "6365af5a3ae9d06b48425d80dabab9b17058fc4740202264d13dda1784fc5b66",
+        "result_lf_sha256": "0f18167e4e5053f79155d8a9074d8b21045ce2b67657486da6f4642792e08893"
+      },
+      "server/Platform/wwwroot/js/platform.js": {
+        "base_lf_sha256": "4b1599a3cd62117d9714a2ed100eb3f29c662f12b76ac5ec9966e10e06de580c",
+        "result_lf_sha256": "a8d36569645541ae35e5fb765096b066fa0b8ba18ba1b3cb6e1e178d02a0c9e8"
+      }
+    },
+    "02-rematch-default-off": {
+      "server/Platform/PlatformUpgradeApi.cs": {
+        "base_lf_sha256": "1ce88c4e019d1d4481851d399effae0bb230e45f5d370bb47db47aeea6f95a28",
+        "result_lf_sha256": "905213a651be8f632ebbfc099079d861cd89407e011a8f9ce23af073ca8aacb4"
+      },
+      "server/Platform/Pages/Results.cshtml": {
+        "base_lf_sha256": "312ef0d06267af1417f6efee7b883882c3f83d5d2513e4f589c089673bdf4d7b",
+        "result_lf_sha256": "df36ed8ec2a6e574fc500c6d17a0d3a61abdd5e30713b646bdee92a3ca10aa20"
+      },
+      "server/Platform/wwwroot/js/platform.js": {
+        "base_lf_sha256": "a8d36569645541ae35e5fb765096b066fa0b8ba18ba1b3cb6e1e178d02a0c9e8",
+        "result_lf_sha256": "2e8ae8920f27c661eccdb19d2aabf1708adac2e22c63e3f9dbe280c9d11c81f6"
+      },
+      "server/Evaluation/PlatformUpgradeOperations.cs": {
+        "base_lf_sha256": "0789524adff37bcd3b0d0f7cda34e89115fda14a6adb3cc8906cb3e5b15799ae",
+        "result_lf_sha256": "35df0e929ac6fe6095512bc2b6b4aee71b36cc658830a59e4038e87c54a0cb6e"
+      }
+    },
+    "03-dossier-default-off": {
+      "server/Platform/Pages/Dossier.cshtml": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "182c0fe714528d87bc21c057f62595e07c8326cad8f3a59af3aef7e608c0337e"
+      },
+      "server/Platform/Pages/Dossier.cshtml.cs": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "ad16783efd9579a3f4454e21dd45a12d4f4b01bdb0d4d1c6e23f3cfa80a0f1fd"
+      },
+      "server/Evaluation/ContestData.cs": {
+        "base_lf_sha256": "7f773baf44b7d212e0588d1db734ad01606ae2b92b5c3881b70a90af07bc0e31",
+        "result_lf_sha256": "01c22cac4e45187b517443c6081c15320395507d3920f496c09a364967399d93"
+      },
+      "server/Evaluation/TeamDossierContact.cs": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "9401a730c43ebc5e95e6bb533aa144c3de7f23d71580622b6fd0d8adafdb2b44"
+      },
+      "server/Evaluation/Migrations/20261216111000_PilotTeamDossierConsent.cs": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "75bf4fbc064c4cd06d3cff87657cec172718bbd3bc563dbd67f4c72d21f516ea"
+      },
+      "server/Evaluation/Migrations/ContestDbModelSnapshot.cs": {
+        "base_lf_sha256": "8327f3beefb66722951446465d6d939eacc798c877510e8c3eb2bfaa65e97564",
+        "result_lf_sha256": "d6e4b98d6be6d246c32400c9eb185771972d65ab4efe23728f69a9f436e914cc"
+      }
+    },
+    "04-trials-catalog-default-off": {
+      "server/Platform/Pages/TrialCatalog.cshtml": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "25e8bbb62ebc6b09be6b0328a110f568254412bb82afaeb0b3a288abb6baeb63"
+      },
+      "server/Platform/Pages/TrialCatalog.cshtml.cs": {
+        "base_lf_sha256": null,
+        "result_lf_sha256": "a57e295b96595372cf43236f3f3a99c91ef89a7243f54333996b8848131250b1"
+      }
+    },
+    "05-sandbox-diagnostic-only": {
+      "deploy-reference/sandbox/tsr-sandbox.py": {
+        "base_lf_sha256": "51ef8e898c9e69f26ccb23ff7a9661c6c9678c586513ce5a0586e74109f38711",
+        "result_lf_sha256": "9fe7bac154c7a086959bee4a507a00db04632cf05fde84a284f67f04425f18f6"
+      }
+    }
+  },
+  "patch_sha256": {
+    "01-versions-heatmap.patch": "1aa6fe8ecabd4e7d3a55b31264fe475d61a34d61c8f7c2a4cb952735f612ccc6",
+    "02-rematch-default-off.patch": "b87550c5d8e95fa29439d28dc8c2c6d2a531c4dd7a6ea7ff4d0bc488015bb9c0",
+    "03-dossier-default-off.patch": "6e8e583ea96293cd89f747471569805c703f3a2054ac82042bda1afbd75f0af7",
+    "04-trials-catalog-default-off.patch": "7c8a03ca678af3cf740c94cd3dfd1582b5db53aa4b961464824c3501e87366e7",
+    "05-sandbox-diagnostic-only.patch": "159e659c0e1d1dc93a73ce39596524ea8a663913774c05de12aa2f318c251465"
+  }
+}

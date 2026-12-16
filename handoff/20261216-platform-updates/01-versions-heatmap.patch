@@ -1,0 +1,239 @@
+diff --git a/server/Platform/ContestApi.cs b/server/Platform/ContestApi.cs
+--- a/server/Platform/ContestApi.cs
++++ b/server/Platform/ContestApi.cs
+@@ -34,0 +35,22 @@
++        app.MapGet("/api/submissions/activity-heatmap", async (string? teamId, HttpContext context,
++            UserManager<ContestUser> users, ContestDb db) =>
++        {
++            context.Response.Headers.CacheControl = "private, no-store";
++            var account = await users.GetUserAsync(context.User);
++            if (account == null) return Results.Forbid();
++            string scope;
++            if (context.User.IsInRole("Judge"))
++            {
++                if (string.IsNullOrWhiteSpace(teamId)) return Results.BadRequest(new { error = "请选择要查看的队伍。" });
++                if (teamId.Length > 128 || !await db.Teams.AsNoTracking().AnyAsync(x => x.Id == teamId, context.RequestAborted))
++                    return Results.NotFound();
++                scope = teamId;
++            }
++            else
++            {
++                if (account.TeamId is not { Length: > 0 } own || (!string.IsNullOrEmpty(teamId) && teamId != own))
++                    return Results.Forbid();
++                scope = own;
++            }
++            return Results.Ok(await SubmissionActivity.ReadAsync(db, scope, DateTime.UtcNow, context.RequestAborted));
++        }).RequireAuthorization();
+diff --git a/server/Platform/SubmissionActivity.cs b/server/Platform/SubmissionActivity.cs
+new file mode 100644
+--- /dev/null
++++ b/server/Platform/SubmissionActivity.cs
+@@ -0,0 +1,42 @@
++using Microsoft.EntityFrameworkCore;
++using TuringSignalRelay.Evaluation;
++
++namespace TuringSignalRelay.Platform;
++
++internal static class SubmissionActivity
++{
++    private const int Days = 14;
++    private const int BeijingOffset = 8;
++
++    public static async Task<object> ReadAsync(ContestDb db, string teamId, DateTime utcNow, CancellationToken ct)
++    {
++        DateTime localStart = utcNow.AddHours(BeijingOffset).Date.AddDays(1 - Days);
++        DateTime utcStart = localStart.AddHours(-BeijingOffset);
++        var groups = await db.Submissions.AsNoTracking()
++            .Where(x => x.TeamId == teamId && x.CreatedUtc >= utcStart && x.CreatedUtc <= utcNow)
++            .GroupBy(x => new
++            {
++                Day = x.CreatedUtc.AddHours(BeijingOffset).Date,
++                Hour = x.CreatedUtc.AddHours(BeijingOffset).Hour
++            })
++            .Select(g => new { g.Key.Day, g.Key.Hour, Total = g.Count(), Ready = g.Count(x => x.Status == "ready") })
++            .ToListAsync(ct);
++        var set = groups.ToDictionary(g => (g.Day, g.Hour));
++        var days = Enumerable.Range(0, Days).Select(i =>
++        {
++            var day = localStart.AddDays(i);
++            return new
++            {
++                date = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
++                counts = Enumerable.Range(0, 24).Select(hour => set.TryGetValue((day, hour), out var g) ? g.Total : 0).ToArray()
++            };
++        }).ToArray();
++        return new
++        {
++            offset = "+08:00",
++            total = groups.Sum(g => g.Total),
++            ready = groups.Sum(g => g.Ready),
++            days
++        };
++    }
++}
+diff --git a/server/Platform/Pages/AiVersions.cshtml b/server/Platform/Pages/AiVersions.cshtml
+--- a/server/Platform/Pages/AiVersions.cshtml
++++ b/server/Platform/Pages/AiVersions.cshtml
+@@ -4,4 +4,4 @@
+-<div class="page-heading"><div><h1>AI 版本管理</h1><p>本人上传的版本可为全队从新对战列表移除；旧版本缺少上传者记录，只能从你自己的选择列表隐藏。两种操作都能恢复，不删除源码或比赛记录。</p></div><a asp-page="/History" class="btn btn-outline-primary">返回 AI 版本</a></div>
+-<nav class="d-flex gap-2 mb-3" aria-label="版本来源">
+-<a asp-route-legacy="false" asp-route-archived="false" class="btn @(!Model.Legacy ? "btn-primary" : "btn-outline-secondary")">本人上传</a>
+-<a asp-route-legacy="true" asp-route-archived="false" class="btn @(Model.Legacy ? "btn-primary" : "btn-outline-secondary")">旧版本</a>
++<div class="page-heading"><div><h1>AI 版本管理</h1><p>这里统一管理你能整理的版本。确认由你上传的版本可从全队的新对战选择中移除；未记录上传者的版本只可从你的选择中隐藏。两种操作都能恢复，不删除源码或历史比赛。</p></div><a asp-page="/History" class="btn btn-outline-primary">返回 AI 版本</a></div>
++<nav class="d-flex gap-2 mb-3" aria-label="版本状态">
++<a asp-route-archived="false" asp-route-query="@Model.Query" class="btn @(Model.Archived ? "btn-outline-secondary" : "btn-primary")">可使用版本</a>
++<a asp-route-archived="true" asp-route-query="@Model.Query" class="btn @(Model.Archived ? "btn-primary" : "btn-outline-secondary")">已隐藏或移除</a>
+@@ -9,9 +9,10 @@
+-<nav class="d-flex gap-2 mb-3" aria-label="版本筛选">
+-<a asp-route-legacy="@Model.Legacy" asp-route-archived="false" class="btn @(Model.Archived ? "btn-outline-secondary" : "btn-primary")">@(Model.Legacy ? "在我的列表显示" : "未移除")</a>
+-<a asp-route-legacy="@Model.Legacy" asp-route-archived="true" class="btn @(Model.Archived ? "btn-primary" : "btn-outline-secondary")">@(Model.Legacy ? "我已隐藏" : "已移除")</a>
+-</nav>
+-@if (Model.Versions.Count == 0)
+-{
+-    <p>@(Model.Legacy ? "此列表没有旧版本。" : "此列表没有你上传的版本。")
+-    @if (!Model.Legacy) { <a asp-route-legacy="true" asp-route-archived="false">查看本队旧版本</a> }</p>
+-}
++<form method="get" class="mb-3">
++    <input type="hidden" name="archived" value="@(Model.Archived ? "true" : "false")" />
++    <label for="version-query">搜索版本</label>
++    <div class="button-group">
++        <input id="version-query" name="query" type="search" class="form-control" value="@Model.Query" maxlength="80" placeholder="名称、版本号或编号" />
++        <button class="btn btn-outline-primary" type="submit">搜索</button>
++        @if (!string.IsNullOrEmpty(Model.Query)) { <a class="btn btn-outline-secondary" asp-route-archived="@Model.Archived">清除</a> }
++    </div>
++</form>
++@if (Model.Versions.Count == 0) { <p>@(string.IsNullOrEmpty(Model.Query) ? "这个状态下没有可管理的版本。" : "没有符合搜索条件的版本。")</p> }
+@@ -21,2 +22,3 @@
+-var action = Model.Legacy ? (Model.Archived ? "ShowLegacy" : "HideLegacy") : (Model.Archived ? "Restore" : "Archive");
+-var label = Model.Legacy ? (Model.Archived ? "恢复到我的列表" : "从我的选择中隐藏") : (Model.Archived ? "恢复版本" : "从版本列表移除");
++var owned = item.UploaderUserId is not null;
++var action = owned ? (Model.Archived ? "Restore" : "Archive") : (Model.Archived ? "ShowLegacy" : "HideLegacy");
++var label = owned ? (Model.Archived ? "恢复到全队列表" : "从全队列表移除") : (Model.Archived ? "恢复到我的列表" : "从我的列表隐藏");
+@@ -25 +27 @@
+-<td><form method="post" asp-page-handler="@action" asp-route-legacy="@Model.Legacy" asp-route-archived="@Model.Archived" asp-route-number="@Model.Number"><input type="hidden" name="id" value="@item.Id" />
++<td><form method="post" asp-page-handler="@action" asp-route-archived="@Model.Archived" asp-route-number="@Model.Number" asp-route-query="@Model.Query"><input type="hidden" name="id" value="@item.Id" />
+@@ -31,2 +33,2 @@
+-@if (Model.Number > 1) { <a asp-route-number="@(Model.Number-1)" asp-route-legacy="@Model.Legacy" asp-route-archived="@Model.Archived">上一页</a> }
+-@if (Model.More) { <a asp-route-number="@(Model.Number+1)" asp-route-legacy="@Model.Legacy" asp-route-archived="@Model.Archived">下一页</a> }
++@if (Model.Number > 1) { <a asp-route-number="@(Model.Number-1)" asp-route-archived="@Model.Archived" asp-route-query="@Model.Query">上一页</a> }
++@if (Model.More) { <a asp-route-number="@(Model.Number+1)" asp-route-archived="@Model.Archived" asp-route-query="@Model.Query">下一页</a> }
+diff --git a/server/Platform/Pages/AiVersions.cshtml.cs b/server/Platform/Pages/AiVersions.cshtml.cs
+--- a/server/Platform/Pages/AiVersions.cshtml.cs
++++ b/server/Platform/Pages/AiVersions.cshtml.cs
+@@ -15 +15 @@
+-    [BindProperty(SupportsGet = true)] public bool Legacy { get; set; }
++    [BindProperty(SupportsGet = true)] public string? Query { get; set; }
+@@ -24,5 +24,14 @@
+-        var query = db.Submissions.AsNoTracking().Where(x => x.TeamId == account.TeamId);
+-        query = Legacy
+-            ? query.Where(x => x.UploaderUserId == null && x.ArchivedUtc == null &&
+-                db.PersonalHiddenAiVersions.Any(h => h.UserId == account.Id && h.SubmissionId == x.Id) == Archived)
+-            : query.Where(x => x.UploaderUserId == account.Id && (x.ArchivedUtc != null) == Archived);
++        var query = db.Submissions.AsNoTracking().Where(x => x.TeamId == account.TeamId &&
++            (x.UploaderUserId == account.Id || x.UploaderUserId == null));
++        query = query.Where(x => x.UploaderUserId == account.Id
++            ? (x.ArchivedUtc != null) == Archived
++            : x.ArchivedUtc == null && db.PersonalHiddenAiVersions
++                .Any(h => h.UserId == account.Id && h.SubmissionId == x.Id) == Archived);
++        Query = Query?.Trim();
++        if (!string.IsNullOrEmpty(Query))
++        {
++            Query = Query[..Math.Min(Query.Length, 80)].ToLowerInvariant();
++            string term = Query;
++            query = query.Where(x => x.DisplayName.ToLower().Contains(term) ||
++                x.Version.ToLower().Contains(term) || x.Note.ToLower().Contains(term) || x.Id.ToLower().Contains(term));
++        }
+@@ -63 +72 @@
+-        return RedirectToPage(new { Legacy = true, Archived, Number });
++        return RedirectToPage(new { Archived, Number, Query });
+@@ -78 +87 @@
+-        if (archive == (version.ArchivedUtc != null)) return RedirectToPage(new { Archived, Number });
++        if (archive == (version.ArchivedUtc != null)) return RedirectToPage(new { Archived, Number, Query });
+@@ -102 +111 @@
+-        return RedirectToPage(new { Archived, Number });
++        return RedirectToPage(new { Archived, Number, Query });
+diff --git a/server/Platform/Pages/History.cshtml b/server/Platform/Pages/History.cshtml
+--- a/server/Platform/Pages/History.cshtml
++++ b/server/Platform/Pages/History.cshtml
+@@ -9 +9,15 @@
+-@if (!User.IsInRole("Judge")) { <p><a asp-page="/AiVersions" class="btn btn-outline-primary">管理我上传的 AI 版本</a></p> }
++@if (!User.IsInRole("Judge")) { <p><a asp-page="/AiVersions" class="btn btn-outline-primary">管理 AI 版本</a></p> }
++<details class="card mb-3" id="submission-activity">
++    <summary class="card-header"><strong>近 14 天提交热力图</strong></summary>
++    <div class="card-body">
++        <p class="muted-text">北京时间，按日期和小时统计。仅显示提交次数与当前通过总数。</p>
++        @if (User.IsInRole("Judge"))
++        {
++            <label for="activity-team">选择队伍</label>
++            <select id="activity-team" class="form-select"><option value="">请选择队伍</option></select>
++        }
++        <button id="refresh-activity" type="button" class="btn btn-sm btn-outline-secondary mt-2">刷新热力图</button>
++        <p id="activity-status" role="status" class="mt-2"></p>
++        <div id="activity-grid" class="table-responsive"></div>
++    </div>
++</details>
+@@ -12 +26 @@
+-@foreach (var item in Model.Submissions) { <tr><td><div class="record-primary"><strong class="record-name">@(string.IsNullOrEmpty(item.DisplayName) ? string.IsNullOrEmpty(item.Note) ? "AI 版本" : item.Note : item.DisplayName)</strong>@if (!string.IsNullOrEmpty(item.Version)) { <span class="version-tag">@item.Version</span> }</div><small class="record-secondary"><span class="record-id" title="@item.Id">@item.Id[..8]</span></small></td><td class="cell-date">@item.CreatedUtc.AddHours(8).ToString("MM-dd HH:mm")</td><td><span class="status-chip">@(item.ArchivedUtc != null ? "已从选择列表移除" : WorkspaceModel.StatusLabel(item.Status))</span></td><td><details><summary>编译诊断</summary><pre class="diagnostic-output">@(string.IsNullOrEmpty(item.Diagnostic) ? "尚无编译诊断" : item.Diagnostic)</pre></details><a href="/api/submissions/@item.Id/source" class="text-link">下载源码</a></td></tr> }
++@foreach (var item in Model.Submissions) { <tr><td><div class="record-primary"><strong class="record-name">@(string.IsNullOrEmpty(item.DisplayName) ? string.IsNullOrEmpty(item.Note) ? "AI 版本" : item.Note : item.DisplayName)</strong>@if (!string.IsNullOrEmpty(item.Version)) { <span class="version-tag">@item.Version</span> }</div><small class="record-secondary"><span class="record-id" title="@item.Id">@item.Id[..Math.Min(item.Id.Length, 8)]</span></small></td><td class="cell-date">@item.CreatedUtc.AddHours(8).ToString("MM-dd HH:mm")</td><td><span class="status-chip">@(item.ArchivedUtc != null ? "已从选择列表移除" : WorkspaceModel.StatusLabel(item.Status))</span></td><td><details><summary>编译诊断</summary><pre class="diagnostic-output">@(string.IsNullOrEmpty(item.Diagnostic) ? "尚无编译诊断" : item.Diagnostic)</pre></details><a href="/api/submissions/@item.Id/source" class="text-link">下载源码</a></td></tr> }
+diff --git a/server/Platform/Pages/Lobby.cshtml b/server/Platform/Pages/Lobby.cshtml
+--- a/server/Platform/Pages/Lobby.cshtml
++++ b/server/Platform/Pages/Lobby.cshtml
+@@ -7,2 +7,2 @@
+-    <label for="show-hidden-legacy"><input id="show-hidden-legacy" type="checkbox"> 显示我隐藏的旧版本</label>
+-    <a asp-page="/AiVersions" asp-route-legacy="true" class="text-link">管理旧版本</a>
++    <label for="show-hidden-legacy"><input id="show-hidden-legacy" type="checkbox"> 显示我隐藏的版本</label>
++    <a asp-page="/AiVersions" class="text-link">管理版本</a>
+@@ -66 +66 @@
+-<dialog id="battle-dialog" class="relay-dialog"><form id="battle-form"><div class="dialog-heading"><div><p class="page-eyebrow" id="battle-mode">发起约战</p><h2 id="battle-title">选择参赛版本</h2></div><button type="button" class="icon-button" data-action="close-dialog" aria-label="关闭"><svg aria-hidden="true"><use href="/images/relay-icons.svg#close" /></svg></button></div><p id="battle-description" class="muted-text"></p><label class="form-label" for="battle-submission">我方 AI 版本</label><select class="form-select" id="battle-submission" name="submissionId" required><option value="">请选择已编译版本</option></select><label id="battle-hidden-legacy-label" class="form-hint mt-2" hidden><input id="battle-show-hidden-legacy" type="checkbox"> 显示我隐藏的旧版本</label><p class="form-hint">比赛锁定本次选择；以后提交新版本不会改变已安排的对局。</p><div id="battle-dialog-error" class="alert alert-danger" role="alert" hidden></div><div class="dialog-actions"><button type="button" class="btn btn-outline-secondary" data-action="close-dialog">取消</button><button type="submit" class="btn btn-primary" id="battle-submit">发送约战邀请</button></div></form></dialog>
++<dialog id="battle-dialog" class="relay-dialog"><form id="battle-form"><div class="dialog-heading"><div><p class="page-eyebrow" id="battle-mode">发起约战</p><h2 id="battle-title">选择参赛版本</h2></div><button type="button" class="icon-button" data-action="close-dialog" aria-label="关闭"><svg aria-hidden="true"><use href="/images/relay-icons.svg#close" /></svg></button></div><p id="battle-description" class="muted-text"></p><label class="form-label" for="battle-submission">我方 AI 版本</label><select class="form-select" id="battle-submission" name="submissionId" required><option value="">请选择已编译版本</option></select><label id="battle-hidden-legacy-label" class="form-hint mt-2" hidden><input id="battle-show-hidden-legacy" type="checkbox"> 显示我隐藏的版本</label><p class="form-hint">比赛锁定本次选择；以后提交新版本不会改变已安排的对局。</p><div id="battle-dialog-error" class="alert alert-danger" role="alert" hidden></div><div class="dialog-actions"><button type="button" class="btn btn-outline-secondary" data-action="close-dialog">取消</button><button type="submit" class="btn btn-primary" id="battle-submit">发送约战邀请</button></div></form></dialog>
+diff --git a/server/Platform/wwwroot/js/platform.js b/server/Platform/wwwroot/js/platform.js
+--- a/server/Platform/wwwroot/js/platform.js
++++ b/server/Platform/wwwroot/js/platform.js
+@@ -123,0 +124,36 @@
++    let activityGeneration = 0;
++    function setActivityTeams(teams) {
++        const picker = $('activity-team');
++        if (!picker) return;
++        const prev = picker.value;
++        picker.innerHTML = '<option value="">请选择队伍</option>' + teams.map(t =>
++            `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
++        if (teams.some(t => t.id === prev)) picker.value = prev;
++    }
++    async function renderActivity() {
++        const panel = $('submission-activity');
++        if (!panel?.open) return;
++        const generation = ++activityGeneration, picker = $('activity-team');
++        const info = $('activity-status'), grid = $('activity-grid');
++        grid.textContent = '';
++        if (picker && !picker.value) { info.textContent = '请选择一支队伍。'; return; }
++        info.textContent = '正在读取提交次数…';
++        try {
++            const query = picker ? '?teamId=' + idPath(picker.value) : '';
++            const result = await api('/api/submissions/activity-heatmap' + query);
++            if (generation !== activityGeneration) return;
++            const hours = Array.from({length:24},(_,h)=>`<th scope="col">${String(h).padStart(2,'0')}</th>`).join('');
++            const dates = result.days.map(d => `<tr><th scope="row">${escapeHtml(d.date)}</th>` +
++                d.counts.map((n,h) => {
++                    const heat = n === 0 ? '' : n < 3 ? 'bg-blue-lt' : n < 7 ? 'bg-azure-lt' : 'bg-indigo-lt';
++                    return `<td class="text-center ${heat}" title="${String(h).padStart(2,'0')} 时：${n} 次">${n || '·'}</td>`;
++                }).join('') + '</tr>').join('');
++            grid.innerHTML = `<table class="table table-sm table-vcenter text-nowrap"><caption>北京时间每小时提交数；点代表 0 次</caption><thead><tr><th scope="col">日期／时</th>${hours}</tr></thead><tbody>${dates}</tbody></table>`;
++            info.textContent = `提交 ${result.total} 次，当前通过 ${result.ready} 次。`;
++        } catch {
++            if (generation === activityGeneration) info.textContent = '暂时无法读取热力图；请确认已加入队伍或刷新重试。';
++        }
++    }
++    $('submission-activity')?.addEventListener('toggle', () => { if ($('submission-activity').open) void renderActivity(); else activityGeneration++; });
++    $('activity-team')?.addEventListener('change', () => void renderActivity());
++    $('refresh-activity')?.addEventListener('click', () => void renderActivity());
+@@ -126,0 +163 @@
++        setActivityTeams(teams);
+@@ -234 +271 @@
+-                ? '可见版本不足两个。可勾选「显示我隐藏的旧版本」后自测。'
++                ? '可见版本不足两个。可勾选「显示我隐藏的版本」后自测。'
+@@ -252 +289 @@
+-        if (!ready.length) { status.textContent = hasHiddenChoices() ? '可勾选「显示我隐藏的旧版本」。' : '请先上传并编译通过一个本队版本。'; return; }
++        if (!ready.length) { status.textContent = hasHiddenChoices() ? '可勾选「显示我隐藏的版本」。' : '请先上传并编译通过一个本队版本。'; return; }
+@@ -258 +295 @@
+-            if (!ownChoices([ownSelect.value]).length) { status.textContent = '可勾选「显示我隐藏的旧版本」。'; return; }
++            if (!ownChoices([ownSelect.value]).length) { status.textContent = '可勾选「显示我隐藏的版本」。'; return; }

@@ -1,0 +1,251 @@
+diff --git a/server/Platform/Pages/Dossier.cshtml b/server/Platform/Pages/Dossier.cshtml
+new file mode 100644
+--- /dev/null
++++ b/server/Platform/Pages/Dossier.cshtml
+@@ -0,0 +1,24 @@
++@page
++@model DossierModel
++@{ ViewData["Title"] = "结赛登记"; }
++<div class="page-heading"><div><h1>结赛登记（试验）</h1><p>只有本队现任队长可查看、修改或撤回。此候选不生成战报、不发送邮件、不公开队名或导出邮箱。</p></div></div>
++<section class="card"><div class="card-body">
++    @if (Model.Status is not null) { <p role="status">@Model.Status</p> }
++    <form method="post" class="form-grid">
++        <div asp-validation-summary="ModelOnly" role="alert"></div>
++        <div><label asp-for="Pr" class="form-label">GitHub PR 编号（选填）</label><input asp-for="Pr" class="form-control" maxlength="10" placeholder="例如 #42" /><span asp-validation-for="Pr"></span></div>
++        <div><label asp-for="Email" class="form-label">本队联系邮箱（仅在同意收信时保存）</label><input asp-for="Email" type="email" name="Email" class="form-control" maxlength="160" autocomplete="off" /><span asp-validation-for="Email"></span></div>
++        <div class="form-span">
++            <label><input asp-for="AllowEmailDelivery" /> 同意赛后用所填邮箱接收本队战报</label>
++            <label><input asp-for="AllowPublishedName" /> 同意将来在公开赛季总览显示本队队名（不公开邮箱）</label>
++        </div>
++        <p class="muted-text form-span">从最近一次保存计，试验登记 90 天后失效；可随时撤回并删除。失效不会自动清盘，正式保留规则仍待审核。</p>
++        <div class="form-span"><button class="btn btn-primary" type="submit">保存本队登记</button></div>
++    </form>
++    @if (Model.CanRemove)
++    {
++        <form method="post" asp-page-handler="Erase" class="mt-3">
++            <button class="btn btn-outline-secondary" type="submit">撤回并删除登记</button>
++        </form>
++    }
++</div></section>
+diff --git a/server/Platform/Pages/Dossier.cshtml.cs b/server/Platform/Pages/Dossier.cshtml.cs
+new file mode 100644
+--- /dev/null
++++ b/server/Platform/Pages/Dossier.cshtml.cs
+@@ -0,0 +1,128 @@
++using System.Data;
++using System.Globalization;
++using System.Net.Mail;
++using System.Security.Cryptography;
++using Microsoft.AspNetCore.DataProtection;
++using Microsoft.AspNetCore.Identity;
++using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.Mvc.RazorPages;
++using Microsoft.EntityFrameworkCore;
++using TuringSignalRelay.Evaluation;
++
++namespace TuringSignalRelay.Platform.Pages;
++
++public sealed class DossierModel(ContestDb db, UserManager<ContestUser> users,
++    IDataProtectionProvider protection, IConfiguration configuration) : PageModel
++{
++    private const string Feature = "Dossier:Enabled";
++    private const int PilotRetentionDays = 90;
++    [BindProperty] public string? Email { get; set; }
++    [BindProperty] public string? Pr { get; set; }
++    [BindProperty] public bool AllowPublishedName { get; set; }
++    [BindProperty] public bool AllowEmailDelivery { get; set; }
++    [TempData] public string? Message { get; set; }
++    public bool CanRemove { get; private set; }
++    public string? Status { get; private set; }
++    private IDataProtector Protector => protection.CreateProtector("TSR.DossierContact.v1");
++
++    public async Task<IActionResult> OnGetAsync()
++    {
++        Private();
++        if (!configuration.GetValue<bool>(Feature)) return NotFound();
++        var teamId = await CurrentCaptainTeamAsync(HttpContext.RequestAborted);
++        if (teamId is null) return Forbid();
++        var entry = await db.TeamDossierContacts.AsNoTracking().SingleOrDefaultAsync(x => x.TeamId == teamId, HttpContext.RequestAborted);
++        if (entry is null) return Page();
++        CanRemove = true;
++        if (entry.ExpiresUtc <= DateTime.UtcNow)
++        {
++            Status = "这份登记已过期，不用于发信或公开。可删除或重新提交。";
++            return Page();
++        }
++        AllowPublishedName = entry.AllowPublishedName;
++        AllowEmailDelivery = entry.AllowEmailDelivery;
++        Pr = entry.GitHubPrNumber?.ToString(CultureInfo.InvariantCulture);
++        if (entry.AllowEmailDelivery && entry.ProtectedEmail is not null)
++        {
++            try { Email = Protector.Unprotect(entry.ProtectedEmail); }
++            catch (CryptographicException)
++            {
++                Status = "既有邮箱无法读取。如仍同意收信，请重新输入邮箱或撤回登记。";
++            }
++        }
++        return Page();
++    }
++
++    public async Task<IActionResult> OnPostAsync()
++    {
++        Private();
++        if (!configuration.GetValue<bool>(Feature)) return NotFound();
++        var ct = HttpContext.RequestAborted;
++        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
++        var teamId = await CurrentCaptainTeamAsync(ct);
++        if (teamId is null) return Forbid();
++        var entry = await db.TeamDossierContacts.SingleOrDefaultAsync(x => x.TeamId == teamId, ct);
++        CanRemove = entry is not null;
++        string address = AllowEmailDelivery ? (Email ?? "").Trim() : "";
++        if (AllowEmailDelivery && (address.Length is < 3 or > 160 || address.Any(char.IsControl) ||
++            !MailAddress.TryCreate(address, out var parsed) || !string.Equals(parsed.Address, address, StringComparison.Ordinal)))
++            ModelState.AddModelError(nameof(Email), "同意接收战报时，请填写有效邮箱。");
++        string nr = (Pr ?? "").Trim().TrimStart('#');
++        int? number = null;
++        if (nr.Length > 0)
++        {
++            if (nr.Length > 9 || !int.TryParse(nr, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n <= 0)
++                ModelState.AddModelError(nameof(Pr), "PR 编号可留空，填写时应为正整数。");
++            else number = n;
++        }
++        if (!ModelState.IsValid) return Page();
++        if (entry is null)
++        {
++            entry = new TeamDossierContact { TeamId = teamId };
++            db.TeamDossierContacts.Add(entry);
++        }
++        entry.AllowPublishedName = AllowPublishedName;
++        entry.AllowEmailDelivery = AllowEmailDelivery;
++        entry.ProtectedEmail = AllowEmailDelivery ? Protector.Protect(address) : null;
++        entry.GitHubPrNumber = number;
++        entry.UpdatedUtc = DateTime.UtcNow;
++        entry.ExpiresUtc = entry.UpdatedUtc.AddDays(PilotRetentionDays);
++        entry.ConsentVersion = "pilot-v1";
++        await db.SaveChangesAsync(ct);
++        await tx.CommitAsync(ct);
++        Message = "本队登记已保存。这个候选不会自动发信或发布队名。";
++        return RedirectToPage();
++    }
++
++    public async Task<IActionResult> OnPostEraseAsync()
++    {
++        Private();
++        if (!configuration.GetValue<bool>(Feature)) return NotFound();
++        var ct = HttpContext.RequestAborted;
++        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
++        var teamId = await CurrentCaptainTeamAsync(ct);
++        if (teamId is null) return Forbid();
++        var entry = await db.TeamDossierContacts.SingleOrDefaultAsync(x => x.TeamId == teamId, ct);
++        if (entry is not null)
++        {
++            db.TeamDossierContacts.Remove(entry);
++            await db.SaveChangesAsync(ct);
++        }
++        await tx.CommitAsync(ct);
++        Message = "已撤回登记，不影响其他比赛数据。";
++        return RedirectToPage();
++    }
++
++    private async Task<string?> CurrentCaptainTeamAsync(CancellationToken ct)
++    {
++        if (User.IsInRole("Judge")) return null;
++        var uid = users.GetUserId(User);
++        if (uid is null) return null;
++        return await (from u in db.Users.AsNoTracking()
++            join t in db.Teams.AsNoTracking() on u.TeamId equals t.Id
++            where u.Id == uid && t.CaptainUserId == uid && !t.Disqualified
++            select t.Id).SingleOrDefaultAsync(ct);
++    }
++
++    private void Private() => Response.Headers.CacheControl = "private, no-store";
++}
+diff --git a/server/Evaluation/ContestData.cs b/server/Evaluation/ContestData.cs
+--- a/server/Evaluation/ContestData.cs
++++ b/server/Evaluation/ContestData.cs
+@@ -126,0 +127 @@
++    public DbSet<TeamDossierContact> TeamDossierContacts => Set<TeamDossierContact>();
+@@ -129,0 +131,2 @@
++        builder.Entity<TeamDossierContact>().HasKey(x => x.TeamId);
++        builder.Entity<TeamDossierContact>().HasOne<Team>().WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+diff --git a/server/Evaluation/TeamDossierContact.cs b/server/Evaluation/TeamDossierContact.cs
+new file mode 100644
+--- /dev/null
++++ b/server/Evaluation/TeamDossierContact.cs
+@@ -0,0 +1,14 @@
++#nullable enable
++namespace TuringSignalRelay.Evaluation;
++
++public sealed class TeamDossierContact
++{
++    public string TeamId { get; set; } = "";
++    public string? ProtectedEmail { get; set; }
++    public int? GitHubPrNumber { get; set; }
++    public bool AllowPublishedName { get; set; }
++    public bool AllowEmailDelivery { get; set; }
++    public DateTime UpdatedUtc { get; set; }
++    public DateTime ExpiresUtc { get; set; }
++    public string ConsentVersion { get; set; } = "";
++}
+diff --git a/server/Evaluation/Migrations/20261216111000_PilotTeamDossierConsent.cs b/server/Evaluation/Migrations/20261216111000_PilotTeamDossierConsent.cs
+new file mode 100644
+--- /dev/null
++++ b/server/Evaluation/Migrations/20261216111000_PilotTeamDossierConsent.cs
+@@ -0,0 +1,28 @@
++using Microsoft.EntityFrameworkCore.Migrations;
++
++namespace Evaluation.Migrations;
++
++public partial class PilotTeamDossierConsent : Migration
++{
++    protected override void Up(MigrationBuilder migrationBuilder)
++    {
++        migrationBuilder.CreateTable("TeamDossierContacts", t => new
++        {
++            TeamId = t.Column<string>(type: "TEXT", nullable: false),
++            ProtectedEmail = t.Column<string>(type: "TEXT", nullable: true),
++            GitHubPrNumber = t.Column<int>(type: "INTEGER", nullable: true),
++            AllowPublishedName = t.Column<bool>(type: "INTEGER", nullable: false),
++            AllowEmailDelivery = t.Column<bool>(type: "INTEGER", nullable: false),
++            UpdatedUtc = t.Column<DateTime>(type: "TEXT", nullable: false),
++            ExpiresUtc = t.Column<DateTime>(type: "TEXT", nullable: false),
++            ConsentVersion = t.Column<string>(type: "TEXT", nullable: false)
++        }, constraints: t =>
++        {
++            t.PrimaryKey("PK_TeamDossierContacts", x => x.TeamId);
++            t.ForeignKey("FK_TeamDossierContacts_Teams_TeamId", x => x.TeamId, "Teams", "Id", onDelete: ReferentialAction.Cascade);
++        });
++    }
++
++    protected override void Down(MigrationBuilder migrationBuilder) =>
++        migrationBuilder.DropTable("TeamDossierContacts");
++}
+diff --git a/server/Evaluation/Migrations/ContestDbModelSnapshot.cs b/server/Evaluation/Migrations/ContestDbModelSnapshot.cs
+--- a/server/Evaluation/Migrations/ContestDbModelSnapshot.cs
++++ b/server/Evaluation/Migrations/ContestDbModelSnapshot.cs
+@@ -538,0 +539,15 @@
++            modelBuilder.Entity("TuringSignalRelay.Evaluation.TeamDossierContact", b =>
++                {
++                    b.Property<string>("TeamId").HasColumnType("TEXT");
++                    b.Property<bool>("AllowEmailDelivery").HasColumnType("INTEGER");
++                    b.Property<bool>("AllowPublishedName").HasColumnType("INTEGER");
++                    b.Property<string>("ConsentVersion").IsRequired().HasColumnType("TEXT");
++                    b.Property<DateTime>("ExpiresUtc").HasColumnType("TEXT");
++                    b.Property<int?>("GitHubPrNumber").HasColumnType("INTEGER");
++                    b.Property<string>("ProtectedEmail").HasColumnType("TEXT");
++                    b.Property<DateTime>("UpdatedUtc").HasColumnType("TEXT");
++
++                    b.HasKey("TeamId");
++                    b.ToTable("TeamDossierContacts");
++                });
++
+@@ -729,0 +745,9 @@
++                });
++
++            modelBuilder.Entity("TuringSignalRelay.Evaluation.TeamDossierContact", b =>
++                {
++                    b.HasOne("TuringSignalRelay.Evaluation.Team", null)
++                        .WithMany()
++                        .HasForeignKey("TeamId")
++                        .OnDelete(DeleteBehavior.Cascade)
++                        .IsRequired();

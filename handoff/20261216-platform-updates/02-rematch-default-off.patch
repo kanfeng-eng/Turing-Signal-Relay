@@ -1,0 +1,140 @@
+diff --git a/server/Platform/PlatformUpgradeApi.cs b/server/Platform/PlatformUpgradeApi.cs
+--- a/server/Platform/PlatformUpgradeApi.cs
++++ b/server/Platform/PlatformUpgradeApi.cs
+@@ -15,0 +16 @@
++public sealed record RematchRequest(string RequestKey);
+@@ -64,0 +66,6 @@
++        api.MapPost("/matches/{id}/rematch", (string id, RematchRequest request, HttpContext context,
++            IConfiguration config, IAntiforgery antiforgery, PlatformUpgradeOperations operations, OfficialAiOperations officialAi) =>
++            !config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature) ? Task.FromResult(Results.NotFound()) :
++            Judge(context) ? Task.FromResult(Results.Forbid()) :
++            WriteAsync(context, antiforgery, () => operations.RematchAsync(UserId(context), id, request.RequestKey,
++                officialAi, config.GetValue<bool>(OfficialAiOperations.Feature), context.RequestAborted)));
+diff --git a/server/Platform/Pages/Results.cshtml b/server/Platform/Pages/Results.cshtml
+--- a/server/Platform/Pages/Results.cshtml
++++ b/server/Platform/Pages/Results.cshtml
+@@ -3,0 +4 @@
++@inject Microsoft.Extensions.Configuration.IConfiguration Config
+@@ -12,0 +14,10 @@
++@if (Config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature) && !User.IsInRole("Judge")
++    && match.Status == "completed" && (Model.ViewerTeamId == match.TeamAId || Model.ViewerTeamId == match.TeamBId)
++    && (match.Kind == ContestMatch.SelfTestKind || match.Kind == "practice" ||
++        (match.Kind == OfficialAiOperations.Kind && Config.GetValue<bool>(OfficialAiOperations.Feature))))
++{
++    <div class="button-group mb-3">
++        <button type="button" data-action="rematch-original" class="btn btn-outline-primary">用原 AI 版本再赛</button>
++        <p class="form-hint">保留双方当时用的版本，生成新一场练习。跨队练习需要对方队长确认。</p>
++    </div>
++}
+diff --git a/server/Platform/wwwroot/js/platform.js b/server/Platform/wwwroot/js/platform.js
+--- a/server/Platform/wwwroot/js/platform.js
++++ b/server/Platform/wwwroot/js/platform.js
+@@ -231 +231 @@
+-        $('battle-hidden-legacy-label').hidden = !hasHiddenChoices();
++        $('battle-hidden-legacy-label').hidden = Boolean(state.battle?.requiredId) || !hasHiddenChoices();
+@@ -238 +238 @@
+-        if ($('battle-dialog').open) setOwnOptions($('battle-submission'));
++        if ($('battle-dialog').open) renderBattleChoices();
+@@ -380 +380 @@
+-        if ($('battle-dialog').open) setOwnOptions($('battle-submission'));
++        if ($('battle-dialog').open) renderBattleChoices();
+@@ -394,0 +395,7 @@
++    function renderBattleChoices() {
++        const select = $('battle-submission'), required = state.battle?.requiredId;
++        if (!required) { setOwnOptions(select); return; }
++        const original = ownReady().filter(item => item.id === required);
++        select.innerHTML = options(original);
++        select.value = original[0]?.id || '';
++    }
+@@ -399,2 +406,4 @@
+-        state.battle = { mode, id };
+-        const invite = [...state.invitations.incoming, ...state.invitations.legacyIncoming].find(i => i.id === id);
++        const invite = mode === 'accept'
++            ? [...state.invitations.incoming, ...state.invitations.legacyIncoming].find(i => i.id === id) : null;
++        const requiredId = invite?.requiredOwnSubmissionId;
++        state.battle = { mode, id, requiredId };
+@@ -405 +414,4 @@
+-        $('battle-submission').innerHTML = options(ownChoices());
++        $('battle-submission').value = '';
++        renderLegacyControls();
++        renderBattleChoices();
++        if (requiredId) $('battle-description').textContent = '这是原版本重赛邀请，只能用指定的本队历史版本接受。';
+@@ -469,0 +482,11 @@
++    }
++    let rematchKey;
++    async function rematchOriginal() {
++        if (!confirm('用原 AI 版本再赛？跨队练习会发出新的站内约战邀请。')) return;
++        const match = $('match-detail')?.dataset.matchId;
++        if (!match) return;
++        if (rematchKey?.match !== match) rematchKey = { match, key:requestKey() };
++        const result = await api('/api/matches/' + idPath(match) + '/rematch', {requestKey:rematchKey.key});
++        if (result.matchId) { location.assign('/Results?id=' + idPath(result.matchId)); return; }
++        if (result.invitationId) { location.assign('/Lobby?inboxOpen=1'); return; }
++        throw new Error('尚未确认原版本重赛结果。');
+@@ -606 +629 @@
+-            'refresh-versions':() => loadVersions(), 'refresh-team':() => loadTeam(), 'refresh-lobby':() => loadLobby(), 'refresh-schedule':() => loadSchedule(), 'refresh-matches':() => loadMatches(), 'refresh-match':() => loadMatch(),
++            'refresh-versions':() => loadVersions(), 'refresh-team':() => loadTeam(), 'refresh-lobby':() => loadLobby(), 'refresh-schedule':() => loadSchedule(), 'refresh-matches':() => loadMatches(), 'refresh-match':() => loadMatch(), 'rematch-original':() => rematchOriginal(),
+diff --git a/server/Evaluation/PlatformUpgradeOperations.cs b/server/Evaluation/PlatformUpgradeOperations.cs
+--- a/server/Evaluation/PlatformUpgradeOperations.cs
++++ b/server/Evaluation/PlatformUpgradeOperations.cs
+@@ -209,0 +210,2 @@
++            requiredOwnSubmissionId = item.ToTeamId == team?.Id && item.RecipientUserId == userId &&
++                Pending(item.Status, item.ExpiresUtc) ? item.ToSubmissionId : null,
+@@ -234 +236,34 @@
+-    public async Task<MatchInvitation> InviteMatchAsync(string userId, string targetTeamId, string submissionId, CancellationToken cancellation)
++    public const string RematchFeature = "Rematch:Enabled";
++
++    public async Task<object> RematchAsync(string userId, string matchId, string key, OfficialAiOperations officialAi,
++        bool officialAiEnabled, CancellationToken cancellation)
++    {
++        if (!Guid.TryParseExact(key, "N", out _)) throw new ArgumentException("请求编号无效，请刷新后重试。");
++        var team = await MemberTeamAsync(userId, null, cancellation);
++        var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == matchId &&
++            (x.TeamAId == team.Id || x.TeamBId == team.Id), cancellation) ?? throw new KeyNotFoundException();
++        if (match.Status != "completed") throw new ArgumentException("仅可重赛已完成的练习。");
++        var atA = match.TeamAId == team.Id;
++        var own = atA ? match.TeamASubmissionId : match.TeamBSubmissionId;
++        var other = atA ? match.TeamBSubmissionId : match.TeamASubmissionId;
++        var opponent = atA ? match.TeamBId : match.TeamAId;
++        if (match.Kind == ContestMatch.SelfTestKind && opponent == team.Id)
++        {
++            var queued = await CreateSelfTestAsync(userId, own, other, key, cancellation);
++            return new { matchId = queued.Id };
++        }
++        if (match.Kind == OfficialAiOperations.Kind && opponent == OfficialAiOperations.TeamId && officialAiEnabled)
++        {
++            var queued = await officialAi.ChallengeAsync(userId, own, other, key, cancellation);
++            return new { matchId = queued.Id };
++        }
++        if (match.Kind == "practice" && opponent != team.Id && opponent != OfficialAiOperations.TeamId)
++        {
++            var invitation = await InviteMatchAsync(userId, opponent, own, cancellation, requiredTargetSubmissionId: other);
++            return new { invitationId = invitation.Id };
++        }
++        throw new ArgumentException("该比赛不支持原版本重赛；正式赛仍由裁判通过原有入口安排。");
++    }
++
++    public async Task<MatchInvitation> InviteMatchAsync(string userId, string targetTeamId, string submissionId, CancellationToken cancellation,
++        string? requiredTargetSubmissionId = null)
+@@ -248,0 +284,2 @@
++        if (requiredTargetSubmissionId != null)
++            await ReadySubmissionAsync(requiredTargetSubmissionId, target.Id, cancellation);
+@@ -249,0 +287,9 @@
++        var existing = await db.MatchInvitations.FirstOrDefaultAsync(x => x.FromTeamId == team.Id && x.ToTeamId == target.Id &&
++            x.Status == "pending" && x.ExpiresUtc > now, cancellation);
++        if (existing is not null)
++        {
++            if (requiredTargetSubmissionId != null && existing.SenderUserId == userId && existing.RecipientUserId == recipient &&
++                existing.FromSubmissionId == submissionId && existing.ToSubmissionId == requiredTargetSubmissionId)
++                return existing;
++            throw new ArgumentException("已向该队发送待回应邀请。");
++        }
+@@ -253,2 +298,0 @@
+-        if (await db.MatchInvitations.AnyAsync(x => x.FromTeamId == team.Id && x.ToTeamId == target.Id && x.Status == "pending" && x.ExpiresUtc > now, cancellation))
+-            throw new ArgumentException("已向该队发送待回应邀请。");
+@@ -256 +300 @@
+-            SenderUserId = userId, RecipientUserId = recipient };
++            ToSubmissionId = requiredTargetSubmissionId, SenderUserId = userId, RecipientUserId = recipient };
+@@ -279,0 +324,2 @@
++            if (!legacy && invitation.ToSubmissionId != null && invitation.ToSubmissionId != submissionId)
++                throw new ArgumentException("原版本重赛不能改用其他版本；可拒绝后重新发起普通约战。");
