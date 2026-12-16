@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/google/fonts",
+  "commit": "a85815a42757630ce188fdad368c2dfc444d4773",
+  "path": "ofl/notosanssc/NotoSansSC[wght].ttf",
+  "license": "SIL-OFL-1.1",
+  "sourceSha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+  "destination": "game/Assets/Game/Resources/ObserverFonts/RelayObserverSC.ttf",
+  "sha256": "b1f851f4edd2ab1ddca8187e947a23c0b6600436256d34769f829bc2122e61c9",
+  "bytes": 131308,
+  "modifications": "Static regular weight, renamed Relay Observer SC, adjusted HUD line metrics, subset to observer source characters and punctuation.",
+  "generator": "tools/prepare-observer-font.py (fonttools)"
+}
