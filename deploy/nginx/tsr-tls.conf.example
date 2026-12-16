@@ -1,0 +1,14 @@
+# Staging example: loopback-only. Replace certificate, name and exposure via approved change.
+server {
+    listen 127.0.0.1:8443 ssl;
+    server_name contest.example.invalid;
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
+    client_max_body_size 576k;
+    location / {
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_pass http://127.0.0.1:5188;
+    }
+}

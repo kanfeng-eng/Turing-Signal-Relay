@@ -1,0 +1,62 @@
+@{
+    bool authenticated = User.Identity?.IsAuthenticated == true;
+    string pageName = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    string username = User.Identity?.Name ?? "";
+}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#183f54">
+<link rel="icon" href="~/images/favicon.svg" type="image/svg+xml">
+<title>@ViewData["Title"] · 电波接力</title>
+<link rel="stylesheet" href="~/vendor/tabler/1.8.0/tabler.min.css" asp-append-version="true">
+<link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+<link rel="stylesheet" href="~/css/workspace.css" asp-append-version="true">
+<link rel="stylesheet" href="~/css/competition-desk.css" asp-append-version="true">
+<script src="~/vendor/tabler/1.8.0/tabler.min.js" asp-append-version="true" defer></script>
+<script src="~/js/platform.js" asp-append-version="true" defer></script>
+</head>
+<body class="@(authenticated ? "platform-app" : "auth-app")" data-page="@pageName" data-user="@username" data-role="@(User.IsInRole("Judge") ? "judge" : "player")">
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+@if (authenticated) {
+<aside class="relay-sidebar" id="main-sidebar">
+    <button type="button" class="icon-button sidebar-close" data-action="dismiss-nav" aria-label="关闭导航"><span aria-hidden="true">✕</span></button>
+    <a class="relay-brand" asp-page="/Index"><svg aria-hidden="true"><use href="/images/relay-icons.svg#signal" /></svg><span>电波接力<small>TURING SIGNAL RELAY</small></span></a>
+    <div class="sidebar-caption">比赛工作台</div>
+    <nav class="relay-nav" aria-label="主导航">
+        <a asp-page="/Index" aria-current="@(pageName == "/Index" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#dashboard" /></svg>工作台</a>
+        <a asp-page="/Team" aria-current="@(pageName == "/Team" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#team" /></svg>我的队伍</a>
+        <a asp-page="/History" aria-current="@(pageName == "/History" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#code" /></svg>AI 版本</a>
+        <a asp-page="/Lobby" aria-current="@(pageName == "/Lobby" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#swords" /></svg>对战大厅</a>
+        <a asp-page="/Results" aria-current="@(pageName == "/Results" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#replay" /></svg>我的比赛</a>
+        <a asp-page="/Schedule" aria-current="@(pageName == "/Schedule" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#calendar" /></svg>正式赛程</a>
+        @if (User.IsInRole("Judge")) {
+        <div class="sidebar-caption">赛事管理</div>
+        <a asp-page="/Judge" aria-current="@(pageName == "/Judge" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#shield" /></svg>裁判管理</a>
+        }
+    </nav>
+    <div class="sidebar-bottom"><span class="signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>以代码决策，以协作取胜<small>图灵杯 AI 策略竞赛</small></span></div>
+</aside>
+<div class="sidebar-backdrop" data-action="close-nav" hidden></div>
+<div class="relay-workspace">
+    <header class="relay-topbar">
+        <button type="button" class="icon-button mobile-menu" data-action="toggle-nav" aria-controls="main-sidebar" aria-expanded="false" aria-label="打开导航"><svg aria-hidden="true"><use href="/images/relay-icons.svg#menu" /></svg></button>
+        <div class="topbar-location"><span>图灵杯</span><span aria-hidden="true">/</span><strong>@ViewData["Title"]</strong></div>
+        <div class="topbar-user"><span class="role-label">@(User.IsInRole("Judge") ? "裁判" : "参赛选手")</span><span class="user-avatar" aria-hidden="true">@(username.Length > 0 ? username[..1].ToUpperInvariant() : "T")</span><span class="username">@username</span><a asp-page="/Logout" class="logout-link">退出</a></div>
+    </header>
+    <main id="main-content" class="relay-main" tabindex="-1">
+        @if (TempData["Message"] is string message) { <div class="alert alert-success" role="status">@message</div> }
+        @RenderBody()
+    </main>
+    <footer class="relay-footer"><span>电波接力 <span class="footer-dot">·</span> 图灵杯 AI 竞赛平台</span><div><a href="/downloads/TuringSignalRelay-windows.zip">观战客户端</a><a href="/downloads/TuringSignalRelay-sdk.zip">C++ SDK</a><a href="/downloads/submission-template.zip">参赛包模板</a></div></footer>
+</div>
+} else {
+<header class="auth-header"><a class="relay-brand" asp-page="/Index"><svg aria-hidden="true"><use href="/images/relay-icons.svg#signal" /></svg><span>电波接力<small>TURING SIGNAL RELAY</small></span></a><a href="/downloads/TuringSignalRelay-windows.zip">下载观战客户端 <span aria-hidden="true">↗</span></a></header>
+<main id="main-content" class="auth-main" tabindex="-1">@RenderBody()</main>
+<footer class="auth-footer">图灵杯 AI 策略竞赛 <span>AI 自主决策 · 双局换边 · 完整回放</span></footer>
+}
+<div id="app-notice" class="app-notice" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

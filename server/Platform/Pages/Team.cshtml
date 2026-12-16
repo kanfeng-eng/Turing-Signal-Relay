@@ -1,0 +1,21 @@
+@page
+@model TeamModel
+@{ ViewData["Title"] = "我的队伍"; }
+<div class="page-heading"><div><h1>我的队伍</h1><p>查看队伍资料和成员。队长可管理成员、转交权限及确认约战。</p></div><button type="button" data-action="refresh-team" class="btn btn-outline-secondary"><svg aria-hidden="true"><use href="/images/relay-icons.svg#refresh" /></svg>刷新</button></div>
+<div id="team-error" class="alert alert-danger" role="alert" hidden></div>
+@if (User.IsInRole("Judge")) { <section class="card judge-team-picker"><div class="card-body"><label for="judge-team-select" class="form-label">选择要管理的队伍</label><select id="judge-team-select" class="form-select"><option value="">请选择队伍</option></select></div></section> }
+@if (Model.ShowCreateForm) {
+<section class="card mb-3" id="create-team-section">
+  <div class="card-header"><h2 class="card-title">创建队伍</h2></div>
+  <div class="card-body">
+    <p>创建后你将成为队长，也可以在下方接受其他队伍的邀请。</p>
+    <form asp-page-handler="Create" method="post">
+      <label asp-for="TeamName" class="form-label">队伍名称</label>
+      <div class="button-group"><input asp-for="TeamName" required maxlength="80" class="form-control"><button class="btn btn-primary" type="submit">创建队伍</button></div>
+      <span asp-validation-for="TeamName" class="text-danger" role="alert"></span>
+    </form>
+  </div>
+</section>
+}
+<div id="team-content"><p class="loading-copy">正在读取队伍资料…</p></div>
+<section class="card"><div class="card-header"><div><h2 class="card-title">收到的成员邀请</h2><p class="card-subtitle">只有受邀账号本人可以接受或拒绝。</p></div></div><div id="member-incoming" class="card-body"><p class="loading-copy">正在读取邀请…</p></div></section>

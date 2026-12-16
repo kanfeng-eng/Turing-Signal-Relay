@@ -1,0 +1,19 @@
+[Unit]
+Description=Turing Signal Relay evaluation worker
+Requires=tsr-platform.service
+After=tsr-platform.service
+
+[Service]
+User=tsr-worker
+Group=tsr-data
+WorkingDirectory=/opt/tsr/current
+EnvironmentFile=/etc/tsr/contest.env
+ExecStart=/opt/tsr/dotnet/dotnet /opt/tsr/current/worker/Worker.dll serve
+Restart=on-failure
+TimeoutStopSec=45
+UMask=0007
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

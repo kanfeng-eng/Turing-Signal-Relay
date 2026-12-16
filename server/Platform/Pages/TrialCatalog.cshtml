@@ -1,0 +1,18 @@
+@page
+@model TrialCatalogModel
+@{ ViewData["Title"] = "试炼目录验收"; }
+<div class="page-heading"><div><h1>试炼目录验收（仅裁判）</h1><p>6 个维度 × 3 档，以及 1 个 Boss。以下不是可用考官，也不是排行榜数据。</p></div></div>
+<div class="alert alert-info" role="status">
+    共 @Model.Slots.Count 个槽位：已验证绑定 0。未绑定真实经审核的 AI、未做配对与基准验收，不可挑战、不进入队列、不公开榜单。
+</div>
+<div class="card table-responsive">
+<table class="table table-vcenter">
+    <thead><tr><th scope="col">编号</th><th scope="col">维度</th><th scope="col">难度</th><th scope="col">状态</th></tr></thead>
+    <tbody>
+    @foreach (var item in Model.Slots)
+    {
+        <tr><th scope="row">@item.Code</th><td>@item.Dimension</td><td>@item.Level</td><td>未绑定</td></tr>
+    }
+    </tbody>
+</table>
+</div>

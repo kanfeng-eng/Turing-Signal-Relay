@@ -1,0 +1,35 @@
+@page
+@model AiVersionsModel
+@{ ViewData["Title"] = "AI 版本管理"; }
+<div class="page-heading"><div><h1>AI 版本管理</h1><p>这里统一管理你能整理的版本。确认由你上传的版本可从全队的新对战选择中移除；未记录上传者的版本只可从你的选择中隐藏。两种操作都能恢复，不删除源码或历史比赛。</p></div><a asp-page="/History" class="btn btn-outline-primary">返回 AI 版本</a></div>
+<nav class="d-flex gap-2 mb-3" aria-label="版本状态">
+<a asp-route-archived="false" asp-route-query="@Model.Query" class="btn @(Model.Archived ? "btn-outline-secondary" : "btn-primary")">可使用版本</a>
+<a asp-route-archived="true" asp-route-query="@Model.Query" class="btn @(Model.Archived ? "btn-primary" : "btn-outline-secondary")">已隐藏或移除</a>
+</nav>
+<form method="get" class="mb-3">
+    <input type="hidden" name="archived" value="@(Model.Archived ? "true" : "false")" />
+    <label for="version-query">搜索版本</label>
+    <div class="button-group">
+        <input id="version-query" name="query" type="search" class="form-control" value="@Model.Query" maxlength="80" placeholder="名称、版本号或编号" />
+        <button class="btn btn-outline-primary" type="submit">搜索</button>
+        @if (!string.IsNullOrEmpty(Model.Query)) { <a class="btn btn-outline-secondary" asp-route-archived="@Model.Archived">清除</a> }
+    </div>
+</form>
+@if (Model.Versions.Count == 0) { <p>@(string.IsNullOrEmpty(Model.Query) ? "这个状态下没有可管理的版本。" : "没有符合搜索条件的版本。")</p> }
+else {
+<div class="table-responsive"><table class="table table-vcenter relay-table"><thead><tr><th>AI 名称 / 版本</th><th>提交时间（北京时间）</th><th>编译状态</th><th>操作</th></tr></thead><tbody>
+@foreach (var item in Model.Versions) {
+var owned = item.UploaderUserId is not null;
+var action = owned ? (Model.Archived ? "Restore" : "Archive") : (Model.Archived ? "ShowLegacy" : "HideLegacy");
+var label = owned ? (Model.Archived ? "恢复到全队列表" : "从全队列表移除") : (Model.Archived ? "恢复到我的列表" : "从我的列表隐藏");
+<tr><td><strong>@(string.IsNullOrEmpty(item.DisplayName) ? string.IsNullOrEmpty(item.Note) ? "AI 版本" : item.Note : item.DisplayName)</strong> @item.Version <small class="record-id">@item.Id[..Math.Min(8,item.Id.Length)]</small></td>
+<td>@item.CreatedUtc.AddHours(8).ToString("MM-dd HH:mm")</td><td>@WorkspaceModel.StatusLabel(item.Status)</td>
+<td><form method="post" asp-page-handler="@action" asp-route-archived="@Model.Archived" asp-route-number="@Model.Number" asp-route-query="@Model.Query"><input type="hidden" name="id" value="@item.Id" />
+<button type="submit" class="btn btn-sm btn-outline-secondary">@label</button></form></td></tr>
+}
+</tbody></table></div>
+}
+<nav class="d-flex gap-2" aria-label="分页">
+@if (Model.Number > 1) { <a asp-route-number="@(Model.Number-1)" asp-route-archived="@Model.Archived" asp-route-query="@Model.Query">上一页</a> }
+@if (Model.More) { <a asp-route-number="@(Model.Number+1)" asp-route-archived="@Model.Archived" asp-route-query="@Model.Query">下一页</a> }
+</nav>

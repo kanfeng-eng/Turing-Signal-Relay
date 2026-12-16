@@ -1,0 +1,35 @@
+@page
+@model RegisterModel
+@{ ViewData["Title"] = "注册选手账号"; }
+<section class="registration-workspace">
+    <article class="login-panel registration-panel">
+        <div class="panel-heading">
+            <span class="utility-label">参赛入口</span>
+            <h1>注册选手账号</h1>
+            <p>创建自己的队伍，或先注册，再由现有队伍的队长邀请你。</p>
+        </div>
+        @if (Model.CanRegister)
+        {
+            <form method="post">
+                @if (!ViewData.ModelState.IsValid) { <div asp-validation-summary="All" role="alert"></div> }
+                <label asp-for="Username">用户名</label>
+                <input asp-for="Username" autocomplete="username" minlength="3" maxlength="64" required aria-describedby="registration-user-help">
+                <p class="registration-hint" id="registration-user-help">3–64 个字符，可用字母、数字、点、下划线和短横线。</p>
+                <label asp-for="Password">密码</label>
+                <input asp-for="Password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required aria-describedby="registration-password-help">
+                <p class="registration-hint" id="registration-password-help">至少 12 个字符，含大小写字母、数字及符号。请使用比赛专用密码。</p>
+                <label asp-for="ConfirmPassword">确认密码</label>
+                <input asp-for="ConfirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+                <label asp-for="TeamName">新队伍名称（选填）</label>
+                <input asp-for="TeamName" maxlength="80" aria-describedby="registration-team-help">
+                <p class="registration-hint" id="registration-team-help">填写后创建新队伍；要加入现有队伍，请留空。</p>
+                <button type="submit">创建账号并登录</button>
+            </form>
+        }
+        else
+        {
+            <p class="transport-note" role="status">注册需要 HTTPS 安全连接。请从赛事公布的 HTTPS 入口访问，不要在 HTTP 页面填写密码。</p>
+        }
+        <div class="account-help"><p>已有账号？<a asp-page="/Login">返回登录</a></p></div>
+    </article>
+</section>

@@ -35,3 +35,14 @@ runtime-data/
 __pycache__/
 Thumbs.db
 .DS_Store
+
+# Never track live contest state, configuration, keys, or credentials
+.dotcode/
+**/.ssh/
+**/appsettings.Production.json
+*.pem
+*.key
+*.pfx
+*.db3
+*.sqlite
+*.sqlite3

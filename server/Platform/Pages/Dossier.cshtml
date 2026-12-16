@@ -1,0 +1,24 @@
+@page
+@model DossierModel
+@{ ViewData["Title"] = "结赛登记"; }
+<div class="page-heading"><div><h1>结赛登记（试验）</h1><p>只有本队现任队长可查看、修改或撤回。此候选不生成战报、不发送邮件、不公开队名或导出邮箱。</p></div></div>
+<section class="card"><div class="card-body">
+    @if (Model.Status is not null) { <p role="status">@Model.Status</p> }
+    <form method="post" class="form-grid">
+        <div asp-validation-summary="ModelOnly" role="alert"></div>
+        <div><label asp-for="Pr" class="form-label">GitHub PR 编号（选填）</label><input asp-for="Pr" class="form-control" maxlength="10" placeholder="例如 #42" /><span asp-validation-for="Pr"></span></div>
+        <div><label asp-for="Email" class="form-label">本队联系邮箱（仅在同意收信时保存）</label><input asp-for="Email" type="email" name="Email" class="form-control" maxlength="160" autocomplete="off" /><span asp-validation-for="Email"></span></div>
+        <div class="form-span">
+            <label><input asp-for="AllowEmailDelivery" /> 同意赛后用所填邮箱接收本队战报</label>
+            <label><input asp-for="AllowPublishedName" /> 同意将来在公开赛季总览显示本队队名（不公开邮箱）</label>
+        </div>
+        <p class="muted-text form-span">从最近一次保存计，试验登记 90 天后失效；可随时撤回并删除。失效不会自动清盘，正式保留规则仍待审核。</p>
+        <div class="form-span"><button class="btn btn-primary" type="submit">保存本队登记</button></div>
+    </form>
+    @if (Model.CanRemove)
+    {
+        <form method="post" asp-page-handler="Erase" class="mt-3">
+            <button class="btn btn-outline-secondary" type="submit">撤回并删除登记</button>
+        </form>
+    }
+</div></section>

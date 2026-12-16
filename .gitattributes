@@ -19,3 +19,11 @@
 *.pdf binary
 *.wav binary
 *.mp3 binary
+
+/fixtures/** -text
+/server/Platform/wwwroot/** -text
+*.py text eol=lf
+*.csproj text eol=lf
+*.fbx binary
+*.ttf binary
+*.bytes binary
