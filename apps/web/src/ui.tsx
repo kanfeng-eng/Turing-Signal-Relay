@@ -75,8 +75,12 @@ function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) 
       data-testid={close ? 'mobile-nav-versions' : 'nav-versions'} onClick={close}><Icon name="chip"/><span>AI 版本</span></Link>
     <Link to="/practice" className="side-link" activeProps={{'aria-current':'page'}} title="练习"
       data-testid={close ? 'mobile-nav-practice' : 'nav-practice'} onClick={close}><Icon name="expand"/><span>练习</span></Link>
+    <Link to="/trials" className="side-link" activeProps={{'aria-current':'page'}} title="官方试炼"
+      data-testid={close ? 'mobile-nav-trials' : 'nav-trials'} onClick={close}><Icon name="radio"/><span>官方试炼</span></Link>
     <Link to="/challenges" className="side-link" activeProps={{'aria-current':'page'}} title="约战信箱"
       data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="arrow"/><span>约战信箱</span></Link>
+    {!judge && <Link to="/dossier" className="side-link" activeProps={{'aria-current':'page'}} title="结赛登记"
+      data-testid={close ? 'mobile-nav-dossier' : 'nav-dossier'} onClick={close}><Icon name="download"/><span>结赛登记</span></Link>}
     {judge && <Link to="/judge" className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"
       data-testid={close ? 'mobile-nav-judge' : 'nav-judge'} onClick={close}><Icon name="grid"/><span>裁判工作台</span></Link>}
   </nav>

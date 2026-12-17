@@ -1,0 +1,414 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ApiError } from './api'
+import type { Session } from './api'
+import { scope, useExpireOnUnauthorized } from './auth'
+import { OwnVersion } from './challenges'
+import { apiGet, apiPost, featureErrorMessage, newRequestKey } from './r4-modules-api'
+import type { FeatureEligibility, TrialsOverviewData } from './r4-modules-api'
+import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending } from './ui'
+import './r4-modules.css'
+
+function NetScore({ text, halfPoints }: { text: string | null; halfPoints: number | null }) {
+  if (text === null || halfPoints === null) return <span className="muted">未挑战</span>
+  const cls = halfPoints > 0 ? 'r4-score-pos' : halfPoints < 0 ? 'r4-score-neg' : 'r4-score-zero'
+  return <span className={cls}>{text}</span>
+}
+
+export function TrialsPage({ session }: { session: Session }) {
+  const nav = useNavigate()
+  const client = useQueryClient()
+  const challengeKeys = useRef<Map<string, string>>(new Map())
+
+  const [ownVersion, setOwnVersion] = useState('')
+  const [busyTarget, setBusyTarget] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
+
+  const [showName, setShowName] = useState(false)
+  const [showVersion, setShowVersion] = useState(false)
+  const [listingMode, setListingMode] = useState<'default' | 'always' | 'hidden'>('default')
+  const [privacyBusy, setPrivacyBusy] = useState(false)
+  const [privacyNotice, setPrivacyNotice] = useState('')
+  const [privacyError, setPrivacyError] = useState('')
+
+  const overview = useQuery({
+    queryKey: [...scope(session), 'trials-overview'],
+    queryFn: ({ signal }) => apiGet<TrialsOverviewData>('/api/trials/overview', signal),
+    retry: false,
+  })
+  const eligibility = useQuery({
+    queryKey: [...scope(session), 'practice-eligibility'],
+    queryFn: ({ signal }) => apiGet<FeatureEligibility>('/api/lobby/eligibility', signal),
+    enabled: !session.isJudge && session.teamId !== null,
+  })
+  useExpireOnUnauthorized(overview.error ?? eligibility.error)
+
+  useEffect(() => {
+    const prefs = overview.data?.leaderboard.own?.preferences
+    if (!prefs) return
+    setShowName(prefs.showTeamName)
+    setShowVersion(prefs.showVersion)
+    setListingMode(prefs.optInLeaderboard === true ? 'always' : prefs.optInLeaderboard === false ? 'hidden' : 'default')
+  }, [overview.data])
+
+  const disabled = overview.error instanceof ApiError && overview.error.status === 404
+  const canLaunch = !session.isJudge && Boolean(eligibility.data?.eligible) && (eligibility.data?.available ?? 0) > 0 && Boolean(ownVersion)
+
+  const handleChallenge = async (opponentId: string) => {
+    if (!ownVersion) {
+      setActionError('请先在页面顶部选择一个已编译通过的本队 AI 版本。')
+      return
+    }
+    if (busyTarget) return
+    setBusyTarget(opponentId); setActionError('')
+    const sig = `${ownVersion}:${opponentId}`
+    let reqKey = challengeKeys.current.get(sig)
+    if (!reqKey) { reqKey = newRequestKey(); challengeKeys.current.set(sig, reqKey) }
+    try {
+      const res = await apiPost<{ id?: string; matchId?: string }>('/api/official-ai/challenges', {
+        ownSubmissionId: ownVersion,
+        opponentId,
+        requestKey: reqKey,
+      })
+      challengeKeys.current.delete(sig)
+      const matchId = res.id ?? res.matchId
+      await client.invalidateQueries({ queryKey: scope(session) })
+      if (matchId) {
+        void nav({ to: '/matches/$matchId', params: { matchId }, search: { game: 1 } })
+      }
+    } catch (err) {
+      setActionError(featureErrorMessage(err))
+    } finally {
+      setBusyTarget(null)
+    }
+  }
+
+  const handleSavePrivacy = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (privacyBusy) return
+    setPrivacyBusy(true); setPrivacyNotice(''); setPrivacyError('')
+    try {
+      await apiPost('/api/trials/privacy', {
+        showTeamName: showName,
+        showVersion,
+        optInLeaderboard: listingMode === 'always' ? true : listingMode === 'hidden' ? false : null,
+      })
+      setPrivacyNotice('排行榜隐私与上榜偏好已更新。')
+      await overview.refetch()
+    } catch (err) {
+      setPrivacyError(featureErrorMessage(err))
+    } finally {
+      setPrivacyBusy(false)
+    }
+  }
+
+  const data = overview.data
+  const totalAvailable = (data?.dimensions ?? []).reduce((a, d) => a + d.availableCount, 0)
+  const totalCleared = (data?.dimensions ?? []).reduce((a, d) => a + d.clearedCount, 0)
+
+  return (
+    <>
+      <Heading
+        channel="官方试炼"
+        title="官方 AI 试炼场"
+        detail="六大战术维度三阶正交考官、常规官方梯度基准与第二赛季均衡总关主 poem 4.0.0 破关净胜分榜。"
+        right={
+          <div className="inline-actions">
+            <Link to="/practice" className="button button-secondary">常规练习页</Link>
+            <Button onClick={() => void overview.refetch()} disabled={overview.isFetching}>刷新试炼场</Button>
+          </div>
+        }
+      />
+
+      {actionError && <p role="alert" className="notice notice-error">{actionError}</p>}
+
+      {overview.isPending ? (
+        <Pending>正在读取官方 AI 试炼目录与关主榜…</Pending>
+      ) : disabled ? (
+        <Empty title="当前环境未开启官方 AI 试炼场">官方 AI 开关关闭时不开放试炼与挑战队列。</Empty>
+      ) : overview.isError || !data ? (
+        <ErrorNotice error={overview.error} retry={() => void overview.refetch()} />
+      ) : (
+        <>
+          {session.isJudge ? (
+            <p role="status" className="notice">
+              当前为裁判审计视角：可核查 7 张卡片的官方 AI 绑定状态，并完整查看 poem 4.0.0 排行榜中全部队伍的真实队名、版本与隐私设置（含负分与未公开条目）。
+            </p>
+          ) : (
+            <Panel title="本队出战配置" caption="统一选定一个已编译通过的本队版本，点击下方任意维度档位或关主即可直接进入练习队列。">
+              <div className="r4-trials-toolbar">
+                <OwnVersion session={session} label="本队出战 AI 版本（7 卡共用）" value={ownVersion} onChange={setOwnVersion} />
+                <div className="r4-trials-queue">
+                  <span className="muted"><small>本队练习名额</small></span>
+                  <strong className="mono">
+                    {eligibility.data?.eligible
+                      ? `${eligibility.data.active} / ${eligibility.data.limit} 场进行中`
+                      : '未加入有效队伍'}
+                  </strong>
+                  <small className="muted">
+                    {!eligibility.data?.eligible
+                      ? '加入具备参赛资格的队伍后可发起试炼。'
+                      : eligibility.data.available > 0
+                        ? `当前还可排队 ${eligibility.data.available} 场；试炼与自测、跨队约战共用名额。`
+                        : '练习名额已满，请等待当前对局完成后再发起。'}
+                  </small>
+                </div>
+              </div>
+            </Panel>
+          )}
+
+          <div className="r4-board-head">
+            <div>
+              <h2>六维三阶官方考官（卡片 1 – 6）</h2>
+              <p className="muted"><small>六个正交战术维度，每维设一阶·砥砺、二阶·精锐、三阶·宗师三档，用于精准定位短板。</small></p>
+            </div>
+            <span className="mono muted">
+              {session.isJudge ? `已绑定 ${totalAvailable} / 18 考官` : `已破关 ${totalCleared} / ${totalAvailable || 18} 档位`}
+            </span>
+          </div>
+
+          <section className="r4-trials-grid" aria-label="六个官方试炼维度" data-testid="trials-dimensions">
+            {data.dimensions.map(dim => (
+              <article key={dim.code} className="r4-dim-card" data-testid={`dim-card-${dim.code}`}>
+                <div className="r4-dim-head">
+                  <div>
+                    <span className="r4-code-chip">{dim.code}</span>
+                    <h3>{dim.name}<span className="r4-dim-tagline">{dim.tagline}</span></h3>
+                  </div>
+                  <span className={`status ${dim.clearedCount === 3 ? 'status-completed' : 'status-default'}`}>
+                    {session.isJudge ? `${dim.availableCount}/3 就绪` : `${dim.clearedCount}/3 破关`}
+                  </span>
+                </div>
+                <p className="r4-dim-summary">{dim.summary}</p>
+                <div className="r4-tier-list">
+                  {dim.tiers.map(tier => (
+                    <div key={tier.tier} className={`r4-tier-row ${tier.ownCleared ? 'is-cleared' : ''}`}>
+                      <div className="r4-tier-info">
+                        <strong>{tier.rankTag} · {tier.label}</strong>
+                        <small>
+                          {tier.available
+                            ? session.isJudge
+                              ? <span className="mono">{tier.version || '已绑定'}</span>
+                              : <>最佳净分：<NetScore text={tier.ownBestNetText} halfPoints={tier.ownBestNetHalfPoints} /></>
+                            : '待导入'}
+                        </small>
+                      </div>
+                      {session.isJudge ? (
+                        <span className={`status ${tier.available ? 'status-ready' : 'status-queued'}`}>
+                          {tier.available ? '已就绪' : '未绑定'}
+                        </span>
+                      ) : tier.available && tier.submissionId ? (
+                        <Button
+                          disabled={!canLaunch || busyTarget !== null}
+                          onClick={() => void handleChallenge(tier.submissionId!)}
+                        >
+                          {busyTarget === tier.submissionId ? '排队中…' : '挑战'}
+                        </Button>
+                      ) : (
+                        <span className="muted"><small>未开放</small></span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </section>
+
+          <Panel
+            title="卡片 7 · 常规官方基准与赛季总关主"
+            caption="左侧为常规三档官方梯度对手，右侧为第二赛季均衡总关主 poem 4.0.0 与独立破关净胜分排行榜。"
+            action={<span className="r4-code-chip">CARD 07</span>}
+          >
+            <div className="r4-card7-split">
+              <div>
+                <h3>常规官方对手</h3>
+                <p className="muted"><small>保留经典阶梯练习对手，适合新版本首轮冒烟与基线对比。</small></p>
+                <div className="r4-tier-list" data-testid="trials-classics">
+                  {data.classicAndBoss.classics.length === 0 ? (
+                    <p className="muted">暂未导入常规梯度官方对手。</p>
+                  ) : (
+                    data.classicAndBoss.classics.map(bot => (
+                      <div key={bot.submissionId} className={`r4-tier-row ${bot.ownCleared ? 'is-cleared' : ''}`}>
+                        <div className="r4-tier-info">
+                          <strong>{bot.displayName} {bot.version && <span className="quiet-tag mono">{bot.version}</span>}</strong>
+                          <small>
+                            {session.isJudge
+                              ? (bot.description || '已就绪')
+                              : <>最佳净分：<NetScore text={bot.ownBestNetText} halfPoints={bot.ownBestNetHalfPoints} />{bot.description ? ` · ${bot.description}` : ''}</>}
+                          </small>
+                        </div>
+                        {session.isJudge ? (
+                          <span className="status status-ready">已就绪</span>
+                        ) : (
+                          <Button
+                            disabled={!canLaunch || busyTarget !== null}
+                            onClick={() => void handleChallenge(bot.submissionId)}
+                          >
+                            {busyTarget === bot.submissionId ? '排队中…' : '挑战'}
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="r4-boss-box" data-testid="trials-boss-panel">
+                <div>
+                  <span className="r4-boss-badge">SEASON BOSS</span>
+                  <h3>{data.classicAndBoss.boss.displayName} {data.classicAndBoss.boss.version} · {data.classicAndBoss.boss.tagline}</h3>
+                  <p>{data.classicAndBoss.boss.summary}</p>
+                </div>
+                <div className="r4-boss-foot">
+                  <small>
+                    {session.isJudge
+                      ? `公开在榜 ${data.leaderboard.totalListed} 支队伍`
+                      : <>本队历史最高净分：<NetScore text={data.classicAndBoss.boss.ownBestNetText} halfPoints={data.classicAndBoss.boss.ownBestNetHalfPoints} />
+                        {data.classicAndBoss.boss.ownBestVersionLabel ? `（${data.classicAndBoss.boss.ownBestVersionLabel}）` : ''}</>}
+                  </small>
+                  {session.isJudge ? (
+                    <span className="status status-ready">{data.classicAndBoss.boss.available ? '关主已就绪' : '尚未导入'}</span>
+                  ) : data.classicAndBoss.boss.available && data.classicAndBoss.boss.submissionId ? (
+                    <Button
+                      variant="primary"
+                      disabled={!canLaunch || busyTarget !== null}
+                      data-testid="challenge-boss-btn"
+                      onClick={() => void handleChallenge(data.classicAndBoss.boss.submissionId!)}
+                    >
+                      {busyTarget === data.classicAndBoss.boss.submissionId
+                        ? '正在排队…'
+                        : `挑战 ${data.classicAndBoss.boss.displayName} ${data.classicAndBoss.boss.version}`}
+                      <Icon name="arrow" />
+                    </Button>
+                  ) : (
+                    <Button disabled>关主尚未导入</Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="r4-board-wrap" data-testid="boss-leaderboard">
+              <div className="r4-board-head">
+                <div>
+                  <h3>{data.leaderboard.bossLabel} · 历史最高净胜分排行榜</h3>
+                  <p className="muted"><small>按每队对总关主的历史最高双局净胜分排序（因随机种子存在波动，可结合比赛页种子核对）；默认除净胜分外全部匿名，净分 &lt; 0 默认不上榜，可自主切换。</small></p>
+                </div>
+                <span className="mono muted">公开上榜 {data.leaderboard.totalListed} 队</span>
+              </div>
+
+              {!session.isJudge && data.leaderboard.own && (
+                <div className="r4-privacy-bar" data-testid="trials-privacy-bar">
+                  <div className="r4-privacy-meta">
+                    <span>本队匿名代号：<strong className="mono">{data.leaderboard.own.callsign}</strong></span>
+                    <span>
+                      历史最高净分：
+                      <strong>
+                        {data.leaderboard.own.hasPlayed
+                          ? <NetScore text={data.leaderboard.own.netScoreText} halfPoints={data.leaderboard.own.netHalfPoints} />
+                          : '尚未完赛'}
+                      </strong>
+                    </span>
+                    <span className={`status ${data.leaderboard.own.listedPublicly ? 'status-completed' : 'status-queued'}`}>
+                      {!data.leaderboard.own.hasPlayed
+                        ? '尚未挑战关主'
+                        : data.leaderboard.own.listedPublicly
+                          ? `已上榜 · 当前第 #${data.leaderboard.own.publicRank}`
+                          : (data.leaderboard.own.netHalfPoints ?? 0) < 0
+                            ? '负分默认未上榜'
+                            : '已设为不上榜'}
+                    </span>
+                  </div>
+                  <form className="r4-privacy-form" onSubmit={e => void handleSavePrivacy(e)}>
+                    <label className="r4-check-row">
+                      <input type="checkbox" data-testid="privacy-show-name" checked={showName} onChange={e => setShowName(e.target.checked)} />
+                      <span>公开本队队名</span>
+                    </label>
+                    <label className="r4-check-row">
+                      <input type="checkbox" data-testid="privacy-show-version" checked={showVersion} onChange={e => setShowVersion(e.target.checked)} />
+                      <span>公开上榜版本</span>
+                    </label>
+                    <label className="r4-privacy-select">
+                      <span>上榜设置</span>
+                      <select
+                        data-testid="privacy-listing-mode"
+                        value={listingMode}
+                        onChange={e => setListingMode(e.target.value as 'default' | 'always' | 'hidden')}
+                      >
+                        <option value="default">默认（净分 ≥ 0 上榜，负分不上榜）</option>
+                        <option value="always">允许上榜（含负分）</option>
+                        <option value="hidden">隐藏不上榜（仅自己与裁判可见）</option>
+                      </select>
+                    </label>
+                    <Button type="submit" disabled={privacyBusy} data-testid="privacy-save-btn">
+                      {privacyBusy ? '保存中…' : '保存榜单偏好'}
+                    </Button>
+                  </form>
+                  {privacyNotice && <p role="status" className="notice">{privacyNotice}</p>}
+                  {privacyError && <p role="alert" className="notice notice-error">{privacyError}</p>}
+                </div>
+              )}
+
+              <div className="table-wrap">
+                <table className="match-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">排名</th>
+                      <th scope="col">参赛方</th>
+                      <th scope="col">AI 版本</th>
+                      <th scope="col">历史最高净胜分</th>
+                      {session.isJudge && <th scope="col">裁判核查（真实队名 / 版本 / 隐私状态）</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.leaderboard.entries.length === 0 ? (
+                      <tr>
+                        <td colSpan={session.isJudge ? 5 : 4} className="muted">
+                          暂无公开上榜记录。击败 {data.leaderboard.bossLabel}（净胜分 ≥ 0）将默认匿名上榜，负分也可自主开启上榜。
+                        </td>
+                      </tr>
+                    ) : (
+                      data.leaderboard.entries.map((row, idx) => (
+                        <tr
+                          key={`${row.displayName}-${idx}`}
+                          className={row.isOwn ? 'r4-own-row' : session.isJudge && !row.listedPublicly ? 'r4-hidden-row' : ''}
+                        >
+                          <td>
+                            {row.rank !== null
+                              ? <span className={`r4-rank-badge ${row.rank <= 3 ? 'is-top' : ''}`}>#{row.rank}</span>
+                              : <span className="muted">未上榜</span>}
+                          </td>
+                          <td>
+                            <strong>{row.displayName}</strong>
+                            {row.isOwn && <> <span className="instrument-tag">本队</span></>}
+                            {row.isAnonymousName && <> <small className="muted">匿名</small></>}
+                          </td>
+                          <td>
+                            {row.isVersionHidden
+                              ? <span className="muted">已隐藏</span>
+                              : <span className="quiet-tag mono">{row.versionLabel}</span>}
+                          </td>
+                          <td>
+                            <NetScore text={row.netScoreText} halfPoints={row.netHalfPoints} />
+                            {row.isNegativeOptIn && <> <small className="muted">自主展示</small></>}
+                          </td>
+                          {session.isJudge && (
+                            <td>
+                              <strong>{row.judgeTeamName}</strong> · <span className="quiet-tag mono">{row.judgeVersionLabel}</span>
+                              <div><small className="muted">{row.privacyNote}</small></div>
+                            </td>
+                          )}
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </Panel>
+        </>
+      )}
+    </>
+  )
+}

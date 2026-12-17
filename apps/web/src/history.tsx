@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -6,6 +6,9 @@ import { Link } from '@tanstack/react-router'
 import { matches } from './api'
 import type { MatchRow, Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
+import { apiGet } from './r4-modules-api'
+import type { FeatureEligibility } from './r4-modules-api'
+import { RematchDialog } from './rematch'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime, kindName, versionLabel } from './ui'
 
 export const kinds = ['self-test', 'official-ai', 'practice', 'official'] as const
@@ -21,8 +24,20 @@ export function teamFor(m: MatchRow, side: 'A' | 'B', user: Session) {
   return '队伍 ' + side
 }
 export function MatchList({ session, kind, setKind }: { session: Session; kind: Kind | undefined; setKind: (k: Kind | undefined) => void }) {
+  const [rematchTarget, setRematchTarget] = useState<MatchRow | null>(null)
   const query = useQuery({ queryKey: [...scope(session), 'matches'], queryFn: ({signal}) => matches(signal) })
+  const eligibility = useQuery({
+    queryKey: [...scope(session), 'practice-eligibility'],
+    queryFn: ({ signal }) => apiGet<FeatureEligibility>('/api/lobby/eligibility', signal),
+    enabled: !session.isJudge && session.teamId !== null,
+  })
   useExpireOnUnauthorized(query.error)
+  const rematchEnabled = Boolean(eligibility.data?.rematchEnabled)
+  const officialAiEnabled = Boolean(eligibility.data?.officialAiEnabled)
+  const canRematch = (m: MatchRow) =>
+    rematchEnabled && !session.isJudge && session.teamId !== null && m.status === 'completed' &&
+    (m.teamAId === session.teamId || m.teamBId === session.teamId) &&
+    (m.kind === 'self-test' || m.kind === 'practice' || (m.kind === 'official-ai' && officialAiEnabled))
   const data = useMemo(() => (query.data ?? []).filter(m => !kind || m.kind === kind), [query.data, kind])
   const columns = useMemo<ColumnDef<MatchRow>[]>(() => [
     { id: 'versions', header: '对战双方 / 当时版本', cell: ({row}) => {
@@ -30,14 +45,19 @@ export function MatchList({ session, kind, setKind }: { session: Session; kind: 
       return <div className="fixture-row">
         <div><span className="seat-token">A</span><strong>{teamFor(m, 'A', session)}</strong><span title={m.teamAVersionLabel}>{versionLabel(m.teamAVersionLabel)}</span></div>
         <div><span className="seat-token">B</span><strong>{teamFor(m, 'B', session)}</strong><span title={m.teamBVersionLabel}>{versionLabel(m.teamBVersionLabel)}</span></div>
+        {m.seed !== null && <span className="r4-seed-note">种子 {m.seed}</span>}
       </div>
     }},
     { id: 'kind', header: '比赛类型 / 状态', cell: ({row}) => <div className="kind-cell"><span>{kindName(row.original.kind)}</span><Status value={row.original.status}/></div> },
     { id: 'date', header: '创建时间（北京）', cell: ({row}) => <time dateTime={row.original.createdUtc}>{formatTime(row.original.createdUtc)}</time> },
-    { id: 'open', header: '操作', cell: ({row}) => <Link
-      to="/matches/$matchId" params={{ matchId: row.original.id }} search={kind ? { game: 1, from: kind } : { game: 1 }}
-      className="plain-link match-link" data-testid="open-match">查看比赛 <Icon name="arrow"/></Link> },
-  ], [session, kind])
+    { id: 'open', header: '操作', cell: ({row}) => <div className="r4-row-actions">
+      {canRematch(row.original) && (
+        <Button data-testid="row-rematch-btn" onClick={() => setRematchTarget(row.original)}>再赛</Button>
+      )}
+      <Link to="/matches/$matchId" params={{ matchId: row.original.id }} search={kind ? { game: 1, from: kind } : { game: 1 }}
+        className="plain-link match-link" data-testid="open-match">查看比赛 <Icon name="arrow"/></Link>
+    </div> },
+  ], [session, kind, rematchEnabled, officialAiEnabled])
   const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel(), getRowId: m => m.id })
   return <>
     <Heading channel="比赛记录" title="我的比赛" detail="从最近有权查看的 100 场比赛中，找回每局对应的 AI 版本和日志。" />
@@ -62,5 +82,6 @@ export function MatchList({ session, kind, setKind }: { session: Session; kind: 
           )}</tbody>
         </table></div>}
     </Panel>
+    <RematchDialog session={session} match={rematchTarget} onClose={() => setRematchTarget(null)} />
   </>
 }

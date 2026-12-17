@@ -6,6 +6,7 @@ import { scope, useExpireOnUnauthorized } from './auth'
 import { partyGet, partyPost, partyId, partyError } from './party-api'
 import type { ManagedVersion } from './party-api'
 import { Heading, Panel, Button, Empty, Pending, ErrorNotice, Status, formatTime } from './ui'
+import { ActivityHeatmap } from './heatmap'
 import './party.css'
 
 type Page = { versions: ManagedVersion[]; page: number; more: boolean }
@@ -72,6 +73,7 @@ export function VersionsPage({ session }: { session: Session }) {
   return <>
     <Heading channel="参赛准备" title="AI 版本管理" detail="上传程序，查找旧版本，并保留历史比赛所用版本。"/>
     <p className="muted"><a href="/downloads/submission-template.zip">参赛模板</a> · <a href="/downloads/TuringSignalRelay-sdk.zip">C++ SDK</a> · <a href="/downloads/TuringSignalRelay-frontline-rules.md">比赛规则</a></p>
+    <ActivityHeatmap session={session} />
     {!usable ? <Empty title={session.isJudge ? '裁判账号不上传版本' : '你还没有加入队伍'}>请先确认参赛身份和队伍。</Empty> : <>
       {notice && <p role="status" className="notice">{notice}</p>}
       {write.error && <p role="alert" className="notice notice-error">{partyError(write.error)}</p>}

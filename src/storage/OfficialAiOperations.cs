@@ -32,7 +32,7 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
     }
 
     public async Task<ContestMatch> ChallengeAsync(string userId, string ownId, string opponentId,
-        string requestKey, CancellationToken cancellation)
+        string requestKey, CancellationToken cancellation, int? seed = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellation);
         var account = await db.Users.SingleOrDefaultAsync(x => x.Id == userId, cancellation);
@@ -44,7 +44,7 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
         var opponent = await db.Submissions.AsNoTracking().SingleOrDefaultAsync(x =>
             x.Id == opponentId && x.TeamId == TeamId && x.Status == "ready" && x.ArchivedUtc == null, cancellation);
         if (opponent == null) throw new ArgumentException("该官方 AI 尚不可用。");
-        var match = await matches.CreateMatchAsync(ownId, opponentId, null, requestKey, Kind, cancellation, userId);
+        var match = await matches.CreateMatchAsync(ownId, opponentId, seed, requestKey, Kind, cancellation, userId);
         match.RoundName = opponent.DisplayName + (opponent.Version.Length == 0 ? "" : " · " + opponent.Version);
         await db.SaveChangesAsync(cancellation);
         await tx.CommitAsync(cancellation);

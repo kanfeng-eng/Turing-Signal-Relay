@@ -5,6 +5,7 @@ import { lobby } from './api'
 import type { Session, VersionOption } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime } from './ui'
+import './r4-modules.css'
 
 export function LobbyPage({ session }: { session: Session }) {
   const [query, setQuery] = useState('')
@@ -80,6 +81,18 @@ export function LobbyPage({ session }: { session: Session }) {
             <div><strong>{selection.name}</strong><p className="mono">{selection.version} · {selection.id}</p></div>
             <Button variant="ghost" onClick={() => select(null)}>清除</Button>
           </div> : <p className="muted">还没有选择版本。</p>}
+        </Panel>
+        <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规梯度对手与 poem 4.0.0 破关净胜分榜。">
+          <div className="r4-dim-pills">
+            <span className="r4-dim-pill">破阵</span>
+            <span className="r4-dim-pill">星驿</span>
+            <span className="r4-dim-pill">铁脊</span>
+            <span className="r4-dim-pill">逆风</span>
+            <span className="r4-dim-pill">奇正</span>
+            <span className="r4-dim-pill">孤锋</span>
+            <span className="r4-dim-pill is-boss">poem 4.0.0 榜</span>
+          </div>
+          <Link to="/trials" className="plain-link" data-testid="lobby-trials-link">进入 7 卡试炼场 <Icon name="arrow"/></Link>
         </Panel>
         <Panel title="历史复盘" caption="比赛绑定的是当时的版本。更新或归档版本不会改写历史。">
           <Link to="/matches" search={{}} className="plain-link">打开我的比赛 <Icon name="arrow"/></Link>

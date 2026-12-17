@@ -12,8 +12,8 @@ public sealed record TeamMemberRequest(string? TeamId = null);
 public sealed record CaptainRequest(string UserId, string? TeamId = null);
 public sealed record InvitationResponse(bool? Accept, string? SubmissionId = null);
 public sealed record PracticeInvitationRequest(string TargetTeamId, string SubmissionId);
-public sealed record OfficialAiRequest(string OwnSubmissionId, string OpponentId, string RequestKey);
-public sealed record RematchRequest(string RequestKey);
+public sealed record OfficialAiRequest(string OwnSubmissionId, string OpponentId, string RequestKey, int? Seed = null);
+public sealed record RematchRequest(string RequestKey, string? OwnSubmissionId = null, string? SecondSubmissionId = null, bool ReuseSeed = false);
 public sealed record SelfTestRequest(string FirstSubmissionId, string SecondSubmissionId, string RequestKey);
 public sealed record ScheduleRequest(string FirstSubmissionId, string SecondSubmissionId, DateTime ScheduledUtc, string EventName, string RoundName, int Seed, string? RequestKey = null);
 
@@ -62,13 +62,14 @@ public static class PlatformUpgradeApi
             !config.GetValue<bool>(OfficialAiOperations.Feature) ? Task.FromResult(Results.NotFound())
             : Judge(context) ? Task.FromResult(Results.Forbid())
             : InvitationWriteAsync(context, antiforgery, scopes, async (_,services) => await services.GetRequiredService<OfficialAiOperations>().ChallengeAsync(UserId(context),
-                request.OwnSubmissionId, request.OpponentId, request.RequestKey, context.RequestAborted)));
+                request.OwnSubmissionId, request.OpponentId, request.RequestKey, context.RequestAborted, request.Seed)));
         api.MapPost("/matches/{id}/rematch", (string id, RematchRequest request, HttpContext context,
             IConfiguration config, IAntiforgery antiforgery, PlatformUpgradeOperations operations, OfficialAiOperations officialAi) =>
             !config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature) ? Task.FromResult(Results.NotFound()) :
             Judge(context) ? Task.FromResult(Results.Forbid()) :
             WriteAsync(context, antiforgery, () => operations.RematchAsync(UserId(context), id, request.RequestKey,
-                officialAi, config.GetValue<bool>(OfficialAiOperations.Feature), context.RequestAborted)));
+                officialAi, config.GetValue<bool>(OfficialAiOperations.Feature), context.RequestAborted,
+                request.OwnSubmissionId, request.SecondSubmissionId, request.ReuseSeed)));
         api.MapPost("/self-tests", (SelfTestRequest request, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
             InvitationWriteAsync(context, antiforgery, scopes, async (operations,_) => await operations.CreateSelfTestAsync(UserId(context), request.FirstSubmissionId,
                 request.SecondSubmissionId, request.RequestKey, context.RequestAborted)));

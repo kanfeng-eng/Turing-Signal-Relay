@@ -11,7 +11,9 @@ export type Session = Omit<Wire['SessionProfile'], 'username'> & { username: str
 export type VersionOption = Wire['LobbyVersion']
 export type Lobby = Wire['LobbyVersionsPage']
 export type MatchRow = Pick<Wire['MatchMetadata'], 'id' | 'kind' | 'status' | 'createdUtc' | 'teamAId' | 'teamBId' |
-  'teamAVersionLabel' | 'teamBVersionLabel' | 'roundName'> & { teamAName: string; teamBName: string }
+  'teamAVersionLabel' | 'teamBVersionLabel' | 'roundName'> & {
+  teamAName: string; teamBName: string; seed: number | null; teamASubmissionId: string; teamBSubmissionId: string
+}
 export type Round = Wire['MatchRound'] & { scores: readonly [number, number] | null }
 export type MatchDetail = {
   match: MatchRow; rounds: Round[]; totals: readonly [number, number] | null; decision: string
@@ -124,11 +126,14 @@ export async function lobby(q: string, includeHidden: boolean, page: number, sig
 function matchRow(body: unknown): MatchRow {
   const m = asObject(body)
   if (!validId(m.id)) throw new ApiError(502)
+  const rawSeed = m.seed
+  const seed = typeof rawSeed === 'number' && Number.isInteger(rawSeed) && rawSeed >= -2147483648 && rawSeed <= 2147483647 ? rawSeed : null
   return {
     id: m.id, status: str(m.status), kind: str(m.kind), createdUtc: str(m.createdUtc),
     teamAId: str(m.teamAId), teamBId: str(m.teamBId), teamAName: str(m.teamAName), teamBName: str(m.teamBName),
     teamAVersionLabel: str(m.teamAVersionLabel), teamBVersionLabel: str(m.teamBVersionLabel),
     roundName: str(m.roundName),
+    seed, teamASubmissionId: str(m.teamASubmissionId), teamBSubmissionId: str(m.teamBSubmissionId),
   }
 }
 export async function matches(signal?: AbortSignal): Promise<MatchRow[]> {

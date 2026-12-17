@@ -230,13 +230,13 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             legacyOutgoing = legacy.Where(x => x.FromTeamId == account.TeamId).Select(View).ToArray(), played };
     }
 
-    public async Task<ContestMatch> CreateSelfTestAsync(string userId, string firstId, string secondId, string requestKey, CancellationToken cancellation)
+    public async Task<ContestMatch> CreateSelfTestAsync(string userId, string firstId, string secondId, string requestKey, CancellationToken cancellation, int? seed = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellation);
         var team = await MemberTeamAsync(userId, null, cancellation);
         await ReadySubmissionAsync(firstId, team.Id, cancellation);
         await ReadySubmissionAsync(secondId, team.Id, cancellation);
-        var match = await contests.CreateMatchAsync(firstId, secondId, null, requestKey, ContestMatch.SelfTestKind, cancellation, userId);
+        var match = await contests.CreateMatchAsync(firstId, secondId, seed, requestKey, ContestMatch.SelfTestKind, cancellation, userId);
         await transaction.CommitAsync(cancellation);
         return match;
     }
@@ -244,7 +244,8 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
     public const string RematchFeature = "Rematch:Enabled";
 
     public async Task<object> RematchAsync(string userId, string matchId, string key, OfficialAiOperations officialAi,
-        bool officialAiEnabled, CancellationToken cancellation)
+        bool officialAiEnabled, CancellationToken cancellation,
+        string? ownSubmissionId = null, string? secondSubmissionId = null, bool reuseSeed = false)
     {
         if (!Guid.TryParseExact(key, "N", out _)) throw new ArgumentException("请求编号无效，请刷新后重试。");
         var team = await MemberTeamAsync(userId, null, cancellation);
@@ -252,25 +253,32 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             (x.TeamAId == team.Id || x.TeamBId == team.Id), cancellation) ?? throw new KeyNotFoundException();
         if (match.Status != "completed") throw new ArgumentException("仅可重赛已完成的练习。");
         var atA = match.TeamAId == team.Id;
-        var own = atA ? match.TeamASubmissionId : match.TeamBSubmissionId;
-        var other = atA ? match.TeamBSubmissionId : match.TeamASubmissionId;
+        var originalOwn = atA ? match.TeamASubmissionId : match.TeamBSubmissionId;
+        var originalOther = atA ? match.TeamBSubmissionId : match.TeamASubmissionId;
         var opponent = atA ? match.TeamBId : match.TeamAId;
+        string chosenOwn = string.IsNullOrWhiteSpace(ownSubmissionId) ? originalOwn : ownSubmissionId.Trim();
+        int? chosenSeed = reuseSeed ? match.Seed : null;
+
         if (match.Kind == ContestMatch.SelfTestKind && opponent == team.Id)
         {
-            var queued = await CreateSelfTestAsync(userId, own, other, key, cancellation);
-            return new { matchId = queued.Id };
+            string chosenSecond = string.IsNullOrWhiteSpace(secondSubmissionId) ? originalOther : secondSubmissionId.Trim();
+            if (chosenOwn == chosenSecond) throw new ArgumentException("队内自测需要选择两个不同的 AI 版本。");
+            var queued = await CreateSelfTestAsync(userId, chosenOwn, chosenSecond, key, cancellation, chosenSeed);
+            return new { matchId = queued.Id, seed = queued.Seed };
         }
         if (match.Kind == OfficialAiOperations.Kind && opponent == OfficialAiOperations.TeamId && officialAiEnabled)
         {
-            var queued = await officialAi.ChallengeAsync(userId, own, other, key, cancellation);
-            return new { matchId = queued.Id };
+            var queued = await officialAi.ChallengeAsync(userId, chosenOwn, originalOther, key, cancellation, chosenSeed);
+            return new { matchId = queued.Id, seed = queued.Seed };
         }
         if (match.Kind == "practice" && opponent != team.Id && opponent != OfficialAiOperations.TeamId)
         {
-            var invitation = await InviteMatchAsync(userId, opponent, own, cancellation, requiredTargetSubmissionId: other);
-            return new { invitationId = invitation.Id };
+            if (reuseSeed) throw new ArgumentException("跨队约战需经对方确认，暂不支持锁定原场种子；请取消“复用本场种子”后发起。");
+            string? requiredTarget = chosenOwn == originalOwn ? originalOther : null;
+            var invitation = await InviteMatchAsync(userId, opponent, chosenOwn, cancellation, requiredTargetSubmissionId: requiredTarget);
+            return new { invitationId = invitation.Id, lockedOpponentVersion = requiredTarget != null };
         }
-        throw new ArgumentException("该比赛不支持原版本重赛；正式赛仍由裁判通过原有入口安排。");
+        throw new ArgumentException("该比赛不支持重赛；正式赛仍由裁判通过原有入口安排。");
     }
 
     public async Task<MatchInvitation> InviteMatchAsync(string userId, string targetTeamId, string submissionId, CancellationToken cancellation,

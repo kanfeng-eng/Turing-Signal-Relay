@@ -7,6 +7,9 @@ import { scope, useExpireOnUnauthorized } from './auth'
 import { teamFor } from './history'
 import type { Kind } from './history'
 import { Viewer } from './replay'
+import { apiGet } from './r4-modules-api'
+import type { FeatureEligibility } from './r4-modules-api'
+import { RematchDialog } from './rematch'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatScore, kindName, versionLabel } from './ui'
 
 const gameLabel = (n: Game) => n===1?'第一局':n===2?'第二局':'攻防决胜'
@@ -48,7 +51,13 @@ function RoundLog({ session, id, round }: { session: Session; id: string; round:
   </Panel>
 }
 export function ResultsPage({ id, game, from, select, session }: { id: string; game: Game; from: Kind | undefined; select: (g: Game, replace?: boolean) => void; session: Session }) {
+  const [rematchOpen, setRematchOpen] = useState(false)
   const detail = useQuery({ queryKey: [...scope(session), 'match', id], queryFn: ({signal}) => matchDetail(id,signal) })
+  const eligibility = useQuery({
+    queryKey: [...scope(session), 'practice-eligibility'],
+    queryFn: ({ signal }) => apiGet<FeatureEligibility>('/api/lobby/eligibility', signal),
+    enabled: !session.isJudge && session.teamId !== null,
+  })
   useExpireOnUnauthorized(detail.error)
   const rounds = detail.data?.rounds
   const round = rounds?.find(x => x.game === game) ?? rounds?.[0]
@@ -59,10 +68,17 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
   const {match, totals, decision, conditions} = detail.data
   const decidingRound = rounds?.find(g => g.game === 3)
   const usesRandomPracticeSeed = match.kind === 'practice' || match.kind === 'self-test' || match.kind === 'official-ai'
+  const canRematch = Boolean(eligibility.data?.rematchEnabled) && !session.isJudge && session.teamId !== null
+    && match.status === 'completed' && (match.teamAId === session.teamId || match.teamBId === session.teamId)
+    && (match.kind === 'self-test' || match.kind === 'practice'
+      || (match.kind === 'official-ai' && Boolean(eligibility.data?.officialAiEnabled)))
   return <>
     <nav className="breadcrumb" aria-label="面包屑">{back}<span aria-hidden="true">/</span><span>比赛详情</span></nav>
     <Heading channel={kindName(match.kind)} title="比赛详情" detail={'比赛编号 ' + id}
-      right={<Status value={match.status}/>}/>
+      right={<div className="inline-actions">
+        {canRematch && <Button variant="primary" data-testid="detail-rematch-btn" onClick={() => setRematchOpen(true)}>再次对战 / 复测</Button>}
+        <Status value={match.status}/>
+      </div>}/>
     <section className="scorebar" aria-label="双方版本与总分">
       <div className="score-side"><span className="seat-token">A</span><div><strong>{teamFor(match,'A',session)}</strong>
         <p data-testid="seat-a-version">{versionLabel(match.teamAVersionLabel)}</p></div><output>{formatScore(totals?.[0])}</output></div>
@@ -107,5 +123,6 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
         </div>
       </div>
     </>}
+    <RematchDialog session={session} match={rematchOpen ? match : null} onClose={() => setRematchOpen(false)} />
   </>
 }

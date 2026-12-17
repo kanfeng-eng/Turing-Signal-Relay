@@ -99,7 +99,9 @@ internal static class WorkflowApi
             return Results.Ok(new { teamId, eligible, limit=operations.MaxActivePerTeam, active=total,
                 available=eligible?Math.Max(0,operations.MaxActivePerTeam-total):0,
                 selfTest=Count(ContestMatch.SelfTestKind), practice=Count("practice"), officialAi=Count(OfficialAiOperations.Kind),
-                officialAiEnabled=config.GetValue<bool>(OfficialAiOperations.Feature) });
+                officialAiEnabled=config.GetValue<bool>(OfficialAiOperations.Feature),
+                rematchEnabled=config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature),
+                dossierEnabled=config.GetValue<bool>("Dossier:Enabled") });
         });
         foreach (string action in new[]{"archive","restore","hide","show"})
         {

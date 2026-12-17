@@ -59,6 +59,7 @@ builder.Services.AddRazorPages(options => { options.Conventions.AuthorizeFolder(
 builder.Services.AddScoped<ContestOperations>();
 builder.Services.AddScoped<PlatformUpgradeOperations>();
 builder.Services.AddScoped<OfficialAiOperations>();
+builder.Services.AddSingleton<OfficialTrialArenaService>();
 builder.Services.AddScoped<SubmissionReviewService>();
 builder.Services.AddScoped<AccountAdmin>();
 builder.Services.AddScoped<PlayerRegistration>(); builder.Services.AddScoped<VersionManagement>();
@@ -168,7 +169,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
-ContestApi.Map(app); SessionApi.Map(app); WorkflowApi.Map(app);
+ContestApi.Map(app); SessionApi.Map(app); WorkflowApi.Map(app); R4FeatureApi.Map(app);
 SubmissionPackageApi.Map(app);
 PlatformUpgradeApi.Map(app);
 app.Run();

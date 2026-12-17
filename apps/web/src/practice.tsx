@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { ApiError, validId } from './api'
 import type { Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
-import { Panel, Button, Pending, ErrorNotice, Empty } from './ui'
+import { Panel, Button, Pending, ErrorNotice, Empty, Icon } from './ui'
 import { OwnVersion } from './challenges'
 import { get, post, matchUrl } from './challenge-api'
 import type { Opponent } from './challenge-api'
+import './r4-modules.css'
 
 type Eligibility = {eligible:boolean; limit:number; active:number; available:number; selfTest:number; practice:number; officialAi:number; officialAiEnabled:boolean}
 export function PracticePage({session}:{session:Session}) {
@@ -48,6 +50,22 @@ export function PracticePage({session}:{session:Session}) {
         <OwnVersion session={session} label="第一个本队版本" value={first} onChange={setFirst} exclude={second}/><OwnVersion session={session} label="第二个本队版本" value={second} onChange={setSecond} exclude={first}/>
         <Button type="submit" variant="primary" disabled={busy||(mail.data?.available??0)<=0||!validId(first)||!validId(second)||first===second}>加入自测队列</Button>
       </form>
+    </Panel>
+    <Panel title="官方 AI 试炼场（7 卡入口）" caption="按六大战术维度分阶试炼，或挑战常规梯度与赛季总关主 poem 4.0.0 并查看自主匿名破关净胜分榜。">
+      <div className="r4-trials-banner">
+        <div className="r4-trials-banner-copy">
+          <div className="r4-dim-pills">
+            <span className="r4-dim-pill">破阵 · 正面攻坚</span>
+            <span className="r4-dim-pill">星驿 · 极速信网</span>
+            <span className="r4-dim-pill">铁脊 · 断链抗压</span>
+            <span className="r4-dim-pill">逆风 · 雷暴突围</span>
+            <span className="r4-dim-pill">奇正 · 双翼博弈</span>
+            <span className="r4-dim-pill">孤锋 · 决战单挑</span>
+            <span className="r4-dim-pill is-boss">常规基准 &amp; poem 4.0.0 净分榜</span>
+          </div>
+        </div>
+        <Link to="/trials" className="button button-primary" data-testid="practice-trials-link">进入 7 卡试炼场 <Icon name="arrow"/></Link>
+      </div>
     </Panel>
     <Panel title="挑战官方 AI" caption="官方 AI 与自测、约战共享练习名额，正式赛不占用。">
       {official.isPending&&<Pending/>}

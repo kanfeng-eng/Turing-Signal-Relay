@@ -1,0 +1,510 @@
+#nullable enable
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using TuringSignalRelay.Evaluation;
+
+namespace TuringSignalRelay.Platform;
+
+public sealed record TrialPrivacyPreference(bool ShowTeamName = false, bool ShowVersion = false, bool? OptInLeaderboard = null);
+public sealed record TrialPrivacyUpdateRequest(bool ShowTeamName, bool ShowVersion, bool? OptInLeaderboard);
+
+public sealed class OfficialTrialArenaService(ContestPaths paths)
+{
+    private sealed record DimensionSpec(string Code, string Name, string Tagline, string Summary, string EnKey);
+    private sealed record TierSpec(int Tier, string Label, string RankTag);
+    private sealed record CachedMatchScore(int OwnHalf, int OppHalf, int WinnerTeam);
+
+    private static readonly DimensionSpec[] Dimensions =
+    [
+        new("DIM.01", "破阵", "正面攻坚", "围绕中路前线高强度推进与阵型抗衡，检验正面兵力集结、续占节奏与增援调度。", "vanguard"),
+        new("DIM.02", "星驿", "极速信网", "高频报点与广域中继铺设，检验全图无线链路覆盖效率、平报取送与广播同步响应。", "relay"),
+        new("DIM.03", "铁脊", "断链抗压", "针对中继关键节点实施高频电子压制，检验网络冗余拓扑与断链后的容错自愈。", "backbone"),
+        new("DIM.04", "逆风", "雷暴突围", "在雷暴与电磁干扰大幅压缩通信半径的窗口抢占先机，检验恶劣天气适应力。", "tempest"),
+        new("DIM.05", "奇正", "双翼博弈", "两翼声东击西与跨河机动牵制，检验多线分兵判断与关键窗口转场效率。", "gambit"),
+        new("DIM.06", "孤锋", "决战单挑", "高密度资源争夺与低容错收官压力，检验极限微操、枢纽控制与残局稳定性。", "duelist")
+    ];
+
+    private static readonly TierSpec[] Tiers =
+    [
+        new(1, "砥砺", "一阶"),
+        new(2, "精锐", "二阶"),
+        new(3, "宗师", "三阶")
+    ];
+
+    private static readonly string[] ClassicOrder = ["乐色", "NPC", "人上人", "顶级", "夯爆了"];
+
+    private readonly object prefLock = new();
+    private readonly ConcurrentDictionary<string, CachedMatchScore?> scoreCache = new(StringComparer.Ordinal);
+    private byte[]? cachedSalt;
+
+    private string PrivacyDir => paths.File("trials-privacy");
+    private string PrefsFile => Path.Combine(PrivacyDir, "leaderboard-prefs.json");
+    private string SaltFile => Path.Combine(PrivacyDir, "callsign-salt.bin");
+
+    public async Task<object> GetOverviewAsync(ContestDb db, string userId, bool isJudge, CancellationToken ct)
+    {
+        var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, ct);
+        string? viewerTeamId = !isJudge && account?.TeamId is { Length: > 0 } tid && tid != OfficialAiOperations.TeamId ? tid : null;
+        if (viewerTeamId != null && !await db.Teams.AsNoTracking().AnyAsync(x => x.Id == viewerTeamId && !x.Disqualified, ct))
+            viewerTeamId = null;
+
+        bool officialTeamReady = await db.Teams.AsNoTracking().AnyAsync(x => x.Id == OfficialAiOperations.TeamId && !x.Disqualified, ct);
+        var officialReady = officialTeamReady
+            ? await db.Submissions.AsNoTracking()
+                .Where(x => x.TeamId == OfficialAiOperations.TeamId && x.Status == "ready" && x.ArchivedUtc == null)
+                .OrderByDescending(x => x.CreatedUtc).ThenBy(x => x.Id)
+                .ToListAsync(ct)
+            : [];
+
+        var distinctReady = officialReady
+            .GroupBy(x => x.DisplayName, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .ToList();
+
+        var claimedIds = new HashSet<string>(StringComparer.Ordinal);
+
+        var viewerBestByOpponent = new Dictionary<string, (int NetHalf, string MatchId)>(StringComparer.Ordinal);
+        if (viewerTeamId != null)
+        {
+            var viewerMatches = await db.Matches.AsNoTracking()
+                .Where(x => x.Kind == OfficialAiOperations.Kind && x.Status == "completed" &&
+                    x.TeamAId == viewerTeamId && x.TeamBId == OfficialAiOperations.TeamId && x.ResultDirectory != "")
+                .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
+                .ToListAsync(ct);
+
+            foreach (var match in viewerMatches)
+            {
+                var score = ReadScoreCached(match.Id, match.ResultDirectory);
+                if (score is null) continue;
+                int net = score.OwnHalf - score.OppHalf;
+                if (!viewerBestByOpponent.TryGetValue(match.TeamBSubmissionId, out var prev) || net > prev.NetHalf)
+                    viewerBestByOpponent[match.TeamBSubmissionId] = (net, match.Id);
+            }
+        }
+
+        var dimensionCards = Dimensions.Select(dim =>
+        {
+            var tiers = Tiers.Select(tier =>
+            {
+                var matched = distinctReady.FirstOrDefault(s => MatchesDimensionTier(s, dim, tier));
+                if (matched != null) claimedIds.Add(matched.Id);
+                (int NetHalf, string MatchId) best = default;
+                bool hasBest = matched != null && viewerBestByOpponent.TryGetValue(matched.Id, out best);
+                return new
+                {
+                    tier = tier.Tier,
+                    rankTag = tier.RankTag,
+                    label = tier.Label,
+                    available = matched != null,
+                    submissionId = matched?.Id,
+                    displayName = matched?.DisplayName ?? $"{dim.Name} · {tier.Label}",
+                    version = matched?.Version ?? "",
+                    description = matched?.Note ?? "",
+                    ownBestNetHalfPoints = hasBest ? best.NetHalf : (int?)null,
+                    ownBestNetText = hasBest ? FormatNet(best.NetHalf) : null,
+                    ownCleared = hasBest && best.NetHalf > 0,
+                    ownBestMatchId = hasBest ? best.MatchId : null
+                };
+            }).ToArray();
+
+            return new
+            {
+                code = dim.Code,
+                name = dim.Name,
+                tagline = dim.Tagline,
+                summary = dim.Summary,
+                availableCount = tiers.Count(t => t.available),
+                clearedCount = tiers.Count(t => t.ownCleared),
+                tiers
+            };
+        }).ToArray();
+
+        var boss = distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: true))
+            ?? distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: false));
+        if (boss != null) claimedIds.Add(boss.Id);
+
+        var classics = distinctReady
+            .Where(s => !claimedIds.Contains(s.Id))
+            .OrderBy(s => ClassicRank(s.DisplayName))
+            .ThenBy(s => s.DisplayName, StringComparer.Ordinal)
+            .Select(s =>
+            {
+                (int NetHalf, string MatchId) best = default;
+                bool hasBest = viewerBestByOpponent.TryGetValue(s.Id, out best);
+                return new
+                {
+                    submissionId = s.Id,
+                    displayName = s.DisplayName,
+                    version = s.Version,
+                    description = s.Note,
+                    ownBestNetHalfPoints = hasBest ? best.NetHalf : (int?)null,
+                    ownBestNetText = hasBest ? FormatNet(best.NetHalf) : null,
+                    ownCleared = hasBest && best.NetHalf > 0,
+                    ownBestMatchId = hasBest ? best.MatchId : null
+                };
+            }).ToArray();
+
+        var allOfficialSubs = await db.Submissions.AsNoTracking()
+            .Where(x => x.TeamId == OfficialAiOperations.TeamId)
+            .ToListAsync(ct);
+        var bossSubmissionIds = allOfficialSubs
+            .Where(s => boss != null
+                ? (IsPoemBoss(s, requireV4: true) || s.Id == boss.Id)
+                : IsPoemBoss(s, requireV4: true))
+            .Select(s => s.Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var (publicRows, judgeRows, ownBossEntry, ownPrefs) = await BuildBossLeaderboardAsync(
+            db, bossSubmissionIds, viewerTeamId, isJudge, ct);
+
+        (int NetHalf, string MatchId) bossBest = default;
+        bool bossHasBest = boss != null && viewerBestByOpponent.TryGetValue(boss.Id, out bossBest);
+        var bossView = new
+        {
+            available = boss != null,
+            submissionId = boss?.Id,
+            displayName = boss?.DisplayName ?? "poem",
+            version = boss?.Version ?? "4.0.0",
+            tagline = "第二赛季官方均衡总关主",
+            summary = string.IsNullOrWhiteSpace(boss?.Note)
+                ? "六维均衡压制与全图节奏统筹基准，检验综合实战硬实力与换边稳定性。"
+                : boss.Note,
+            ownBestNetHalfPoints = ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : (int?)null),
+            ownBestNetText = ownBossEntry != null
+                ? FormatNet(ownBossEntry.NetHalfPoints)
+                : (bossHasBest ? FormatNet(bossBest.NetHalf) : null),
+            ownBestVersionLabel = ownBossEntry?.VersionLabel,
+            ownCleared = (ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : int.MinValue)) > 0,
+            ownBestMatchId = ownBossEntry?.MatchId ?? (bossHasBest ? bossBest.MatchId : null)
+        };
+
+        return new
+        {
+            isJudge,
+            hasTeam = viewerTeamId != null,
+            totalOfficialReady = distinctReady.Count,
+            dimensions = dimensionCards,
+            classicAndBoss = new
+            {
+                code = "CARD 07",
+                name = "常规基准与赛季关主",
+                tagline = "经典梯度对手 · poem 4.0.0 破关榜",
+                summary = "常规三档官方梯度对手用于日常摸底校准；赛季总关主 poem 4.0.0 独立维护历史最高净胜分破关榜。",
+                classics,
+                boss = bossView
+            },
+            leaderboard = new
+            {
+                bossLabel = boss != null && boss.Version.Length > 0 ? $"{boss.DisplayName} {boss.Version}" : "poem 4.0.0",
+                totalListed = publicRows.Count,
+                entries = isJudge ? judgeRows : publicRows,
+                own = viewerTeamId == null ? null : new
+                {
+                    hasPlayed = ownBossEntry != null,
+                    netHalfPoints = ownBossEntry?.NetHalfPoints,
+                    netScoreText = ownBossEntry != null ? FormatNet(ownBossEntry.NetHalfPoints) : null,
+                    versionLabel = ownBossEntry?.VersionLabel,
+                    callsign = Callsign(viewerTeamId),
+                    listedPublicly = ownBossEntry != null && IsListed(ownBossEntry.NetHalfPoints, ownPrefs),
+                    publicRank = ownBossEntry?.PublicRank,
+                    preferences = new
+                    {
+                        showTeamName = ownPrefs.ShowTeamName,
+                        showVersion = ownPrefs.ShowVersion,
+                        optInLeaderboard = ownPrefs.OptInLeaderboard
+                    }
+                }
+            }
+        };
+    }
+
+    public async Task<object> UpdatePrivacyAsync(ContestDb db, string userId, bool isJudge,
+        TrialPrivacyUpdateRequest request, CancellationToken ct)
+    {
+        if (isJudge) throw new UnauthorizedAccessException();
+        var account = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, ct);
+        if (account?.TeamId is not { Length: > 0 } teamId || teamId == OfficialAiOperations.TeamId)
+            throw new UnauthorizedAccessException();
+        if (!await db.Teams.AsNoTracking().AnyAsync(x => x.Id == teamId && !x.Disqualified, ct))
+            throw new ArgumentException("本队参赛资格已取消，无法更新榜单偏好。");
+
+        var updated = new TrialPrivacyPreference(request.ShowTeamName, request.ShowVersion, request.OptInLeaderboard);
+        SavePreference(teamId, updated);
+        return new
+        {
+            callsign = Callsign(teamId),
+            showTeamName = updated.ShowTeamName,
+            showVersion = updated.ShowVersion,
+            optInLeaderboard = updated.OptInLeaderboard
+        };
+    }
+
+    private sealed record BossTeamBest(
+        string TeamId,
+        string TeamName,
+        string SubmissionId,
+        string VersionLabel,
+        string MatchId,
+        int NetHalfPoints,
+        int OwnHalfPoints,
+        int? PublicRank);
+
+    private async Task<(List<object> PublicRows, List<object> JudgeRows, BossTeamBest? Own, TrialPrivacyPreference OwnPrefs)>
+        BuildBossLeaderboardAsync(ContestDb db, HashSet<string> bossSubmissionIds, string? viewerTeamId, bool isJudge, CancellationToken ct)
+    {
+        var prefsMap = LoadAllPreferences();
+        var ownPrefs = viewerTeamId != null && prefsMap.TryGetValue(viewerTeamId, out var existingPref)
+            ? existingPref
+            : new TrialPrivacyPreference();
+
+        if (bossSubmissionIds.Count == 0)
+            return ([], [], null, ownPrefs);
+
+        var teams = await db.Teams.AsNoTracking()
+            .Where(x => !x.Disqualified && x.Id != OfficialAiOperations.TeamId)
+            .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+
+        var matches = await db.Matches.AsNoTracking()
+            .Where(x => x.Kind == OfficialAiOperations.Kind && x.Status == "completed" &&
+                x.TeamBId == OfficialAiOperations.TeamId && bossSubmissionIds.Contains(x.TeamBSubmissionId) &&
+                x.ResultDirectory != "")
+            .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
+            .ToListAsync(ct);
+
+        var bestByTeam = new Dictionary<string, (int NetHalf, int OwnHalf, string SubId, string MatchId)>(StringComparer.Ordinal);
+        foreach (var m in matches)
+        {
+            if (!teams.ContainsKey(m.TeamAId)) continue;
+            var score = ReadScoreCached(m.Id, m.ResultDirectory);
+            if (score is null) continue;
+            int net = score.OwnHalf - score.OppHalf;
+            if (!bestByTeam.TryGetValue(m.TeamAId, out var prev) ||
+                net > prev.NetHalf || (net == prev.NetHalf && score.OwnHalf > prev.OwnHalf))
+            {
+                bestByTeam[m.TeamAId] = (net, score.OwnHalf, m.TeamASubmissionId, m.Id);
+            }
+        }
+
+        var versionLabels = await MatchVersionLabels.LoadAsync(db, bestByTeam.Values.Select(x => x.SubId), ct);
+
+        var sorted = bestByTeam
+            .Select(kv => new
+            {
+                TeamId = kv.Key,
+                TeamName = teams[kv.Key],
+                kv.Value.SubId,
+                VersionLabel = MatchVersionLabels.Get(versionLabels, kv.Value.SubId),
+                kv.Value.MatchId,
+                kv.Value.NetHalf,
+                kv.Value.OwnHalf,
+                Prefs = prefsMap.TryGetValue(kv.Key, out var p) ? p : new TrialPrivacyPreference()
+            })
+            .OrderByDescending(x => x.NetHalf)
+            .ThenByDescending(x => x.OwnHalf)
+            .ThenBy(x => Callsign(x.TeamId), StringComparer.Ordinal)
+            .ToList();
+
+        var publicRows = new List<object>();
+        var judgeRows = new List<object>();
+        BossTeamBest? own = null;
+        int publicRank = 0;
+
+        foreach (var item in sorted)
+        {
+            bool listed = IsListed(item.NetHalf, item.Prefs);
+            int? assignedRank = listed ? ++publicRank : null;
+            bool isOwn = viewerTeamId != null && item.TeamId == viewerTeamId;
+            string callsign = Callsign(item.TeamId);
+
+            if (isOwn)
+            {
+                own = new BossTeamBest(item.TeamId, item.TeamName, item.SubId, item.VersionLabel,
+                    item.MatchId, item.NetHalf, item.OwnHalf, assignedRank);
+            }
+
+            if (listed)
+            {
+                publicRows.Add(new
+                {
+                    rank = assignedRank,
+                    displayName = item.Prefs.ShowTeamName ? item.TeamName : callsign,
+                    isAnonymousName = !item.Prefs.ShowTeamName,
+                    versionLabel = item.Prefs.ShowVersion ? item.VersionLabel : "已隐藏",
+                    isVersionHidden = !item.Prefs.ShowVersion,
+                    netHalfPoints = item.NetHalf,
+                    netScoreText = FormatNet(item.NetHalf),
+                    isOwn,
+                    isPositive = item.NetHalf > 0,
+                    isNegativeOptIn = item.NetHalf < 0
+                });
+            }
+
+            if (isJudge)
+            {
+                string visibilityTag = !listed
+                    ? (item.NetHalf < 0 ? "负分默认未上榜" : "选手隐藏不上榜")
+                    : $"{(item.Prefs.ShowTeamName ? "公开队名" : "匿名代号")} · {(item.Prefs.ShowVersion ? "公开版本" : "隐藏版本")}";
+
+                judgeRows.Add(new
+                {
+                    rank = assignedRank,
+                    displayName = item.Prefs.ShowTeamName ? item.TeamName : callsign,
+                    isAnonymousName = !item.Prefs.ShowTeamName,
+                    versionLabel = item.Prefs.ShowVersion ? item.VersionLabel : "已隐藏",
+                    isVersionHidden = !item.Prefs.ShowVersion,
+                    netHalfPoints = item.NetHalf,
+                    netScoreText = FormatNet(item.NetHalf),
+                    isOwn = false,
+                    isPositive = item.NetHalf > 0,
+                    isNegativeOptIn = item.NetHalf < 0 && listed,
+                    listedPublicly = listed,
+                    judgeTeamName = item.TeamName,
+                    judgeVersionLabel = item.VersionLabel,
+                    judgeMatchId = item.MatchId,
+                    privacyNote = visibilityTag
+                });
+            }
+        }
+
+        return (publicRows, judgeRows, own, ownPrefs);
+    }
+
+    private static bool IsListed(int netHalfPoints, TrialPrivacyPreference prefs) =>
+        prefs.OptInLeaderboard ?? (netHalfPoints >= 0);
+
+    private static bool MatchesDimensionTier(Submission submission, DimensionSpec dim, TierSpec tier)
+    {
+        string text = $"{submission.DisplayName} {submission.Version} {submission.Note}";
+        bool matchDim = submission.DisplayName.Contains(dim.Name, StringComparison.Ordinal) ||
+                        text.Contains(dim.EnKey, StringComparison.OrdinalIgnoreCase) ||
+                        text.Contains(dim.Code, StringComparison.OrdinalIgnoreCase);
+        if (!matchDim) return false;
+        return submission.DisplayName.Contains(tier.Label, StringComparison.Ordinal) ||
+               submission.DisplayName.Contains(tier.RankTag, StringComparison.Ordinal) ||
+               text.Contains($"T{tier.Tier}", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPoemBoss(Submission submission, bool requireV4)
+    {
+        bool isPoem = submission.DisplayName.Contains("poem", StringComparison.OrdinalIgnoreCase);
+        if (!isPoem) return false;
+        if (!requireV4) return true;
+        return submission.Version.StartsWith("4", StringComparison.Ordinal) ||
+               submission.DisplayName.Contains("4.0", StringComparison.Ordinal);
+    }
+
+    private static int ClassicRank(string name)
+    {
+        int idx = Array.IndexOf(ClassicOrder, name);
+        return idx >= 0 ? idx : int.MaxValue;
+    }
+
+    private static string FormatNet(int netHalfPoints)
+    {
+        decimal pts = netHalfPoints / 2m;
+        string formatted = pts.ToString("0.0", CultureInfo.InvariantCulture);
+        return pts > 0 ? "+" + formatted : formatted;
+    }
+
+    private CachedMatchScore? ReadScoreCached(string matchId, string resultDirectory)
+    {
+        string key = matchId + "|" + resultDirectory;
+        return scoreCache.GetOrAdd(key, _ =>
+        {
+            try
+            {
+                string file = paths.File(resultDirectory, "series.result.json");
+                if (!File.Exists(file)) return null;
+                var raw = ContestJson.Read<TuringSignalRelay.RelaySeriesResult>(file);
+                if (raw.totalScoreHalfPoints is not { Length: 2 }) return null;
+                return new CachedMatchScore(raw.totalScoreHalfPoints[0], raw.totalScoreHalfPoints[1], raw.winnerTeam);
+            }
+            catch
+            {
+                return null;
+            }
+        });
+    }
+
+    private string Callsign(string teamId)
+    {
+        byte[] salt = GetOrCreateSalt();
+        byte[] hash = HMACSHA256.HashData(salt, Encoding.UTF8.GetBytes("tsr-boss-board-v1:" + teamId));
+        return "RUNNER-" + Convert.ToHexString(hash.AsSpan(0, 3));
+    }
+
+    private byte[] GetOrCreateSalt()
+    {
+        if (cachedSalt != null) return cachedSalt;
+        lock (prefLock)
+        {
+            if (cachedSalt != null) return cachedSalt;
+            EnsurePrivacyDir();
+            if (File.Exists(SaltFile))
+            {
+                byte[] existing = File.ReadAllBytes(SaltFile);
+                if (existing.Length >= 32) return cachedSalt = existing;
+            }
+            byte[] created = RandomNumberGenerator.GetBytes(32);
+            WriteSecureBytes(SaltFile, created);
+            return cachedSalt = created;
+        }
+    }
+
+    private Dictionary<string, TrialPrivacyPreference> LoadAllPreferences()
+    {
+        lock (prefLock)
+        {
+            try
+            {
+                if (!File.Exists(PrefsFile)) return new Dictionary<string, TrialPrivacyPreference>(StringComparer.Ordinal);
+                string text = File.ReadAllText(PrefsFile, Encoding.UTF8);
+                return JsonSerializer.Deserialize<Dictionary<string, TrialPrivacyPreference>>(text)
+                    ?? new Dictionary<string, TrialPrivacyPreference>(StringComparer.Ordinal);
+            }
+            catch
+            {
+                return new Dictionary<string, TrialPrivacyPreference>(StringComparer.Ordinal);
+            }
+        }
+    }
+
+    private void SavePreference(string teamId, TrialPrivacyPreference pref)
+    {
+        lock (prefLock)
+        {
+            EnsurePrivacyDir();
+            var map = LoadAllPreferences();
+            map[teamId] = pref;
+            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(map, new JsonSerializerOptions { WriteIndented = true });
+            WriteSecureBytes(PrefsFile, payload);
+        }
+    }
+
+    private void EnsurePrivacyDir()
+    {
+        Directory.CreateDirectory(PrivacyDir);
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(PrivacyDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static void WriteSecureBytes(string path, byte[] data)
+    {
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temp, data);
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Move(temp, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+}
