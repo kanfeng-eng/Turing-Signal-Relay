@@ -121,7 +121,7 @@ export function TrialsPage({ session }: { session: Session }) {
       <Heading
         channel="官方试炼"
         title="官方 AI 试炼场"
-        detail="六大战术维度三阶正交考官、常规梯度与反套路彩蛋对手，以及 poem 5.0.0 / poem 4.0.0 双赛季总关主独立破关净胜分榜。"
+        detail="六大战术维度三阶正交考官、常规梯度与反套路彩蛋对手，以及 poem 5.0.0 / poem 4.0.0 双赛季总关主近 3 场动态净胜分榜。"
         right={
           <div className="inline-actions">
             <Link to="/practice" className="button button-secondary">常规练习页</Link>
@@ -226,7 +226,7 @@ export function TrialsPage({ session }: { session: Session }) {
 
           <Panel
             title="卡片 7 · 常规基准、彩蛋 AI 与赛季双关主"
-            caption="左侧为常规三档官方梯度与反套路干扰彩蛋对手，右侧为 poem 5.0.0 与 poem 4.0.0 双总关主，下方分别维护各自独立的破关净胜分排行榜。"
+            caption="左侧为常规三档官方梯度与反套路干扰彩蛋对手，右侧为 poem 5.0.0 与 poem 4.0.0 双总关主，下方各自维护近 3 场动态滑动均分破关榜。"
             action={<span className="r4-code-chip">CARD 07</span>}
           >
             <div className="r4-card7-split">
@@ -289,8 +289,8 @@ export function TrialsPage({ session }: { session: Session }) {
                         <small>
                           {session.isJudge
                             ? `独立榜公开在榜 ${bossItem.totalListed ?? 0} 支队伍`
-                            : <>本队历史最高净分：<NetScore text={bossItem.ownBestNetText} halfPoints={bossItem.ownBestNetHalfPoints} />
-                              {bossItem.ownBestVersionLabel ? `（${bossItem.ownBestVersionLabel}）` : ''}</>}
+                            : <>近 {bossItem.ownSampleCount || 3} 场动态均分：<NetScore text={bossItem.ownBestNetText} halfPoints={bossItem.ownBestNetHalfPoints} />
+                              {bossItem.ownSampleCount ? `（最新 ${bossItem.ownLatestNetText}）` : ''}</>}
                         </small>
                         {session.isJudge ? (
                           <span className="status status-ready">{bossItem.available ? '关主已就绪' : '尚未导入'}</span>
@@ -320,8 +320,8 @@ export function TrialsPage({ session }: { session: Session }) {
               <div className="r4-board-wrap" data-testid="boss-leaderboard">
                 <div className="r4-board-head">
                   <div>
-                    <h3>{activeBoard.bossLabel} · 独立历史最高净胜分排行榜</h3>
-                    <p className="muted"><small>严格仅统计对阵 {activeBoard.bossLabel} 的双局净胜分（与其他关主版本完全独立，互不混算）；默认除净胜分外全部匿名，净分 &lt; 0 默认不上榜，可自主切换。</small></p>
+                    <h3>{activeBoard.bossLabel} · 动态净胜分排行榜（近 {activeBoard.windowSize ?? 3} 场均分）</h3>
+                    <p className="muted"><small>严格取每队对阵 {activeBoard.bossLabel} 最近 {activeBoard.windowSize ?? 3} 场完赛双局净胜分的滑动均值（不足 {activeBoard.windowSize ?? 3} 场按实际场次计算，防单场随机种子偶发波动，随最新战绩动态更新）；默认除分数外全部匿名，均分 &lt; 0 默认不上榜，可自主切换。</small></p>
                   </div>
                   <div className="r4-board-head-right">
                     {leaderboards.length > 1 && (
@@ -353,12 +353,15 @@ export function TrialsPage({ session }: { session: Session }) {
                     <div className="r4-privacy-meta">
                       <span>本队匿名代号：<strong className="mono">{activeBoard.own.callsign}</strong></span>
                       <span>
-                        对 {activeBoard.bossLabel} 历史最高净分：
+                        对 {activeBoard.bossLabel} 近 {activeBoard.own.sampleCount || (activeBoard.windowSize ?? 3)} 场动态均分：
                         <strong>
                           {activeBoard.own.hasPlayed
                             ? <NetScore text={activeBoard.own.netScoreText} halfPoints={activeBoard.own.netHalfPoints} />
                             : '尚未完赛'}
                         </strong>
+                        {activeBoard.own.hasPlayed && activeBoard.own.latestNetScoreText && (
+                          <small className="muted">（最新一场 {activeBoard.own.latestNetScoreText}）</small>
+                        )}
                       </span>
                       <span className={`status ${activeBoard.own.listedPublicly ? 'status-completed' : 'status-queued'}`}>
                         {!activeBoard.own.hasPlayed
@@ -406,8 +409,8 @@ export function TrialsPage({ session }: { session: Session }) {
                       <tr>
                         <th scope="col">排名</th>
                         <th scope="col">参赛方</th>
-                        <th scope="col">AI 版本</th>
-                        <th scope="col">历史最高净胜分</th>
+                        <th scope="col">最新出战版本</th>
+                        <th scope="col">近 {activeBoard.windowSize ?? 3} 场动态净分（含最新一场）</th>
                         {session.isJudge && <th scope="col">裁判核查（真实队名 / 版本 / 隐私状态）</th>}
                       </tr>
                     </thead>
@@ -441,6 +444,8 @@ export function TrialsPage({ session }: { session: Session }) {
                             </td>
                             <td>
                               <NetScore text={row.netScoreText} halfPoints={row.netHalfPoints} />
+                              {row.sampleCount ? <> <span className="quiet-tag mono">近{row.sampleCount}场</span></> : null}
+                              {row.latestNetScoreText && <> <small className="muted">最新 {row.latestNetScoreText}</small></>}
                               {row.isNegativeOptIn && <> <small className="muted">自主展示</small></>}
                             </td>
                             {session.isJudge && (

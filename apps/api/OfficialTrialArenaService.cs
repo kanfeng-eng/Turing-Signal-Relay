@@ -207,13 +207,13 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 tagline = spec.Tagline,
                 summary = string.IsNullOrWhiteSpace(spec.Sub?.Note) ? spec.DefaultSummary : spec.Sub.Note,
                 totalListed = publicRows.Count,
-                ownBestNetHalfPoints = ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : (int?)null),
-                ownBestNetText = ownBossEntry != null
-                    ? FormatNet(ownBossEntry.NetHalfPoints)
-                    : (bossHasBest ? FormatNet(bossBest.NetHalf) : null),
+                ownBestNetHalfPoints = ownBossEntry?.AvgNetHalfPoints,
+                ownBestNetText = ownBossEntry?.AvgNetText,
                 ownBestVersionLabel = ownBossEntry?.VersionLabel,
-                ownCleared = (ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : int.MinValue)) > 0,
-                ownBestMatchId = ownBossEntry?.MatchId ?? (bossHasBest ? bossBest.MatchId : null)
+                ownSampleCount = ownBossEntry?.SampleCount ?? 0,
+                ownLatestNetText = ownBossEntry != null ? FormatNet(ownBossEntry.LatestNetHalfPoints) : null,
+                ownCleared = ownBossEntry != null && ownBossEntry.SumNetHalfPoints > 0,
+                ownBestMatchId = ownBossEntry?.MatchId
             });
 
             leaderboardViews.Add(new
@@ -221,16 +221,20 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 bossKey = spec.Key,
                 bossLabel,
                 tagline = spec.Tagline,
+                windowSize = BossRollingWindow,
                 totalListed = publicRows.Count,
                 entries = isJudge ? judgeRows : publicRows,
                 own = viewerTeamId == null ? null : new
                 {
                     hasPlayed = ownBossEntry != null,
-                    netHalfPoints = ownBossEntry?.NetHalfPoints,
-                    netScoreText = ownBossEntry != null ? FormatNet(ownBossEntry.NetHalfPoints) : null,
+                    netHalfPoints = ownBossEntry?.AvgNetHalfPoints,
+                    netScoreText = ownBossEntry?.AvgNetText,
+                    sampleCount = ownBossEntry?.SampleCount ?? 0,
+                    latestNetHalfPoints = ownBossEntry?.LatestNetHalfPoints,
+                    latestNetScoreText = ownBossEntry != null ? FormatNet(ownBossEntry.LatestNetHalfPoints) : null,
                     versionLabel = ownBossEntry?.VersionLabel,
                     callsign = Callsign(viewerTeamId),
-                    listedPublicly = ownBossEntry != null && IsListed(ownBossEntry.NetHalfPoints, ownPrefs),
+                    listedPublicly = ownBossEntry != null && IsListed(ownBossEntry.SumNetHalfPoints, ownPrefs),
                     publicRank = ownBossEntry?.PublicRank,
                     preferences = new
                     {
@@ -252,8 +256,8 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             {
                 code = "CARD 07",
                 name = "常规基准与赛季双关主",
-                tagline = "常规梯度 / 彩蛋 AI · poem 5.0.0 & 4.0.0 独立破关榜",
-                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底与抗干扰压测；赛季总关主 poem 5.0.0 与经典关主 poem 4.0.0 各自独立维护历史最高净胜分破关榜，互不混算。",
+                tagline = "常规梯度 / 彩蛋 AI · poem 5.0.0 & 4.0.0 动态破关榜",
+                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底与抗干扰压测；赛季总关主 poem 5.0.0 与经典关主 poem 4.0.0 各自独立维护近 3 场动态滑动均分破关榜，防单场偶发波动且互不混算。",
                 classics,
                 boss = bossViews[0],
                 bosses = bossViews
@@ -284,17 +288,22 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         };
     }
 
-    private sealed record BossTeamBest(
+    private const int BossRollingWindow = 3;
+
+    private sealed record BossTeamRecent(
         string TeamId,
         string TeamName,
         string SubmissionId,
         string VersionLabel,
         string MatchId,
-        int NetHalfPoints,
-        int OwnHalfPoints,
+        int SumNetHalfPoints,
+        int AvgNetHalfPoints,
+        string AvgNetText,
+        int LatestNetHalfPoints,
+        int SampleCount,
         int? PublicRank);
 
-    private async Task<(List<object> PublicRows, List<object> JudgeRows, BossTeamBest? Own, TrialPrivacyPreference OwnPrefs)>
+    private async Task<(List<object> PublicRows, List<object> JudgeRows, BossTeamRecent? Own, TrialPrivacyPreference OwnPrefs)>
         BuildBossLeaderboardAsync(ContestDb db, HashSet<string> bossSubmissionIds, string? viewerTeamId, bool isJudge, CancellationToken ct)
     {
         var prefsMap = LoadAllPreferences();
@@ -316,55 +325,75 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
             .ToListAsync(ct);
 
-        var bestByTeam = new Dictionary<string, (int NetHalf, int OwnHalf, string SubId, string MatchId)>(StringComparer.Ordinal);
+        var recentByTeam = new Dictionary<string, List<(int NetHalf, int OwnHalf, string SubId, string MatchId)>>(StringComparer.Ordinal);
         foreach (var m in matches)
         {
             if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (recentByTeam.TryGetValue(m.TeamAId, out var bucket) && bucket.Count >= BossRollingWindow) continue;
             var score = ReadScoreCached(m.Id, m.ResultDirectory);
             if (score is null) continue;
             int net = score.OwnHalf - score.OppHalf;
-            if (!bestByTeam.TryGetValue(m.TeamAId, out var prev) ||
-                net > prev.NetHalf || (net == prev.NetHalf && score.OwnHalf > prev.OwnHalf))
+            if (bucket is null)
             {
-                bestByTeam[m.TeamAId] = (net, score.OwnHalf, m.TeamASubmissionId, m.Id);
+                bucket = new List<(int, int, string, string)>(BossRollingWindow);
+                recentByTeam[m.TeamAId] = bucket;
             }
+            bucket.Add((net, score.OwnHalf, m.TeamASubmissionId, m.Id));
         }
 
-        var versionLabels = await MatchVersionLabels.LoadAsync(db, bestByTeam.Values.Select(x => x.SubId), ct);
+        var versionLabels = await MatchVersionLabels.LoadAsync(db, recentByTeam.Values.Select(x => x[0].SubId), ct);
 
-        var sorted = bestByTeam
-            .Select(kv => new
+        var sorted = recentByTeam
+            .Select(kv =>
             {
-                TeamId = kv.Key,
-                TeamName = teams[kv.Key],
-                kv.Value.SubId,
-                VersionLabel = MatchVersionLabels.Get(versionLabels, kv.Value.SubId),
-                kv.Value.MatchId,
-                kv.Value.NetHalf,
-                kv.Value.OwnHalf,
-                Prefs = prefsMap.TryGetValue(kv.Key, out var p) ? p : new TrialPrivacyPreference()
+                var list = kv.Value;
+                int count = list.Count;
+                int sumNet = list.Sum(x => x.NetHalf);
+                int sumOwn = list.Sum(x => x.OwnHalf);
+                int scaledNet = sumNet * (6 / count); // Exact integer comparison for count in {1, 2, 3}
+                int scaledOwn = sumOwn * (6 / count);
+                int avgNetHalf = (int)Math.Round(sumNet / (double)count, MidpointRounding.AwayFromZero);
+                var latest = list[0];
+                return new
+                {
+                    TeamId = kv.Key,
+                    TeamName = teams[kv.Key],
+                    latest.SubId,
+                    VersionLabel = MatchVersionLabels.Get(versionLabels, latest.SubId),
+                    latest.MatchId,
+                    SumNetHalf = sumNet,
+                    ScaledNet = scaledNet,
+                    ScaledOwn = scaledOwn,
+                    AvgNetHalf = avgNetHalf,
+                    AvgNetText = FormatAvgNet(sumNet, count),
+                    LatestNetHalf = latest.NetHalf,
+                    SampleCount = count,
+                    Prefs = prefsMap.TryGetValue(kv.Key, out var p) ? p : new TrialPrivacyPreference()
+                };
             })
-            .OrderByDescending(x => x.NetHalf)
-            .ThenByDescending(x => x.OwnHalf)
+            .OrderByDescending(x => x.ScaledNet)
+            .ThenByDescending(x => x.LatestNetHalf)
+            .ThenByDescending(x => x.ScaledOwn)
             .ThenBy(x => Callsign(x.TeamId), StringComparer.Ordinal)
             .ToList();
 
         var publicRows = new List<object>();
         var judgeRows = new List<object>();
-        BossTeamBest? own = null;
+        BossTeamRecent? own = null;
         int publicRank = 0;
 
         foreach (var item in sorted)
         {
-            bool listed = IsListed(item.NetHalf, item.Prefs);
+            bool listed = IsListed(item.SumNetHalf, item.Prefs);
             int? assignedRank = listed ? ++publicRank : null;
             bool isOwn = viewerTeamId != null && item.TeamId == viewerTeamId;
             string callsign = Callsign(item.TeamId);
 
             if (isOwn)
             {
-                own = new BossTeamBest(item.TeamId, item.TeamName, item.SubId, item.VersionLabel,
-                    item.MatchId, item.NetHalf, item.OwnHalf, assignedRank);
+                own = new BossTeamRecent(item.TeamId, item.TeamName, item.SubId, item.VersionLabel,
+                    item.MatchId, item.SumNetHalf, item.AvgNetHalf, item.AvgNetText,
+                    item.LatestNetHalf, item.SampleCount, assignedRank);
             }
 
             if (listed)
@@ -376,18 +405,21 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                     isAnonymousName = !item.Prefs.ShowTeamName,
                     versionLabel = item.Prefs.ShowVersion ? item.VersionLabel : "已隐藏",
                     isVersionHidden = !item.Prefs.ShowVersion,
-                    netHalfPoints = item.NetHalf,
-                    netScoreText = FormatNet(item.NetHalf),
+                    netHalfPoints = item.AvgNetHalf,
+                    netScoreText = item.AvgNetText,
+                    sampleCount = item.SampleCount,
+                    latestNetHalfPoints = item.LatestNetHalf,
+                    latestNetScoreText = FormatNet(item.LatestNetHalf),
                     isOwn,
-                    isPositive = item.NetHalf > 0,
-                    isNegativeOptIn = item.NetHalf < 0
+                    isPositive = item.SumNetHalf > 0,
+                    isNegativeOptIn = item.SumNetHalf < 0
                 });
             }
 
             if (isJudge)
             {
                 string visibilityTag = !listed
-                    ? (item.NetHalf < 0 ? "负分默认未上榜" : "选手隐藏不上榜")
+                    ? (item.SumNetHalf < 0 ? "负分默认未上榜" : "选手隐藏不上榜")
                     : $"{(item.Prefs.ShowTeamName ? "公开队名" : "匿名代号")} · {(item.Prefs.ShowVersion ? "公开版本" : "隐藏版本")}";
 
                 judgeRows.Add(new
@@ -397,11 +429,14 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                     isAnonymousName = !item.Prefs.ShowTeamName,
                     versionLabel = item.Prefs.ShowVersion ? item.VersionLabel : "已隐藏",
                     isVersionHidden = !item.Prefs.ShowVersion,
-                    netHalfPoints = item.NetHalf,
-                    netScoreText = FormatNet(item.NetHalf),
+                    netHalfPoints = item.AvgNetHalf,
+                    netScoreText = item.AvgNetText,
+                    sampleCount = item.SampleCount,
+                    latestNetHalfPoints = item.LatestNetHalf,
+                    latestNetScoreText = FormatNet(item.LatestNetHalf),
                     isOwn = false,
-                    isPositive = item.NetHalf > 0,
-                    isNegativeOptIn = item.NetHalf < 0 && listed,
+                    isPositive = item.SumNetHalf > 0,
+                    isNegativeOptIn = item.SumNetHalf < 0 && listed,
                     listedPublicly = listed,
                     judgeTeamName = item.TeamName,
                     judgeVersionLabel = item.VersionLabel,
@@ -455,6 +490,14 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
     private static string FormatNet(int netHalfPoints)
     {
         decimal pts = netHalfPoints / 2m;
+        string formatted = pts.ToString("0.0", CultureInfo.InvariantCulture);
+        return pts > 0 ? "+" + formatted : formatted;
+    }
+
+    private static string FormatAvgNet(int sumNetHalfPoints, int count)
+    {
+        decimal pts = Math.Round(sumNetHalfPoints / (2m * count), 1, MidpointRounding.AwayFromZero);
+        if (pts == 0m) return "0.0";
         string formatted = pts.ToString("0.0", CultureInfo.InvariantCulture);
         return pts > 0 ? "+" + formatted : formatted;
     }

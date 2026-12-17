@@ -174,6 +174,8 @@ export type TrialBossInfo = {
   ownBestNetHalfPoints: number | null
   ownBestNetText: string | null
   ownBestVersionLabel: string | null
+  ownSampleCount?: number
+  ownLatestNetText?: string | null
   ownCleared: boolean
   ownBestMatchId: string | null
 }
@@ -186,6 +188,9 @@ export type BossLeaderboardEntry = {
   isVersionHidden: boolean
   netHalfPoints: number
   netScoreText: string
+  sampleCount?: number
+  latestNetHalfPoints?: number
+  latestNetScoreText?: string
   isOwn: boolean
   isPositive: boolean
   isNegativeOptIn: boolean
@@ -200,12 +205,16 @@ export type TrialBossLeaderboard = {
   bossKey?: string
   bossLabel: string
   tagline?: string
+  windowSize?: number
   totalListed: number
   entries: BossLeaderboardEntry[]
   own: {
     hasPlayed: boolean
     netHalfPoints: number | null
     netScoreText: string | null
+    sampleCount?: number
+    latestNetHalfPoints?: number | null
+    latestNetScoreText?: string | null
     versionLabel: string | null
     callsign: string
     listedPublicly: boolean
