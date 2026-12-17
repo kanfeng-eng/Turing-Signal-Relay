@@ -171,7 +171,7 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
         bool canQueuePractice = canPractice && activePracticeMatchCount < practiceQueueLimit;
         var relevant = db.MatchInvitations.AsNoTracking().Where(x =>
             (x.FromTeamId == account.TeamId && x.SenderUserId == userId) ||
-            (x.ToTeamId == account.TeamId && ((x.Status == "pending" && x.RecipientUserId == userId) || x.ResponderUserId == userId)));
+            (x.ToTeamId == account.TeamId && (x.SenderUserId != null || x.RecipientUserId != null || x.ResponderUserId != null)));
         DateTime now = DateTime.UtcNow;
         const int pageSize = 10;
         var incomingQuery = relevant.Where(x => x.ToTeamId == account.TeamId);
@@ -215,9 +215,9 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             fromDisplayName = versions.GetValueOrDefault(item.FromSubmissionId)?.DisplayName ?? "",
             fromVersion = versions.GetValueOrDefault(item.FromSubmissionId)?.Version ?? "",
             status = Status(item.Status, item.ExpiresUtc), createdUtc = Utc(item.CreatedUtc), expiresUtc = Utc(item.ExpiresUtc), matchId = item.MatchId,
-            requiredOwnSubmissionId = item.ToTeamId == team?.Id && item.RecipientUserId == userId &&
+            requiredOwnSubmissionId = item.ToTeamId == team?.Id &&
                 Pending(item.Status, item.ExpiresUtc) ? item.ToSubmissionId : null,
-            canRespond = canPractice && item.ToTeamId == team?.Id && (Legacy(item) || item.RecipientUserId == userId) &&
+            canRespond = canPractice && item.ToTeamId == team?.Id &&
                 Pending(item.Status, item.ExpiresUtc),
             canCancel = canPractice && item.FromTeamId == team?.Id && (Legacy(item) || item.SenderUserId == userId) &&
                 Pending(item.Status, item.ExpiresUtc)
@@ -325,11 +325,9 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellation);
         var invitation = await db.MatchInvitations.SingleOrDefaultAsync(x => x.Id == id, cancellation) ?? throw new KeyNotFoundException();
         bool legacy = Legacy(invitation);
-        if (!legacy && (invitation.RecipientUserId != userId || (invitation.ResponderUserId != null && invitation.ResponderUserId != userId)))
-            throw new KeyNotFoundException();
         await MemberTeamAsync(userId, invitation.ToTeamId, cancellation);
         string decision = accept ? "accepted" : "declined";
-        if (invitation.Status == decision)
+        if (invitation.Status == decision && (legacy || invitation.ResponderUserId == userId))
         {
             if (accept && invitation.ToSubmissionId != submissionId) throw new ArgumentException("该邀请已锁定其他AI版本。");
             return invitation;

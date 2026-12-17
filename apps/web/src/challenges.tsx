@@ -39,7 +39,7 @@ export function ChallengesPage({session}:{session:Session}) {
   const [busy,setBusy]=useState(false),[error,setError]=useState<unknown>(),[notice,setNotice]=useState('')
   const lock=useRef(false)
   const enabled=!!session.teamId&&!session.isJudge
-  const mail=useQuery({queryKey:[...base,incomingPage,playedPage],queryFn:({signal})=>get<Mail>('/api/invitations?incomingPage='+incomingPage+'&playedPage='+playedPage,signal),enabled})
+  const mail=useQuery({queryKey:[...base,incomingPage,playedPage],queryFn:({signal})=>get<Mail>('/api/invitations?incomingPage='+incomingPage+'&playedPage='+playedPage,signal),enabled,refetchInterval:15000})
   const teams=useQuery({queryKey:[...base,'teams'],queryFn:({signal})=>get<Team[]>('/api/teams',signal),enabled})
   useExpireOnUnauthorized(error||mail.error||teams.error)
   // The personal mailbox is paginated and actor-scoped; never derive a team cap from its rows.
@@ -71,7 +71,7 @@ export function ChallengesPage({session}:{session:Session}) {
     {reply?.id===i.id&&<div className="challenge-actions"><Button disabled={busy||!validId(choice)||!mail.data?.canQueuePractice} variant="primary" onClick={()=>void update(invitationPath(i.id,'respond'),{accept:true,submissionId:choice},'已接受约战')}>确认接受</Button><Button disabled={busy} onClick={()=>setReply(undefined)}>关闭</Button></div>}
     {question?.item.id===i.id&&<div className="challenge-actions"><Button disabled={busy} onClick={()=>void update(invitationPath(i.id,question.action==='cancel'?'cancel':'respond'),question.action==='cancel'?{}:{accept:false},question.action==='cancel'?'已撤回约战':'已拒绝约战')}>{question.action==='cancel'?'确认撤回':'确认拒绝'}</Button><Button disabled={busy} onClick={()=>setQuestion(undefined)}>返回</Button></div>}
   </li>)}</ul>:<Empty title="暂无邀请">新的邀请会出现在此处。</Empty>
-  return <div className="challenge-page"><header><h1>约战信箱</h1><p>新约战仅发送者与指定收件人可见，历史队伍邀请单独存放。</p></header>
+  return <div className="challenge-page"><header><h1>约战信箱</h1><p>本队所有成员均可查看并应答发给本队的约战邀请（每 15 秒自动刷新），历史队伍邀请单独存放。</p></header>
   {!enabled?<Empty title="当前账号不能进行约战">请使用已入队的参赛账号。</Empty>:<>
     {error instanceof InvitationQuotaError
       ? <p className="notice notice-error" role="alert">{error.notice}</p>
@@ -102,7 +102,7 @@ export function ChallengesPage({session}:{session:Session}) {
           <OwnVersion session={session} label="发起所用版本" value={source} onChange={setSource}/><Button type="submit" disabled={busy||!canSend} variant="primary" aria-describedby="invitation-quota-help">发送约战</Button>
         </form>:<p>当前队伍没有练习资格。</p>}
       </Panel>
-      <details open><summary>个人来信 · {mail.data.incomingPendingCount} 待处理</summary>{cards(mail.data.incoming,true)}<Pager index={mail.data.incomingPage} pages={mail.data.incomingPages} change={setIncoming}/></details>
+      <details open><summary>本队来信 · {mail.data.incomingPendingCount} 待处理</summary>{cards(mail.data.incoming,true)}<Pager index={mail.data.incomingPage} pages={mail.data.incomingPages} change={setIncoming}/></details>
       <details><summary>个人发信</summary>{cards(mail.data.outgoing,false)}</details>
       <details><summary>旧版队伍邀请</summary><h3>队伍来信</h3>{cards(mail.data.legacyIncoming,true)}<h3>队伍发信</h3>{cards(mail.data.legacyOutgoing,false)}</details>
       <details><summary>个人已结束比赛</summary>{mail.data.played.length===0?<p>暂无已结束比赛。</p>:<ul className="challenge-list">{mail.data.played.map(m=><li key={m.id}><strong>{m.teamAVersionLabel||'旧版本'} 对 {m.teamBVersionLabel||'旧版本'}</strong><Status value={m.status}/>{matchUrl(m.id)&&<a className="plain-link" href={matchUrl(m.id)}>比赛详情</a>}</li>)}</ul>}<Pager index={mail.data.playedPage} pages={mail.data.playedPages} change={setPlayed}/></details>
