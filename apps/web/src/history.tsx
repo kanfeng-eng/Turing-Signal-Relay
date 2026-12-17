@@ -17,7 +17,7 @@ export function asKind(value: unknown): Kind | undefined { return kinds.find(k =
 export function teamFor(m: MatchRow, side: 'A' | 'B', user: Session) {
   const id = side === 'A' ? m.teamAId : m.teamBId
   const name = side === 'A' ? m.teamAName : m.teamBName
-  if (m.kind === 'self-test') return '本队 · 版本 ' + side
+  if (m.kind === 'self-test') return (name || (id && id === user.teamId ? user.teamName : '') || '本队') + ' · 版本 ' + side
   if (m.kind === 'official-ai' && side === 'B') return name || '官方 AI'
   if (name) return name
   if (id && id === user.teamId) return user.teamName || '本队'

@@ -11,15 +11,26 @@ public static class MatchVersionLabels
         var ids = submissionIds.Distinct().ToArray();
         if (ids.Length == 0) return new Dictionary<string, string>();
         var rows = await db.Submissions.AsNoTracking().Where(x => ids.Contains(x.Id))
-            .Select(x => new { x.Id, x.DisplayName, x.Version }).ToListAsync(cancellation);
-        return rows.ToDictionary(x => x.Id, x => Label(x.DisplayName, x.Version));
+            .Select(x => new { x.Id, x.DisplayName, x.Version, x.Note }).ToListAsync(cancellation);
+        return rows.ToDictionary(x => x.Id, x => Label(x.Id, x.DisplayName, x.Version, x.Note));
     }
 
     public static string Get(IReadOnlyDictionary<string, string> labels, string id) =>
         labels.TryGetValue(id, out var label) ? label : "历史版本未记录";
 
-    private static string Label(string name, string version) =>
-        string.IsNullOrWhiteSpace(version)
-            ? string.IsNullOrWhiteSpace(name) ? "历史版本未记录" : name + "（版本号未记录）"
-            : string.IsNullOrWhiteSpace(name) ? "版本 " + version : name + " · " + version;
+    private static string Label(string id, string name, string version, string note)
+    {
+        if (!string.IsNullOrWhiteSpace(version))
+            return string.IsNullOrWhiteSpace(name) ? "版本 " + version : name + " · " + version;
+        if (!string.IsNullOrWhiteSpace(name))
+            return name + "（版本号未记录）";
+        string shortId = id.Length >= 8 ? id[..8] : id;
+        string trimmedNote = (note ?? "").Trim();
+        if (trimmedNote.Length > 0)
+        {
+            if (trimmedNote.Length > 20) trimmedNote = trimmedNote[..20] + "…";
+            return $"{trimmedNote} (#{shortId})";
+        }
+        return $"单文件提交 #{shortId}";
+    }
 }

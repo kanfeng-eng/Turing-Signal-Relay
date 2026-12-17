@@ -108,7 +108,11 @@ public static class ContestApi
             var matches = await db.Matches.AsNoTracking().Where(x => user.IsInRole("Judge") || x.TeamAId == account!.TeamId || x.TeamBId == account.TeamId)
                 .OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
             var labels = await MatchVersionLabels.LoadAsync(db, matches.SelectMany(x => new[] { x.TeamASubmissionId, x.TeamBSubmissionId }));
-            return Results.Ok(matches.Select(x => MatchReadView(x, labels)));
+            var teamIds = matches.SelectMany(x => new[] { x.TeamAId, x.TeamBId }).Distinct().ToArray();
+            var teamNames = teamIds.Length == 0
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : await db.Teams.AsNoTracking().Where(x => teamIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name);
+            return Results.Ok(matches.Select(x => MatchReadView(x, labels, teamNames)));
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, CancellationToken cancellation) => {
             var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
@@ -131,6 +135,8 @@ public static class ContestApi
                 }
             }
             var labels = await MatchVersionLabels.LoadAsync(db, [match.TeamASubmissionId, match.TeamBSubmissionId], cancellation);
+            var detailTeamIds = new[] { match.TeamAId, match.TeamBId }.Distinct().ToArray();
+            var teamNames = await db.Teams.AsNoTracking().Where(x => detailTeamIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, cancellation);
             var rounds = Enumerable.Range(1, 3).Where(game => MatchPrivacy.ValidGame(match, game) && (game < 3 || hasDecisiveRound)).Select(game =>
             {
                 int red = RoundSeats.RedSeat(match, game);
@@ -146,7 +152,7 @@ public static class ContestApi
                     ownReplayUrl = downloadRoot == null ? null : $"{downloadRoot}/own-replay/{game}/download"
                 };
             });
-            return Results.Ok(new { match = MatchReadView(match, labels), result, rounds });
+            return Results.Ok(new { match = MatchReadView(match, labels, teamNames), result, rounds });
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/view-replay/{game:int}", async (string id, int game, HttpContext context,
             UserManager<ContestUser> users, ContestDb db, ContestPaths paths, bool? download) => {
@@ -249,9 +255,12 @@ public static class ContestApi
     }
 
     // Practice RequestKey is the invitation ID; no reader needs it to show a match.
-    private static object MatchReadView(ContestMatch item, IReadOnlyDictionary<string, string> labels) => new
+    private static object MatchReadView(ContestMatch item, IReadOnlyDictionary<string, string> labels,
+        IReadOnlyDictionary<string, string> teamNames) => new
     {
         item.Id, item.TeamASubmissionId, item.TeamBSubmissionId, item.TeamAId, item.TeamBId, item.Seed,
+        teamAName = teamNames.GetValueOrDefault(item.TeamAId, ""),
+        teamBName = teamNames.GetValueOrDefault(item.TeamBId, ""),
         teamAVersionLabel = MatchVersionLabels.Get(labels, item.TeamASubmissionId),
         teamBVersionLabel = MatchVersionLabels.Get(labels, item.TeamBSubmissionId),
         item.SeriesRulesVersion, item.DecisiveAttackerTeam,
