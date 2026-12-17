@@ -82,7 +82,7 @@ export function LobbyPage({ session }: { session: Session }) {
             <Button variant="ghost" onClick={() => select(null)}>清除</Button>
           </div> : <p className="muted">还没有选择版本。</p>}
         </Panel>
-        <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规梯度对手与 poem 4.0.0 破关净胜分榜。">
+        <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规与彩蛋对手，以及 poem 5.0.0 / 4.0.0 独立破关净胜分榜。">
           <div className="r4-dim-pills">
             <span className="r4-dim-pill">破阵</span>
             <span className="r4-dim-pill">星驿</span>
@@ -90,7 +90,7 @@ export function LobbyPage({ session }: { session: Session }) {
             <span className="r4-dim-pill">逆风</span>
             <span className="r4-dim-pill">奇正</span>
             <span className="r4-dim-pill">孤锋</span>
-            <span className="r4-dim-pill is-boss">poem 4.0.0 榜</span>
+            <span className="r4-dim-pill is-boss">poem 5.0 / 4.0 双榜</span>
           </div>
           <Link to="/trials" className="plain-link" data-testid="lobby-trials-link">进入 7 卡试炼场 <Icon name="arrow"/></Link>
         </Panel>

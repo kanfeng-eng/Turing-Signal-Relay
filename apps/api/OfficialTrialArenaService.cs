@@ -123,12 +123,37 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             };
         }).ToArray();
 
-        var boss = distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: true))
-            ?? distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: false));
-        if (boss != null) claimedIds.Add(boss.Id);
+        var bossV5 = officialReady.FirstOrDefault(s => IsPoemMajor(s, 5));
+        var bossV4 = officialReady.FirstOrDefault(s => IsPoemMajor(s, 4));
+        var bossSpecs = new List<(string Key, string Badge, string Tagline, string FallbackVersion, string DefaultSummary, Submission? Sub, int Major)>();
+        if (bossV5 != null)
+        {
+            bossSpecs.Add((
+                "poem-5",
+                "SEASON 3 BOSS",
+                "第三赛季均衡总关主",
+                "5.0.0",
+                "防雷暴双链梯形骨干、错峰反压与波次间高速协同调度，全面升级后的终极综合试炼。",
+                bossV5,
+                5));
+        }
+        if (bossV4 != null || bossSpecs.Count == 0)
+        {
+            bossSpecs.Add((
+                "poem-4",
+                "SEASON 2 BOSS",
+                "第二赛季经典总关主",
+                "4.0.0",
+                "六维均衡压制与全图节奏统筹基准，保留经典版本独立破关榜，便于跨版本横向对照。",
+                bossV4 ?? distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: false)),
+                4));
+        }
+
+        foreach (var b in bossSpecs)
+            if (b.Sub != null) claimedIds.Add(b.Sub.Id);
 
         var classics = distinctReady
-            .Where(s => !claimedIds.Contains(s.Id))
+            .Where(s => !claimedIds.Contains(s.Id) && !IsPoemBoss(s, requireV4: false))
             .OrderBy(s => ClassicRank(s.DisplayName))
             .ThenBy(s => s.DisplayName, StringComparer.Ordinal)
             .Select(s =>
@@ -151,55 +176,51 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         var allOfficialSubs = await db.Submissions.AsNoTracking()
             .Where(x => x.TeamId == OfficialAiOperations.TeamId)
             .ToListAsync(ct);
-        var bossSubmissionIds = allOfficialSubs
-            .Where(s => boss != null
-                ? (IsPoemBoss(s, requireV4: true) || s.Id == boss.Id)
-                : IsPoemBoss(s, requireV4: true))
-            .Select(s => s.Id)
-            .ToHashSet(StringComparer.Ordinal);
 
-        var (publicRows, judgeRows, ownBossEntry, ownPrefs) = await BuildBossLeaderboardAsync(
-            db, bossSubmissionIds, viewerTeamId, isJudge, ct);
+        var bossViews = new List<object>();
+        var leaderboardViews = new List<object>();
 
-        (int NetHalf, string MatchId) bossBest = default;
-        bool bossHasBest = boss != null && viewerBestByOpponent.TryGetValue(boss.Id, out bossBest);
-        var bossView = new
+        foreach (var spec in bossSpecs)
         {
-            available = boss != null,
-            submissionId = boss?.Id,
-            displayName = boss?.DisplayName ?? "poem",
-            version = boss?.Version ?? "4.0.0",
-            tagline = "第二赛季官方均衡总关主",
-            summary = string.IsNullOrWhiteSpace(boss?.Note)
-                ? "六维均衡压制与全图节奏统筹基准，检验综合实战硬实力与换边稳定性。"
-                : boss.Note,
-            ownBestNetHalfPoints = ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : (int?)null),
-            ownBestNetText = ownBossEntry != null
-                ? FormatNet(ownBossEntry.NetHalfPoints)
-                : (bossHasBest ? FormatNet(bossBest.NetHalf) : null),
-            ownBestVersionLabel = ownBossEntry?.VersionLabel,
-            ownCleared = (ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : int.MinValue)) > 0,
-            ownBestMatchId = ownBossEntry?.MatchId ?? (bossHasBest ? bossBest.MatchId : null)
-        };
+            var idsForThisBoss = allOfficialSubs
+                .Where(s => IsPoemMajor(s, spec.Major) || (spec.Sub != null && s.Id == spec.Sub.Id))
+                .Select(s => s.Id)
+                .ToHashSet(StringComparer.Ordinal);
 
-        return new
-        {
-            isJudge,
-            hasTeam = viewerTeamId != null,
-            totalOfficialReady = distinctReady.Count,
-            dimensions = dimensionCards,
-            classicAndBoss = new
+            var (publicRows, judgeRows, ownBossEntry, ownPrefs) = await BuildBossLeaderboardAsync(
+                db, idsForThisBoss, viewerTeamId, isJudge, ct);
+
+            (int NetHalf, string MatchId) bossBest = default;
+            bool bossHasBest = spec.Sub != null && viewerBestByOpponent.TryGetValue(spec.Sub.Id, out bossBest);
+            string displayName = spec.Sub?.DisplayName ?? "poem";
+            string version = spec.Sub?.Version is { Length: > 0 } ver ? ver : spec.FallbackVersion;
+            string bossLabel = $"{displayName} {version}";
+
+            bossViews.Add(new
             {
-                code = "CARD 07",
-                name = "常规基准与赛季关主",
-                tagline = "经典梯度对手 · poem 4.0.0 破关榜",
-                summary = "常规三档官方梯度对手用于日常摸底校准；赛季总关主 poem 4.0.0 独立维护历史最高净胜分破关榜。",
-                classics,
-                boss = bossView
-            },
-            leaderboard = new
+                key = spec.Key,
+                badge = spec.Badge,
+                available = spec.Sub != null,
+                submissionId = spec.Sub?.Id,
+                displayName,
+                version,
+                tagline = spec.Tagline,
+                summary = string.IsNullOrWhiteSpace(spec.Sub?.Note) ? spec.DefaultSummary : spec.Sub.Note,
+                totalListed = publicRows.Count,
+                ownBestNetHalfPoints = ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : (int?)null),
+                ownBestNetText = ownBossEntry != null
+                    ? FormatNet(ownBossEntry.NetHalfPoints)
+                    : (bossHasBest ? FormatNet(bossBest.NetHalf) : null),
+                ownBestVersionLabel = ownBossEntry?.VersionLabel,
+                ownCleared = (ownBossEntry?.NetHalfPoints ?? (bossHasBest ? bossBest.NetHalf : int.MinValue)) > 0,
+                ownBestMatchId = ownBossEntry?.MatchId ?? (bossHasBest ? bossBest.MatchId : null)
+            });
+
+            leaderboardViews.Add(new
             {
-                bossLabel = boss != null && boss.Version.Length > 0 ? $"{boss.DisplayName} {boss.Version}" : "poem 4.0.0",
+                bossKey = spec.Key,
+                bossLabel,
+                tagline = spec.Tagline,
                 totalListed = publicRows.Count,
                 entries = isJudge ? judgeRows : publicRows,
                 own = viewerTeamId == null ? null : new
@@ -218,7 +239,27 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                         optInLeaderboard = ownPrefs.OptInLeaderboard
                     }
                 }
-            }
+            });
+        }
+
+        return new
+        {
+            isJudge,
+            hasTeam = viewerTeamId != null,
+            totalOfficialReady = distinctReady.Count + (bossV5 != null && bossV4 != null ? 1 : 0),
+            dimensions = dimensionCards,
+            classicAndBoss = new
+            {
+                code = "CARD 07",
+                name = "常规基准与赛季双关主",
+                tagline = "常规梯度 / 彩蛋 AI · poem 5.0.0 & 4.0.0 独立破关榜",
+                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底与抗干扰压测；赛季总关主 poem 5.0.0 与经典关主 poem 4.0.0 各自独立维护历史最高净胜分破关榜，互不混算。",
+                classics,
+                boss = bossViews[0],
+                bosses = bossViews
+            },
+            leaderboard = leaderboardViews[0],
+            leaderboards = leaderboardViews
         };
     }
 
@@ -393,8 +434,16 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         bool isPoem = submission.DisplayName.Contains("poem", StringComparison.OrdinalIgnoreCase);
         if (!isPoem) return false;
         if (!requireV4) return true;
-        return submission.Version.StartsWith("4", StringComparison.Ordinal) ||
-               submission.DisplayName.Contains("4.0", StringComparison.Ordinal);
+        return IsPoemMajor(submission, 4);
+    }
+
+    private static bool IsPoemMajor(Submission submission, int major)
+    {
+        if (!submission.DisplayName.Contains("poem", StringComparison.OrdinalIgnoreCase)) return false;
+        string prefix = major.ToString(CultureInfo.InvariantCulture);
+        return submission.Version.StartsWith(prefix + ".", StringComparison.Ordinal) ||
+               string.Equals(submission.Version, prefix, StringComparison.Ordinal) ||
+               submission.DisplayName.Contains(prefix + ".0", StringComparison.Ordinal);
     }
 
     private static int ClassicRank(string name)

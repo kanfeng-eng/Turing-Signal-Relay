@@ -27,8 +27,16 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
             .OrderByDescending(x => x.CreatedUtc).ThenBy(x => x.Id)
             .Select(x => new { id = x.Id, displayName = x.DisplayName, version = x.Version, description = x.Note })
             .ToListAsync(cancellation);
-        return ready.GroupBy(x => x.displayName, StringComparer.Ordinal).Select(g => g.First())
-            .OrderBy(x => Rank(x.displayName)).ThenBy(x => x.displayName, StringComparer.Ordinal).ToArray();
+        return ready.GroupBy(x => OfficialGroupKey(x.displayName, x.version), StringComparer.Ordinal).Select(g => g.First())
+            .OrderBy(x => Rank(x.displayName)).ThenBy(x => x.displayName, StringComparer.Ordinal).ThenByDescending(x => x.version, StringComparer.Ordinal).ToArray();
+    }
+
+    private static string OfficialGroupKey(string displayName, string version)
+    {
+        if (!displayName.Contains("poem", StringComparison.OrdinalIgnoreCase)) return displayName;
+        int dot = version.IndexOf('.');
+        string major = dot > 0 ? version[..dot] : version;
+        return $"{displayName}::{major}";
     }
 
     public async Task<ContestMatch> ChallengeAsync(string userId, string ownId, string opponentId,

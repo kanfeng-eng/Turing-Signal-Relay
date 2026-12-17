@@ -162,12 +162,15 @@ export type TrialClassicBot = {
 }
 
 export type TrialBossInfo = {
+  key?: string
+  badge?: string
   available: boolean
   submissionId: string | null
   displayName: string
   version: string
   tagline: string
   summary: string
+  totalListed?: number
   ownBestNetHalfPoints: number | null
   ownBestNetText: string | null
   ownBestVersionLabel: string | null
@@ -193,6 +196,28 @@ export type BossLeaderboardEntry = {
   privacyNote?: string
 }
 
+export type TrialBossLeaderboard = {
+  bossKey?: string
+  bossLabel: string
+  tagline?: string
+  totalListed: number
+  entries: BossLeaderboardEntry[]
+  own: {
+    hasPlayed: boolean
+    netHalfPoints: number | null
+    netScoreText: string | null
+    versionLabel: string | null
+    callsign: string
+    listedPublicly: boolean
+    publicRank: number | null
+    preferences: {
+      showTeamName: boolean
+      showVersion: boolean
+      optInLeaderboard: boolean | null
+    }
+  } | null
+}
+
 export type TrialsOverviewData = {
   isJudge: boolean
   hasTeam: boolean
@@ -205,26 +230,10 @@ export type TrialsOverviewData = {
     summary: string
     classics: TrialClassicBot[]
     boss: TrialBossInfo
+    bosses?: TrialBossInfo[]
   }
-  leaderboard: {
-    bossLabel: string
-    totalListed: number
-    entries: BossLeaderboardEntry[]
-    own: {
-      hasPlayed: boolean
-      netHalfPoints: number | null
-      netScoreText: string | null
-      versionLabel: string | null
-      callsign: string
-      listedPublicly: boolean
-      publicRank: number | null
-      preferences: {
-        showTeamName: boolean
-        showVersion: boolean
-        optInLeaderboard: boolean | null
-      }
-    } | null
-  }
+  leaderboard: TrialBossLeaderboard
+  leaderboards?: TrialBossLeaderboard[]
 }
 
 export type DossierData = {

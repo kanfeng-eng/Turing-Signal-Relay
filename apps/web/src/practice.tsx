@@ -51,7 +51,7 @@ export function PracticePage({session}:{session:Session}) {
         <Button type="submit" variant="primary" disabled={busy||(mail.data?.available??0)<=0||!validId(first)||!validId(second)||first===second}>加入自测队列</Button>
       </form>
     </Panel>
-    <Panel title="官方 AI 试炼场（7 卡入口）" caption="按六大战术维度分阶试炼，或挑战常规梯度与赛季总关主 poem 4.0.0 并查看自主匿名破关净胜分榜。">
+    <Panel title="官方 AI 试炼场（7 卡入口）" caption="按六大战术维度分阶试炼，或挑战常规梯度、反套路彩蛋与双赛季总关主 poem 5.0.0 / 4.0.0 并查看独立匿名净分榜。">
       <div className="r4-trials-banner">
         <div className="r4-trials-banner-copy">
           <div className="r4-dim-pills">
@@ -61,7 +61,7 @@ export function PracticePage({session}:{session:Session}) {
             <span className="r4-dim-pill">逆风 · 雷暴突围</span>
             <span className="r4-dim-pill">奇正 · 双翼博弈</span>
             <span className="r4-dim-pill">孤锋 · 决战单挑</span>
-            <span className="r4-dim-pill is-boss">常规基准 &amp; poem 4.0.0 净分榜</span>
+            <span className="r4-dim-pill is-boss">poem 5.0 / 4.0 双关主独立榜</span>
           </div>
         </div>
         <Link to="/trials" className="button button-primary" data-testid="practice-trials-link">进入 7 卡试炼场 <Icon name="arrow"/></Link>
