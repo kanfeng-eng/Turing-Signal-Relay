@@ -86,10 +86,6 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
       <div className="score-side"><span className="seat-token">B</span><div><strong>{teamFor(match,'B',session)}</strong>
         <p data-testid="seat-b-version">{versionLabel(match.teamBVersionLabel)}</p></div><output>{formatScore(totals?.[1])}</output></div>
     </section>
-    {conditions?.rules === 'signal-relay-series-3' &&
-      <p className="notice" data-testid="frontline-scoring-note">
-        <strong>本场采用前线规则。</strong> 前线夺取取代旧规则的加急报文和突击报文得分。本场没有这两项得分是规则设定，不是漏计。历史场次仍按各自的规则计分。
-      </p>}
     {conditions && <section className="notice" aria-label="本场复盘条件" data-testid="match-conditions">
       <p><strong>本场条件</strong> · 随机种子 <code data-testid="match-seed">{conditions.seed ?? '未记录'}</code>
         {conditions.rules && <> · 规则 <code>{conditions.rules}</code></>}
