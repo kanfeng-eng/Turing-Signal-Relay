@@ -15,7 +15,7 @@ if (!(Test-Path -LiteralPath $taskEditor)) { throw 'Unity Editor was not found.'
 $taskProject = Join-Path $taskOutput 'project\game'
 New-Item -ItemType Directory -Path $taskProject -Force | Out-Null
 foreach ($taskFolder in @('Assets','Packages','ProjectSettings')) {
-    Copy-Item -LiteralPath (Join-Path $taskRoot ('game\' + $taskFolder)) -Destination $taskProject -Recurse
+    Copy-Item -LiteralPath (Join-Path $taskRoot ('observer\' + $taskFolder)) -Destination $taskProject -Recurse
 }
 $taskSite = Join-Path $taskOutput 'observer'
 $taskLog = Join-Path $taskOutput 'build.log'

@@ -1,0 +1,12 @@
+.judge-grid { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:1rem; align-items:start }
+.judge-grid > * { min-width:0; }
+.judge-fields { display:grid;gap:.6rem }
+.judge-fields label { display:grid;gap:.25rem;min-width:0 }
+.judge-fields input,.judge-fields select,.judge-fields textarea { box-sizing:border-box;width:100%; color:inherit; background:transparent;border:1px solid currentColor; border-radius:.4rem;padding:.55rem;font:inherit }
+.judge-fields select option { background:#14201f; color:#fff }
+.judge-version-list { display:grid;gap:.3rem;overflow-wrap:anywhere;margin:.4rem 0 }
+.judge-version-list label { display:flex;align-items:baseline;gap:.45rem }
+.judge-version-list input[type=radio] { width:auto;flex:0 0 auto }
+.judge-confirm { display:grid;gap:.55rem;padding:1rem;margin-bottom:1rem;border:1px solid #d18e3a;border-radius:.55rem;overflow-wrap:anywhere }
+.judge-list code { word-break:break-all }
+@media(max-width:850px){.judge-grid{grid-template-columns:minmax(0,1fr)}.judge-grid button {min-height:44px}}

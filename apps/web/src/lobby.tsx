@@ -1,0 +1,90 @@
+import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { lobby } from './api'
+import type { Session, VersionOption } from './api'
+import { scope, useExpireOnUnauthorized } from './auth'
+import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime } from './ui'
+
+export function LobbyPage({ session }: { session: Session }) {
+  const [query, setQuery] = useState('')
+  const [settled, setSettled] = useState('')
+  const [includeHidden, setIncludeHidden] = useState(false)
+  const [page, setPage] = useState(1)
+  const [selection, select] = useState<VersionOption | null>(null)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(query.trim()), 170)
+    return () => window.clearTimeout(timer)
+  }, [query])
+  const pendingSearch = settled !== query.trim()
+  const versions = useQuery({
+    queryKey: [...scope(session), 'lobby', settled, includeHidden, page],
+    queryFn: ({ signal }) => lobby(settled, includeHidden, page, signal),
+    enabled: session.teamId !== null && !pendingSearch,
+  })
+  useExpireOnUnauthorized(versions.error)
+  const pages = versions.data ? Math.max(1, Math.ceil(versions.data.total / versions.data.pageSize)) : 1
+  const changeSearch = (value: string) => { setQuery(value); setPage(1) }
+  return <>
+    <Heading channel="比赛准备" title="对战大厅" detail="先选定本队的 AI 版本，再回看比赛中的表现。"
+      right={<Link to="/matches" search={{}} className="button button-secondary"><Icon name="history"/>我的比赛</Link>} />
+    <div className="lobby-grid">
+      <Panel title="本队参赛版本" caption="按名称、版本号或 ID 检索；已归档的版本不会出现在这里。"
+        action={<span className="instrument-tag"><Icon name="chip"/>版本选择</span>}>
+        {!session.teamId ? <Empty title="你还没有加入队伍">队伍绑定后才能选择队内版本。本阶段的建队入口尚未接入。</Empty> : <>
+          <div className="filters">
+            <label className="search-control" htmlFor="version-search">
+              <span>搜索版本</span>
+              <div className="input-with-icon"><Icon name="search"/>
+                <input id="version-search" data-testid="version-search" type="search" maxLength={100}
+                  placeholder="名称、版本号或 ID" value={query} onChange={e => changeSearch(e.target.value)} />
+              </div>
+            </label>
+            <label className="check-control">
+              <input type="checkbox" data-testid="version-include-hidden" checked={includeHidden}
+                onChange={e => { setIncludeHidden(e.target.checked); setPage(1) }} />
+              <span>包含我隐藏的版本</span>
+            </label>
+          </div>
+          {pendingSearch || versions.isPending ? <Pending>正在查找本队版本…</Pending>
+            : versions.isError ? <ErrorNotice error={versions.error} retry={() => void versions.refetch()}/>
+            : !versions.data.versions.length ? <Empty title={settled ? '没有匹配的版本' : '没有可显示的版本'}>
+                {settled ? '换个名称、版本号或完整 ID，再试一次。' : '可以包含个人隐藏项。旧比赛仍保留当时使用的版本。'}
+              </Empty>
+            : <>
+              <fieldset className="version-picker"><legend className="sr-only">选择本队 AI 版本</legend>
+                {versions.data.versions.map(item => (
+                  <label key={item.id} className={'version-option' + (selection?.id === item.id ? ' picked' : '') + (!item.canSelect ? ' blocked' : '')}
+                    data-testid="version-option" data-version-id={item.id}>
+                    <input type="radio" name="own-ai-version" value={item.id} disabled={!item.canSelect}
+                      checked={selection?.id === item.id} onChange={() => select(item)} />
+                    <span className="version-identity"><strong title={item.name}>{item.name || '未命名版本'}</strong>
+                      <small>{item.version || '未标注版本号'} · <span className="mono" title={item.id}>{item.id.slice(0, 8)}</span></small>
+                    </span>
+                    <span className="version-date">{formatTime(item.createdUtc)}</span>
+                    <span className="version-tags"><Status value={item.status}/>{item.hidden && <span className="quiet-tag">个人隐藏</span>}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <div className="pagination">
+                <span role="status">共 {versions.data.total} 项 · 第 {versions.data.page} / {pages} 页</span>
+                <Button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一页</Button>
+                <Button disabled={page >= pages} onClick={() => setPage(p => p + 1)}>下一页</Button>
+              </div>
+            </>}
+        </>}
+      </Panel>
+      <aside className="lobby-aside">
+        <Panel title="已选版本" caption="选择仅在当前页面生效，不会提交比赛。">
+          {selection ? <div className="selection" data-testid="selected-version"><Icon name="chip"/>
+            <div><strong>{selection.name}</strong><p className="mono">{selection.version} · {selection.id}</p></div>
+            <Button variant="ghost" onClick={() => select(null)}>清除</Button>
+          </div> : <p className="muted">还没有选择版本。</p>}
+        </Panel>
+        <Panel title="历史复盘" caption="比赛绑定的是当时的版本。更新或归档版本不会改写历史。">
+          <Link to="/matches" search={{}} className="plain-link">打开我的比赛 <Icon name="arrow"/></Link>
+        </Panel>
+      </aside>
+    </div>
+  </>
+}

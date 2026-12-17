@@ -1,0 +1,182 @@
+using System.Text;
+using System.Text.Json;
+using System.Security.Cryptography;
+using TuringSignalRelay;
+#if REFERENCE
+// Only the transport seam is synthetic. The session under test is the pinned R3 file.
+namespace TuringSignalRelay {
+    public sealed class AiProcessBridge : IDisposable {
+        readonly Duplex io;
+        public bool PreciseCpuAvailable => io.CpuNanoseconds.HasValue;
+        public long ObservedPeakBytes { get; private set; }
+        public string Diagnostics => Encoding.UTF8.GetString(io.DiagnosticPrefix.Span);
+        public AiProcessBridge(string path) => throw new NotSupportedException("No host executable allowed");
+        internal AiProcessBridge(Duplex io) { this.io = io; }
+        public Task<string> ExchangeAsync(string packet, int frame, Func<string,int> read, int limit, bool budget, CancellationToken ct) {
+            ct.ThrowIfCancellationRequested();
+            string line = io.Supply(packet);
+            if (frame >= 0) read(line);
+            ObservedPeakBytes = io.PeakBytes;
+            return Task.FromResult(budget && io.Busy ? null : line);
+        }
+        public void Complete() => io.Finish();
+        public void Dispose() => io.Dispose();
+    }
+}
+#endif
+internal sealed class Codec : IRelayAiJson {
+    public string Initialization(RelayAiInit i) => $"{i.side}:-1";
+    public string Frame(RelayObservation f) => $"{f.side}:{f.tick}";
+    public RelayAiReady Ready(string text) => JsonSerializer.Deserialize<RelayAiReady>(text, Gate.Options)!;
+    public RelayCommandBatch Commands(string text) => JsonSerializer.Deserialize<RelayCommandBatch>(text, Gate.Options)!;
+}
+internal sealed class Duplex
+#if !REFERENCE
+    : IJudgedDuplex
+#endif
+{
+    public readonly string Case;
+    public readonly int Side;
+    public int Calls;
+    public bool Busy;
+    public bool Released;
+    public bool Finished;
+    long cpu;
+    public long? CpuNanoseconds => Case == "no-meter" ? null : cpu;
+    public long PeakBytes => Case == "memory" ? (256L<<20)+1 : (256L << 20);
+    public ReadOnlyMemory<byte> DiagnosticPrefix => Encoding.UTF8.GetBytes($"synthetic-{Side}");
+    public void Finish() { Finished = true; }
+    public void Dispose() { Released = true; }
+    public Duplex(int side,string key) { Side = side; Case = key; }
+    public string Supply(string packet) {
+        var split = packet.Split(':');
+        int tick = int.Parse(split[1]);
+        Gate.Must(int.Parse(split[0]) == Side && tick == Calls++ - 1, "unexpected frame number");
+        if (tick < 0) {
+            if (Case == "bad-init" && Side == 0 || Case == "both-init") return "{}";
+            return JsonSerializer.Serialize(new RelayAiReady{ type="relay-ready", protocolVersion=2, side=Side },Gate.Options);
+        }
+        if (Case == "crash" && Side == 1 && tick == 1) throw new EndOfStreamException("AI stdout closed.");
+        var reply = new RelayCommandBatch { type="relay-commands",protocolVersion=2,side=Side,tick=tick };
+        Busy = (Case == "timeouts" && Side == 0 && (tick == 0 || tick == 3 || tick == 4))
+            || (Case == "both-timeouts" && tick <= 2);
+        cpu += Busy ? 10_001_000 : 10_000_000;
+        if (Side == 1) {
+            switch(Case) {
+                case "side":reply.side=0; break;
+                case "type":reply.type="relay-init"; break;
+                case "version":reply.protocolVersion=1; break;
+                case "null-array":reply.actions=null; break;
+                case "null-action":reply.actions=[null]; break;
+                case "129":reply.actions=Enumerable.Range(0,129).Select(i=>new RelayCommand()).ToArray();break;
+                case "128":reply.actions=tick==0 ? Enumerable.Range(0,128).Select(i=>new RelayCommand{unitId=i,action="stay"}).ToArray() : [null];break;
+            }
+        }
+        return JsonSerializer.Serialize(reply, Gate.Options);
+    }
+#if !REFERENCE
+    sealed class Sink(Duplex adapter) : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct=default) {
+            ct.ThrowIfCancellationRequested();
+            string packet=Encoding.UTF8.GetString(data.Span);
+            Gate.Must(packet.EndsWith("\n"), "missing newline");
+            string answer=adapter.Supply(packet[..^1]);
+            adapter.Responses = new MemoryStream(Encoding.UTF8.GetBytes(answer+"\r\n"));
+            return ValueTask.CompletedTask;
+        }
+    }
+    Stream? destination;
+    public Stream Requests => destination ??= new Sink(this);
+    public Stream Responses {get;private set;} = Stream.Null;
+#endif
+}
+#if !REFERENCE
+internal sealed class TraceWire(byte[] bytes, long? budget=0) : IJudgedDuplex
+{
+    public Stream Requests {get;} = new MemoryStream();
+    public Stream Responses { get; set; } = new MemoryStream(bytes);
+    public long? CpuNanoseconds => budget;
+    public long PeakBytes {get;set;} = 1;
+    public ReadOnlyMemory<byte> DiagnosticPrefix {get;set;} = default;
+    public void Finish() {}
+    public void Dispose(){Requests.Dispose();Responses.Dispose();}
+}
+internal sealed class SlowStream : MemoryStream
+{
+    public readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    int reads;
+    public override async ValueTask<int> ReadAsync(Memory<byte> buf,CancellationToken ct=default)
+    {
+        Gate.Must(Interlocked.Increment(ref reads)==1, "concurrent read after timeout");
+        await Ready.Task.WaitAsync(ct);
+        var bytes = Encoding.UTF8.GetBytes("0\n1\n"); bytes.CopyTo(buf); return bytes.Length;
+    }
+}
+#endif
+
+internal static class Gate {
+    public static readonly JsonSerializerOptions Options = new() {IncludeFields=true};
+    public static void Must(bool b,string m) { if(!b) throw new Exception(m); }
+    public static string Hash<T>(T x) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(x,Options)));
+    static async Task Throws<T>(Func<Task> run) where T:Exception {
+        try { await run(); } catch (T) {return;}
+        throw new InvalidDataException("missing refusal: "+typeof(T).Name);
+    }
+#if !REFERENCE
+    static async Task WireChecks(RelayConfig config,RelayMapData map) {
+        const int limit = AiProcessBridge.MaximumReplyBytes;
+        const int frame = AiProcessBridge.MaximumFrameBytes;
+        static AiProcessBridge Wire(string txt) => new(new TraceWire(Encoding.UTF8.GetBytes(txt)));
+        static Task<string?> Get(AiProcessBridge b,string payload="x") => b.ExchangeAsync(payload,-1,null,2000,false,default);
+        using(var x=Wire(new string('x',limit)+"\n"))Must((await Get(x,new string('a',frame-1)))?.Length==limit, "byte boundaries");
+        using(var x=Wire("ok\n"))await Throws<ArgumentException>(()=>Get(x,new string('a',frame)));
+        using(var x=Wire(new string('x',limit+1)+"\n"))await Throws<InvalidDataException>(()=>Get(x));
+        using(var x=new AiProcessBridge(new TraceWire([0xff,10])))await Throws<DecoderFallbackException>(()=>Get(x));
+        using(var x=Wire("0\r\n1\n"))Must(await x.ExchangeAsync("a",1,int.Parse,100,true,default)=="1", "late response drain");
+        using(var x=Wire("2\n"))await Throws<InvalidDataException>(()=>x.ExchangeAsync("a",1,int.Parse,100,true,default));
+        using(var x=Wire("no newline"))await Throws<EndOfStreamException>(()=>Get(x));
+        using(var x=new AiProcessBridge(new TraceWire([49,10]){PeakBytes=(256L<<20)+1}))await Throws<InvalidDataException>(()=>Get(x));
+        using(var x=new AiProcessBridge(new TraceWire([49,10],null)))await Throws<PlatformNotSupportedException>(()=>x.ExchangeAsync("a",1,int.Parse,100,true,default));
+        using(var x=new AiProcessBridge(new TraceWire([49,10]){DiagnosticPrefix=new byte[(1<<20)+1]}))Must(x.Diagnostics.Length==(1<<20),"stderr cap");
+        var stream=new SlowStream();
+        using(var x=new AiProcessBridge(new TraceWire([]){Responses=stream})){
+            Must(await x.ExchangeAsync("a",0,int.Parse,30,true,default)==null,"wall timeout");
+            stream.Ready.TrySetResult();
+            Must(await x.ExchangeAsync("b",1,int.Parse,2000,true,default)=="1","timed-out transport must be reused");
+        }
+        using(var x=Wire("1\n"))await Throws<OperationCanceledException>(()=>x.ExchangeAsync("a",1,int.Parse,100,true,new CancellationToken(true)));
+        await Throws<PlatformNotSupportedException>(()=>RelayAiSession.RunAsync(config,map,["a","b"],new Codec(),true,default));
+        Console.Error.WriteLine("M4_WIRE_BOUNDARIES_PASS");
+    }
+#endif
+    public static async Task Main(string[] args)
+    {
+        var root=args[0];
+        var config=JsonSerializer.Deserialize<RelayConfig>(File.ReadAllBytes(Path.Combine(root,"fixtures/protocol/relay-full-config.json")),Options)!;
+        var map=JsonSerializer.Deserialize<RelayMapData>(File.ReadAllBytes(Path.Combine(root,"fixtures/world/map-v1.json")),Options)!;
+        config=RelayFrontlineDefinition.Configuration(config);
+        foreach(string name in new[]{"bad-init","both-init","version","side","type","null-array","null-action","129","128","timeouts","both-timeouts","crash","ok","no-meter","cancelled"})
+        {
+            var links=new[]{new Duplex(0,name),new Duplex(1,name)};
+            Task<RelayAiGame> Run(List<int> captures, List<int> progress) => RelayAiSession.RunAsync(
+                config,map,["fixture-red","fixture-blue"],new Codec(),true,new CancellationToken(name=="cancelled"),
+                progress.Add, side=>new AiProcessBridge(links[side]), board=>captures.Add(board.Tick));
+            var captures=new List<int>();var progress=new List<int>();
+            if(name=="no-meter"){await Throws<PlatformNotSupportedException>(()=>Run(captures,progress)); Console.WriteLine("no-meter:refused"); continue;}
+            if(name=="cancelled"){await Throws<OperationCanceledException>(()=>Run(captures,progress));Console.WriteLine("cancelled:propagated");continue;}
+            var game=await Run(captures,progress);
+            Must(links.All(l=>l.Released),"transport leak");
+            Must((name=="ok") == !game.recording.forfeit, "unexpected result: "+name);
+            if(name=="ok") Must(game.recording.frames.Length==9000 && links.All(l=>l.Calls==9001) && captures.Count==901 && progress.Count==9,"terminal frame over-read");
+            if(name=="timeouts") Must(game.timeouts[0]==3 && game.recording.frames.Length==4,"timeout aggregation");
+            if(name=="both-timeouts" || name=="both-init")Must(game.recording.faultSide==2,"dual fault");
+            if(name=="128")Must(game.recording.frames.Length==1,"128 accepted, 129 refused");
+            Console.WriteLine(JsonSerializer.Serialize(new {name,frames=game.recording.frames.Length,side=game.recording.faultSide,
+                events=Hash(new {captures,progress}),calls=links.Select(l=>l.Calls),complete=links.Select(l=>l.Finished),digest=Hash(game)}));
+        }
+#if !REFERENCE
+        await WireChecks(config,map);
+#endif
+    }
+}

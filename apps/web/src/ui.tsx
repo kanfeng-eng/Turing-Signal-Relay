@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
+import { ApiError, failure } from './api'
+import type { Session } from './api'
+
+export type IconName = 'menu' | 'close' | 'search' | 'grid' | 'history' | 'arrow' | 'chip' | 'download' | 'logout' | 'external' | 'back' | 'radio' | 'expand'
+const lines: Record<IconName, string> = {
+  menu: 'M3 5h18M3 12h18M3 19h18', close: 'm6 6 12 12M18 6 6 18', search: 'M10 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 5 5',
+  grid: 'M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z',
+  history: 'M4 10a8 8 0 1 1 2 8M4 4v6h6M12 7v5l3 2', arrow: 'M4 12h15m-6-6 6 6-6 6',
+  chip: 'M6 6h12v12H6zM9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3M9 9h6v6H9z',
+  download: 'M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5', logout: 'M12 3H5v18h7m-1-9h10m-3-4 4 4-4 4',
+  external: 'M13 4h7v7m0-7-9 9M10 5H4v15h15v-6', back: 'M20 12H4m6-6-6 6 6 6',
+  radio: 'M2 14h4l3-7 3 12 4-15 3 10h3', expand: 'M14 5h5v5M19 14v5h-5M10 19H5v-5M5 10V5h5',
+}
+export function Icon({ name }: { name: IconName }) {
+  return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={lines[name]} /></svg>
+}
+export function Button({ variant = 'secondary', className = '', ...props }: ComponentProps<'button'> & { variant?: 'primary' | 'secondary' | 'ghost' }) {
+  return <button type="button" {...props} data-slot="button" className={'button button-' + variant + ' ' + className} />
+}
+export function Panel({ title, caption, action, children }: { title: string; caption?: string; action?: ReactNode; children: ReactNode }) {
+  return <section className="panel" data-slot="card">
+    <div className="panel-head"><div><h2>{title}</h2>{caption && <p>{caption}</p>}</div>{action}</div>
+    <div className="panel-body">{children}</div>
+  </section>
+}
+export function Pending({ children = '正在连接赛事平台…' }: { children?: ReactNode }) {
+  return <p className="notice" role="status">{children}</p>
+}
+export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
+  return <div className="notice notice-error" role="alert"><p>{failure(error)}</p>
+    {(error instanceof ApiError && error.status === 401) ? <Link className="plain-link" to="/login" search={{}}>重新登录</Link>
+      : retry && <Button onClick={retry}>重试</Button>}
+  </div>
+}
+export function Empty({ title, children }: { title: string; children: ReactNode }) {
+  return <div className="empty"><span className="empty-icon"><Icon name="radio"/></span><strong>{title}</strong><p>{children}</p></div>
+}
+export const kindName = (kind: string) => ({
+  'self-test': '队内自测', practice: '跨队约战', 'official-ai': '挑战官方 AI', official: '正式赛'
+} as Record<string, string>)[kind] ?? '历史比赛'
+export const statusName = (status: string) => ({
+  completed: '已完成', failed: '处理失败', running: '进行中', queued: '排队中',
+  disqualified: '资格取消', cancelled: '已取消', ready: '编译通过', compiling: '编译中',
+  archived: '已归档',
+} as Record<string, string>)[status] ?? '未标注'
+export function Status({ value }: { value: string }) {
+  return <span className={'status status-' + (['completed','ready','queued','running','failed'].includes(value) ? value : 'default')}>{statusName(value)}</span>
+}
+const dateFmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export function formatTime(value: string) {
+  const d = new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : value + 'Z')
+  return Number.isNaN(d.getTime()) ? '时间未记录' : dateFmt.format(d)
+}
+export function formatScore(value: number | undefined) {
+  return typeof value === 'number' ? String(value / 2) : '—'
+}
+export const versionLabel = (value: string) => value || '历史版本未记录'
+
+function Brand() {
+  return <div className="brand"><img alt="" src="/relay-mark.svg" width="36" height="36" /><div className="brand-text"><strong>电波接力</strong><small>图灵杯 · 赛事工作台</small></div></div>
+}
+function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) {
+  return <nav className="side-nav" aria-label="赛事导航">
+    <span className="group-label">比赛</span>
+    <Link to="/lobby" className="side-link" activeProps={{ 'aria-current': 'page' }}
+      data-testid={close ? "mobile-nav-lobby" : "nav-lobby"} title="对战大厅" onClick={close}><Icon name="grid"/><span>对战大厅</span></Link>
+    <Link to="/matches" search={{}} className="side-link" activeProps={{ 'aria-current': 'page' }}
+      data-testid={close ? "mobile-nav-matches" : "nav-matches"} title="我的比赛" onClick={close}><Icon name="history"/><span>我的比赛</span></Link>
+    <Link to="/team" className="side-link" activeProps={{'aria-current':'page'}} title="我的队伍"
+      data-testid={close ? 'mobile-nav-team' : 'nav-team'} onClick={close}><Icon name="radio"/><span>我的队伍</span></Link>
+    <Link to="/versions" className="side-link" activeProps={{'aria-current':'page'}} title="AI 版本"
+      data-testid={close ? 'mobile-nav-versions' : 'nav-versions'} onClick={close}><Icon name="chip"/><span>AI 版本</span></Link>
+    <Link to="/practice" className="side-link" activeProps={{'aria-current':'page'}} title="练习"
+      data-testid={close ? 'mobile-nav-practice' : 'nav-practice'} onClick={close}><Icon name="expand"/><span>练习</span></Link>
+    <Link to="/challenges" className="side-link" activeProps={{'aria-current':'page'}} title="约战信箱"
+      data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="arrow"/><span>约战信箱</span></Link>
+    {judge && <Link to="/judge" className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"
+      data-testid={close ? 'mobile-nav-judge' : 'nav-judge'} onClick={close}><Icon name="grid"/><span>裁判工作台</span></Link>}
+  </nav>
+}
+
+export function Shell({ session, children, onLogout }: { session: Session; children: ReactNode; onLogout: () => Promise<void> }) {
+  const [rail, setRail] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<unknown>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const menu = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (drawer && dialog.current && !dialog.current.open) dialog.current.showModal()
+    if (!drawer && dialog.current?.open) dialog.current.close()
+  }, [drawer])
+  const quit = async () => {
+    if (signingOut) return
+    setSigningOut(true); setLogoutError(null)
+    try { await onLogout() }
+    catch (error) { setLogoutError(error); setSigningOut(false) }
+  }
+  return <div className={'workspace' + (rail ? ' rail-small' : '')}>
+    <a href="#main-content" className="skip-link">跳到主要内容</a>
+    <aside className="desktop-rail">
+      <Brand/><Nav judge={session.isJudge}/>
+      <Button variant="ghost" className="rail-toggle" onClick={() => setRail(v => !v)} aria-label={rail ? '展开导航' : '收起导航'}>
+        <Icon name={rail ? 'expand' : 'back'}/><span>{rail ? '展开' : '收起导航'}</span>
+      </Button>
+    </aside>
+    <dialog ref={dialog} className="drawer" aria-label="赛事菜单"
+      onClose={() => { setDrawer(false); menu.current?.focus() }}
+      onCancel={() => setDrawer(false)}>
+      <div className="drawer-head"><Brand/>
+        {drawer && <Button variant="ghost" aria-label="关闭导航" onClick={() => setDrawer(false)}><Icon name="close"/></Button>}
+      </div>{drawer && <Nav judge={session.isJudge} close={() => setDrawer(false)} />}
+    </dialog>
+    <div className="workspace-body">
+      <header className="utility">
+        <button className="button mobile-menu" ref={menu} type="button" aria-label="打开导航" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu"/></button>
+        <span className="utility-label"><Icon name="radio"/>赛事工作台</span>
+        <div className="identity"><span className="role-tag">{session.isJudge ? '裁判' : '参赛选手'}</span>
+          <span className="account-name" title={session.username}>{session.username}</span>
+          <Button variant="ghost" onClick={() => void quit()} data-testid="logout" disabled={signingOut}>
+            <Icon name="logout"/><span>{signingOut ? '正在退出' : '退出'}</span>
+          </Button>
+        </div>
+      </header>
+      <main id="main-content" tabIndex={-1} className="main">
+        {logoutError !== null && <ErrorNotice error={logoutError} retry={() => void quit()} />}
+        {children}
+      </main>
+    </div>
+  </div>
+}
+
+export function Heading({ channel, title, detail, right }: { channel: string; title: string; detail: string; right?: ReactNode }) {
+  return <div className="heading"><div><p className="channel">{channel}</p><h1>{title}</h1><p className="heading-detail">{detail}</p></div>{right}</div>
+}

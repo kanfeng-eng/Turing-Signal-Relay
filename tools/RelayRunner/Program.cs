@@ -25,6 +25,8 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 3 && args[0] == "compare")
+                return ReplayComparison.Compare(args[1], args[2]);
             if (args.Length == 4 && args[0] == "configure")
             {
                 var configured = Read<RelayConfig>(args[1]);
@@ -80,7 +82,7 @@ internal static class Program
                 return 0;
             }
             if (args.Length != 3 || (args[0] != "check" && args[0] != "demo" && args[0] != "full-check"))
-                throw new ArgumentException("Usage: RelayRunner check|demo ROOT NEW_OUTPUT_DIRECTORY, or verify REPLAY NEW_RESULT_FILE");
+                throw new ArgumentException("Usage: RelayRunner check|demo|full-check ROOT NEW_OUTPUT_DIRECTORY; verify REPLAY NEW_RESULT_FILE; compare REFERENCE_REPLAY CANDIDATE_REPLAY.");
             string root = Path.GetFullPath(args[1]), output = Path.GetFullPath(args[2]);
             if (Directory.Exists(output) || File.Exists(output)) throw new IOException("Use a new output directory.");
             var config = Read<RelayConfig>(Path.Combine(root, "fixtures/protocol/" + (args[0] == "full-check" ? "relay-full-config.json" : "relay-config.json")));

@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { matchDetail, readLog } from './api'
+import type { Game, Round, Session } from './api'
+import { scope, useExpireOnUnauthorized } from './auth'
+import { teamFor } from './history'
+import type { Kind } from './history'
+import { Viewer } from './replay'
+import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatScore, kindName, versionLabel } from './ui'
+
+const gameLabel = (n: Game) => n===1?'第一局':n===2?'第二局':'攻防决胜'
+const decisionLabel: Record<string,string> = {
+  'total-score':'常规双局总分', 'best-game-score':'最高单局得分', 'frontline-captures':'前线争夺',
+  'urgent-deliveries':'紧急电报', 'participant-fault':'选手故障',
+  'decisive-attack':'决胜进攻成功', 'decisive-defense':'决胜防守成功', draw:'历史判定',
+}
+function RoundLog({ session, id, round }: { session: Session; id: string; round: Round }) {
+  const [show,setShow] = useState(false)
+  const log = useQuery({
+    queryKey: [...scope(session), 'round-log', id, round.game, round.ownSide, 'own'],
+    enabled: show && round.ownLogUrl !== null,
+    queryFn: ({signal}) => readLog(round.ownLogUrl!,signal)
+  })
+  useExpireOnUnauthorized(log.error)
+  return <Panel title="本局日志与下载" caption="本队下载按本局阵营授权，不包含对手私有记录。">
+    {round.ownSide === null ? <p className="muted">本局没有单一的本队阵营，未显示本方下载入口。</p>
+      : <>
+        <p data-testid="own-side" className={'own-side ' + (round.ownSide === 0 ? 'red' : 'blue')}>
+          <span className="side-shape" aria-hidden="true"/>{'本队：' + (round.ownSide === 0 ? '红方' : '蓝方')}
+        </p>
+        <div className="log-actions">
+          {round.ownLogUrl && <>
+            <Button data-testid="load-own-log" onClick={() => { if(show) void log.refetch(); else setShow(true) }}>
+              <Icon name="radio"/>读取本队日志
+            </Button>
+            <a data-testid="download-own-log" className="button button-secondary" href={round.ownLogUrl}
+              download={'game-' + round.game + '-own-ai.stderr.txt'}><Icon name="download"/>下载本队日志</a>
+          </>}
+          {round.ownReplayUrl && <a data-testid="download-own-replay" className="button button-secondary"
+            href={round.ownReplayUrl} download={'game-' + round.game + '-own-replay.json'}><Icon name="download"/>下载本队回放 JSON</a>}
+        </div>
+        {!(round.ownReplayUrl || round.ownLogUrl) && <p className="muted">本局暂无可下载文件。</p>}
+        {show && (log.isPending ? <Pending>正在读取本局日志…</Pending>
+          : log.isError ? <ErrorNotice error={log.error} retry={() => void log.refetch()}/>
+          : <pre data-testid="own-log" tabIndex={0} aria-label="本队日志">{log.data || '本局日志为空。'}</pre>)}
+      </>}
+  </Panel>
+}
+export function ResultsPage({ id, game, from, select, session }: { id: string; game: Game; from: Kind | undefined; select: (g: Game, replace?: boolean) => void; session: Session }) {
+  const detail = useQuery({ queryKey: [...scope(session), 'match', id], queryFn: ({signal}) => matchDetail(id,signal) })
+  useExpireOnUnauthorized(detail.error)
+  const rounds = detail.data?.rounds
+  const round = rounds?.find(x => x.game === game) ?? rounds?.[0]
+  useEffect(() => { if (round && round.game !== game) select(round.game,true) }, [game,round,select])
+  const back = <Link to="/matches" search={from ? {kind:from} : {}} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
+  if (detail.isPending) return <>{back}<Pending>正在读取比赛详情…</Pending></>
+  if (detail.isError) return <>{back}<ErrorNotice error={detail.error} retry={() => void detail.refetch()}/></>
+  const {match, totals, decision, conditions} = detail.data
+  const decidingRound = rounds?.find(g => g.game === 3)
+  const usesRandomPracticeSeed = match.kind === 'practice' || match.kind === 'self-test' || match.kind === 'official-ai'
+  return <>
+    <nav className="breadcrumb" aria-label="面包屑">{back}<span aria-hidden="true">/</span><span>比赛详情</span></nav>
+    <Heading channel={kindName(match.kind)} title="比赛详情" detail={'比赛编号 ' + id}
+      right={<Status value={match.status}/>}/>
+    <section className="scorebar" aria-label="双方版本与总分">
+      <div className="score-side"><span className="seat-token">A</span><div><strong>{teamFor(match,'A',session)}</strong>
+        <p data-testid="seat-a-version">{versionLabel(match.teamAVersionLabel)}</p></div><output>{formatScore(totals?.[0])}</output></div>
+      <div className="score-middle"><span>系列赛总分</span><Icon name="radio"/><span>{decisionLabel[decision] ?? '原始记录'}</span></div>
+      <div className="score-side"><span className="seat-token">B</span><div><strong>{teamFor(match,'B',session)}</strong>
+        <p data-testid="seat-b-version">{versionLabel(match.teamBVersionLabel)}</p></div><output>{formatScore(totals?.[1])}</output></div>
+    </section>
+    {conditions?.rules === 'signal-relay-series-3' &&
+      <p className="notice" data-testid="frontline-scoring-note">
+        <strong>本场采用前线规则。</strong> 前线夺取取代旧规则的加急报文和突击报文得分。本场没有这两项得分是规则设定，不是漏计。历史场次仍按各自的规则计分。
+      </p>}
+    {conditions && <section className="notice" aria-label="本场复盘条件" data-testid="match-conditions">
+      <p><strong>本场条件</strong> · 随机种子 <code data-testid="match-seed">{conditions.seed ?? '未记录'}</code>
+        {conditions.rules && <> · 规则 <code>{conditions.rules}</code></>}
+        {decidingRound && <> · 决胜局 {decidingRound.redSeat} 方进攻、{decidingRound.blueSeat} 方防守</>}</p>
+      {usesRandomPracticeSeed && <p>原版本重赛会保留双方的 AI 版本，但会重新抽取种子。种子会改变电报出现的位置；比较分差时，请先核对种子和每局阵营。</p>}
+    </section>}
+    {!round ? <Panel title="单局记录"><Empty title="暂无单局记录">未完成或处理失败的比赛不会显示回放或下载。</Empty></Panel> : <>
+      <div className="round-nav" role="group" aria-label="选择回放局次">
+        {rounds?.map(r => <Button variant={round.game===r.game?'primary':'secondary'} data-testid={'round-'+r.game}
+          type="button" aria-pressed={round.game===r.game} key={r.game} onClick={() => select(r.game)}>{gameLabel(r.game)}</Button>)}
+        <span data-testid="round-side-summary" className="side-summary">
+          <span className="red">红方：{round.redSeat} 方</span>
+          <span className="blue">蓝方：{round.blueSeat} 方</span>
+        </span>
+      </div>
+      <div className="result-grid" key={id + ':' + round.game + ':' + round.ownSide}>
+        <Viewer matchId={id} round={round} session={session}/>
+        <div className="result-aside">
+          <Panel title={gameLabel(round.game) + ' · 阵营与比分'}>
+            <div className="round-scores">
+              {([
+                ['red', '红方', round.redSeat, round.redVersionLabel, round.scores?.[0]],
+                ['blue', '蓝方', round.blueSeat, round.blueVersionLabel, round.scores?.[1]],
+              ] as const).map(([tone,label,seat,version,total]) =>
+                <div className={'round-side '+tone} key={tone}><span className="side-shape" aria-hidden="true"/>
+                  <div><strong>{label} · {seat} 方</strong><small>{versionLabel(version)}</small></div>
+                  <output>{formatScore(total)}</output></div>)}
+            </div>
+          </Panel>
+          <RoundLog session={session} id={id} round={round}/>
+        </div>
+      </div>
+    </>}
+  </>
+}

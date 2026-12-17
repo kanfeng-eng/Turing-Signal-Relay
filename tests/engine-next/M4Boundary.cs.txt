@@ -1,0 +1,256 @@
+using TuringSignalRelay;
+
+namespace Tsr.M4Proof;
+
+internal static class BoundaryCases
+{
+    internal static void Run(RelayConfig cfg, RelayMapData layout, Action<object> write)
+    {
+        void Snap(string name, RelayState s, object detail = null) => write(new { name, detail, s });
+        var grid = new RelayMap(layout);
+        var rule = new FullRuleSystem(layout);
+        RelayUnit Actor(int id, int side, int x, int y, UnitRole role = UnitRole.Communicator) =>
+            new() { id = id, side = side, x = x, y = y, role = role };
+        // Synthetic state construction only. Keep the frozen and candidate APIs private:
+        // both test executables use this same keyed internal DTO field, with no live input.
+        var parametersField = typeof(RelayState).GetField("ruleParameters",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?? throw new InvalidDataException("Pinned synthetic state parameter field missing.");
+        RelayRuleParameters Parameters(RelayState s) =>
+            (RelayRuleParameters)(parametersField.GetValue(s) ?? throw new InvalidDataException("Parameters missing."));
+        RelayState Fresh(int t = 0, params RelayUnit[] roster)
+        {
+            var s = new RelayState { tick = t, units = roster.ToList() };
+            parametersField.SetValue(s, cfg.parameters?.Copy() ?? new RelayRuleParameters());
+            return s;
+        }
+        void Route(RelayUnit u, int x, int y)
+        {
+            u.task = "move";
+            (u.targetX, u.targetY) = (x, y);
+            u.path = [new(x, y)];
+        }
+        string Start(RelayState s, RelayUnit u, string action, int x = 0, int y = 0, int target = 0)
+        {
+            Program.Need(rule.TryStart(s, u, new() { action = action, x = x, y = y, targetUnitId = target }, out var error),
+                "full action not recognized: " + action);
+            return error;
+        }
+
+        foreach (int initial in new[] { 20, 21 })
+        {
+            foreach (bool wait in new[] { false, true })
+            {
+                var a = Actor(1, 0, 8, 8);
+                var b = Actor(101, 1, 9, 9);
+                Route(a, 9, 8); Route(b, 9, 8);
+                if (wait) b.waitingSinceTick = 9; // An older waiter outranks same-tick alternation.
+                var s = Fresh(initial, a, b);
+                for (int i = 0; i < 18; i++)
+                {
+                    s.tick = initial + i; MovementSystem.Step(grid, s);
+                    if (i == 0)
+                    {
+                        bool blueFirst = wait || initial % 2 == 1;
+                        Program.Need((blueFirst ? b : a).edgeCompleteTick > s.tick &&
+                            (blueFirst ? a : b).edgeCompleteTick == 0, "same-cell grant order");
+                    }
+                    Snap($"movement-contend-{initial}-{wait}-{i}", s);
+                }
+            }
+        }
+        foreach (int tick in new[] { 2399, 2400, 2549, 2550, 2849, 2850 })
+        {
+            var officer = Actor(6, 0, 75, 29, UnitRole.Transporter);
+            Route(officer, 75, 31);
+            var s = Fresh(tick, officer);
+            MovementSystem.Step(grid, s);
+            bool open = tick is 2400 or 2549 or 2850;
+            Program.Need(officer.edgeCompleteTick == (open ? tick + 60 : 0), "ferry open/closed and cargo edge time");
+            Snap("ferry-boundary-" + tick, s);
+        }
+        {
+            var runner = Actor(0, 0, 8, 8);
+            Route(runner, 9, 8);
+            var s = Fresh(22, runner);
+            MovementSystem.Step(grid, s);
+            int arrive = runner.edgeCompleteTick;
+            string error = MovementSystem.MoveTo(grid, runner, 14, 8);
+            Program.Need(error == null && runner.edgeCompleteTick == arrive, "retarget preserves in-flight destination");
+            MovementSystem.Wait(runner, s.tick, 7);
+            Program.Need(runner.taskUntilTick == arrive + 7, "wait follows late movement arrival");
+            for (; s.tick <= arrive + 8; s.tick++) { MovementSystem.Step(grid, s); Snap("retarget-" + s.tick, s); }
+        }
+
+        foreach (int seed in new[] { int.MinValue, -1, 0, 3, 5, 13, 17, int.MaxValue })
+            foreach (bool v3 in new[] { false, true })
+            {
+                var s = Fresh(200);
+                var p = Parameters(s);
+                p.urgentFirstTick = p.secretFirstTick = p.broadcastFirstTick = p.assaultTick = s.tick;
+                if (v3) s.frontline = RelayFrontlineDefinition.Schedule();
+                FullMessageSystem.Spawn(s, layout, seed);
+                Program.Need(s.messages.Count == (v3 ? 6 : 10), "coincident spawn ordering and v3 objective replacement");
+                Snap($"signed-seed-spawn-{seed}-{v3}", s);
+            }
+
+        foreach (int gap in new[] { 0, 1, 300, 301 })
+        {
+            var s = Fresh(300);
+            var red = new RelayMessage { id = 100, kind = "urgent", side = 0, sharedTaskId = 100, deadlineTicks = 300 };
+            var blue = new RelayMessage { id = 101, kind = "urgent", side = 1, sharedTaskId = 100, deadlineTicks = 300 };
+            s.messages.AddRange([red, blue]);
+            s.tick = 0; bool first = FullMessageSystem.Deliver(s, red);
+            s.tick = gap; bool second = FullMessageSystem.Deliver(s, blue);
+            Program.Need(first && second == (gap <= 300), "urgent deadline and same-tick result");
+            Program.Need(s.scoreHalfPoints[1] == (gap == 0 ? 90 : gap <= 300 ? 40 : 0), "same-tick urgent is not later");
+            Snap("urgent-gap-" + gap, s, new { first, second });
+        }
+
+        foreach (int t in new[] { 599, 600, 601, 899, 900, 901 })
+        {
+            var u = Actor(5, 0, 16, 12, UnitRole.Transporter);
+            u.messageIds.Add(8);
+            var s = Fresh(t, u);
+            var m = new RelayMessage { id = 8, carrierId = u.id, stationId = 12, x = u.x, y = u.y };
+            s.messages.Add(m);
+            FullMessageSystem.ExpireLateDispatches(s);
+            bool delivered = FullMessageSystem.Deliver(s, m);
+            Program.Need(delivered == (t <= 900) && m.expired == (t > 900) && !u.messageIds.Contains(m.id),
+                "inclusive grace window and cargo cleanup");
+            Snap("late-grace-" + t, s, new { delivered, legacyHalf = PlainMessageSystem.PlainHalfPoints(t) });
+        }
+
+        {
+            var u = Actor(0, 0, 14, 12);
+            u.stationActive = true;
+            var s = Fresh(100, u);
+            s.nodes.Add(new() { id = u.id, x = u.x, y = u.y, side = 0, radius = 9, active = true,
+                connectedToHome = true, kind = "communicator" });
+            s.messages.Add(new() { id = 200, kind = "secret", stationId = u.id, x = u.x, y = u.y, deadlineTicks = 900 });
+            for (int t = 100; t <= 195; t++)
+            {
+                s.tick = t;
+                if (t == 125) u.suppressedUntilTick = 139;
+                FullMessageSystem.ProcessNetwork(s);
+                if (t is 100 or 124 or 125 or 138 or 139 or 188 or 189 or 190)
+                    Snap("decode-boundary-" + t, s);
+            }
+            Program.Need(s.messages[0].deliveredTick == 189 && s.messages[0].decoded && u.decodeMessageId == -1,
+                "decode reset and exact duration");
+        }
+
+        {
+            var s = Fresh(300);
+            s.nodes.Add(new() { id = 13, x = 16, y = 12, side = 0, radius = 0, active = true, connectedToHome = true });
+            s.nodes.Add(new() { id = 14, x = 28, y = 20, side = 0, radius = 0, active = true, connectedToHome = true });
+            s.messages.Add(new() { id = 300, side = 0, kind = "broadcast", createdTick = 0, x = 16, y = 12,
+                secondX = 28, secondY = 20, deadlineTicks = 600 });
+            for (int t = 300; t <= 370; t++)
+            {
+                s.tick = t;
+                if (t == 320) s.nodes[1].active = false;
+                if (t == 334) s.nodes[1].active = true;
+                FullMessageSystem.ProcessNetwork(s);
+                if (t is 300 or 319 or 320 or 334 or 363 or 364 or 365) Snap("broadcast-reset-" + t, s);
+            }
+            Program.Need(s.messages[0].deliveredTick == 364, "broadcast uninterrupted link duration");
+        }
+
+        {
+            var s = Fresh();
+            rule.Initialize(s);
+            var r = Parameters(s);
+            r.stormTick = 10; r.stormDurationTicks = 5; r.stormReduction = 3;
+            r.interferenceTick = 12; r.interferenceDurationTicks = 5; r.interferenceReduction = 3;
+            for (int t = 9; t <= 18; t++)
+            {
+                var events = new List<string>();
+                s.tick = t; rule.Refresh(s, 17, events);
+                Snap("weather-and-label-" + t, s, events);
+            }
+            var theCalendar = Enumerable.Range(0, 9000).Select(t => FullRuleSystem.NextEventTick(t, 9000, r, true));
+            write(new { name = "event-calendar", count = 9000, signature = Program.Hash(theCalendar.ToArray()) });
+        }
+
+        {
+            var s = Fresh();
+            rule.Initialize(s);
+            foreach (int t in new[] { 250, 500, 750, 1000, 1200, 3000, 3250 })
+            {
+                s.tick = t; s.scoreHalfPoints[0] = t == 250 ? 850 : 849; s.scoreHalfPoints[1] = 1000;
+                var decoy = s.resources.First(x => x.kind == "depot" && x.side == 0);
+                decoy.amount = 0;
+                var events = new List<string>();
+                rule.Refresh(s, 5, events);
+                Program.Need(t == 250 ? s.compensationCount[0] == 0 : s.compensationCount[0] <= 2,
+                    "strict deficit boundary and two grants");
+                Snap("depot-restock-" + t, s, events);
+            }
+        }
+
+        {
+            var a = Actor(3, 0, 40, 29, UnitRole.Engineer);
+            var b = Actor(4, 0, 40, 31, UnitRole.Engineer);
+            a.materials = b.materials = 3;
+            var s = Fresh(2000, a, b);
+            rule.Initialize(s);
+            var first = Start(s, a, "buildBridge", 40, 30);
+            var second = Start(s, b, "buildBridge", 40, 30);
+            Program.Need(first == null && second == "site-already-reserved", "reservation conflict");
+            Snap("bridge-start", s, new { first, second });
+            MovementSystem.Wait(a, s.tick, 5);
+            FullRuleSystem.AfterAccepted(a, "wait");
+            Program.Need(a.materials == 3 && a.reservedMaterials == 0, "reservation release on cancellation");
+            var replacement = Start(s, b, "buildBridge", 40, 30);
+            Program.Need(replacement == null, "cancelled site can be reserved");
+            for (int t = s.tick; t <= 2061; t++)
+            {
+                s.tick = t;
+                var events = new List<string>();
+                rule.CompleteTasks(s, events);
+                if (t is 2000 or 2059 or 2060 or 2061) Snap("bridge-completion-" + t, s, events);
+            }
+            Program.Need(s.bridges.Count == 1 && s.ledger.Count == 1 && s.scoreHalfPoints[0] == 40,
+                "complete bridge and score once");
+        }
+
+        {
+            var a = Actor(5, 0, 20, 29, UnitRole.Transporter);
+            var b = Actor(3, 0, 20, 29, UnitRole.Engineer);
+            var s = Fresh(5300, a, b);
+            rule.Initialize(s);
+            s.resources.Find(r => r.kind == "depot" && r.x == 20 && r.y == 29).amount = 6;
+            Program.Need(Start(s, a, "pickup") == null, "depot pickup starts");
+            var events = new List<string>();
+            s.tick++; rule.CompleteTasks(s, events);
+            Program.Need(a.materials == 6, "stock moves into cargo");
+            Program.Need(Start(s, a, "transferMaterials", target: b.id) == null, "cargo transfer starts");
+            s.tick++; rule.CompleteTasks(s, events);
+            Program.Need(a.materials == 3 && b.materials == 3, "transfer respects receiver capacity");
+            Snap("material-pick-transfer", s, events.ToArray());
+            (a.x, a.y) = (47, 47); s.tick = 5399;
+            string early = Start(s, a, "deliverMaterials");
+            s.tick++; string eligible = Start(s, a, "deliverMaterials");
+            Program.Need(early == "cannot-deliver-to-hub" && eligible == null, "hub starts only when open");
+            s.tick++; rule.CompleteTasks(s, events);
+            rule.FinalizeScores(s);
+            Snap("material-hub-and-finish", s, events);
+        }
+
+        {
+            var e = new RelayMatchEngine(cfg, layout);
+            var first = e.StateHash();
+            var valid = new RelayCommandBatch { side = 0, type = "relay-commands", protocolVersion = 2, tick = e.Tick };
+            string message;
+            try
+            {
+                e.Step(valid, new RelayCommandBatch { side = 1, protocolVersion = 2, type = "relay-commands", tick = 1 });
+                throw new InvalidDataException("Accepted wrong envelope tick.");
+            }
+            catch (ArgumentException error) { message = error.Message; }
+            Program.Need(e.Tick == 0 && first == e.StateHash(), "invalid blue envelope advanced valid red batch");
+            write(new { name = "atomic-invalid-envelope", message, first });
+        }
+    }
+}

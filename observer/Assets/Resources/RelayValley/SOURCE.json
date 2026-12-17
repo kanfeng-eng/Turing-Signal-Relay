@@ -1,0 +1,50 @@
+{
+  "source": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+  "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+  "sourceFolder": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/decoration/nature/",
+  "license": "CC0 1.0",
+  "author": "Kay Lousberg",
+  "transform": "Original unaltered bytes; shared atlas, lighting and placement applied only in observer; no collision or rules",
+  "files": [
+    {
+      "name": "mountain_B_grass.fbx",
+      "sha256": "268e07adff99a7e4696a096f21e635500064085d6a4b502faa4c9bd6b983d83d",
+      "bytes": 26876
+    },
+    {
+      "name": "mountain_C_grass_trees.fbx",
+      "sha256": "a48a0d9347ff39eb6298e157ff65e0c319be3beb766decb497516658c4f24f22",
+      "bytes": 40892
+    },
+    {
+      "name": "hills_A_trees.fbx",
+      "sha256": "d73e3ce84310e04c569e61dd2e5215442ec00cb522db5425e14186084bf5f2cf",
+      "bytes": 36268
+    },
+    {
+      "name": "trees_B_small.fbx",
+      "sha256": "1fab9bd9525db6de9f440ab00925b69718b83f1e29418fe44b3c85d2f4eb8ab9",
+      "bytes": 37964
+    },
+    {
+      "name": "rock_single_C.fbx",
+      "sha256": "fa8c867e7b917940854fee02adf09ae0587f713d3c171b0826482ab353820264",
+      "bytes": 20444
+    },
+    {
+      "name": "cloud_small.fbx",
+      "sha256": "fa9c1a2bc4ab4e36a8a3314d7d5fa564d3978599f0e1b69dc9829da317bb944e",
+      "bytes": 29980
+    },
+    {
+      "name": "hexagons_medieval.png",
+      "sha256": "5301a06866ba3be68dcc14cc429bd6d0f69004b72884283715d7e233f2e9782e",
+      "bytes": 15783
+    },
+    {
+      "name": "LICENSE.txt",
+      "sha256": "881e50d3629fba90629bedc65e9e6f47cfab3609598c296dcb7f70ea83174360",
+      "bytes": 1027
+    }
+  ]
+}

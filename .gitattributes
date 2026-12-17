@@ -27,3 +27,10 @@
 *.fbx binary
 *.ttf binary
 *.bytes binary
+
+/apps/api/wwwroot/** -text
+/observer/Assets/Game/** -text
+/sdk/** -text
+/src/storage/Migrations/** -text
+/src/storage/EvaluationProcessor.cs -text
+/src/storage/SandboxClient.cs -text

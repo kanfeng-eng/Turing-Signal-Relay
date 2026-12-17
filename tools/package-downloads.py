@@ -43,7 +43,7 @@ def archive(entries):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("new_output", type=Path)
+    p.add_argument("new_output", type=Path, nargs="?", default=ROOT/"apps/api/wwwroot/downloads")
     destination = p.parse_args().new_output
     sdk = archive([(name, source(name)) for name in PATHS])
     manifest = {"schema": "tsr-submission-v1", "name": "最小参赛模板", "version": "1.0.0",
@@ -56,7 +56,19 @@ def main():
         "submission-template.zip": template,
         "TuringSignalRelay-frontline-rules.md": source("docs/FRONTLINE_RULES.md"),
     }
-    destination.mkdir(exist_ok=False, parents=True)
+    destination = destination.absolute()
+    if destination.parent.resolve() != destination.parent or destination.is_symlink():
+        raise ValueError("Download directory must be a local unredirected path.")
+    if destination.exists():
+        if not destination.is_dir():
+            raise FileExistsError("Expected download directory.")
+        for name, raw in contents.items():
+            target = destination/name
+            if target.resolve()!=target or not target.is_file() or target.read_bytes() != raw:
+                raise FileExistsError(f"Existing {name} is not this build; do not replace it automatically.")
+        print(f"VERIFIED {len(contents)} public downloads; nothing deployed")
+        return
+    destination.mkdir(exist_ok=False)
     for name, raw in contents.items():
         with (destination/name).open("xb") as output:
             output.write(raw)

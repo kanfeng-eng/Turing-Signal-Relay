@@ -1,0 +1,187 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using TuringSignalRelay;
+
+namespace Tsr.M4Proof;
+
+internal static class Program
+{
+    internal static readonly JsonSerializerOptions Json = new() { IncludeFields = true };
+    private sealed record Orders(RelayCommandBatch Red, RelayCommandBatch Blue);
+
+    private static T Read<T>(string file) => JsonSerializer.Deserialize<T>(File.ReadAllBytes(file), Json)
+        ?? throw new InvalidDataException("Missing fixture " + Path.GetFileName(file));
+    internal static void Need(bool condition, string label)
+    {
+        if (!condition) throw new InvalidDataException(label);
+    }
+    private static StreamWriter NewText(string file) => new(new FileStream(file, FileMode.CreateNew, FileAccess.Write));
+    internal static string Hash<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
+
+    public static int Main(string[] a)
+    {
+        string root = a.Length > 1 ? a[1] : throw new ArgumentException("Expected a local fixture directory.");
+        var full = Read<RelayConfig>(Path.Combine(root, "fixtures/protocol/relay-full-config.json"));
+        var map = Read<RelayMapData>(Path.Combine(root, "fixtures/world/map-v1.json"));
+        if (a[0] == "boundary" && a.Length == 3)
+        {
+            using var file = NewText(a[2]);
+            BoundaryCases.Run(full, map, x => file.WriteLine(JsonSerializer.Serialize(x, Json)));
+            return 0;
+        }
+        if (a[0] != "trace" || a.Length is < 10 or > 11)
+            throw new ArgumentException("trace FIXTURES plain|full|frontline|duel SEED RED_SEAT record|replay ORDERS TRACE RESULT [DETAIL_TICK]");
+        string variant = a[2];
+        full.seed = int.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture);
+        var config = variant switch {
+            "plain" => Read<RelayConfig>(Path.Combine(root, "fixtures/protocol/relay-config.json")),
+            "full" => full,
+            "frontline" => RelayFrontlineDefinition.Configuration(full),
+            "duel" => RelayDuelDefinition.Configuration(full),
+            _ => throw new ArgumentException("Unknown fixture mode."),
+        };
+        config.seed = full.seed;
+        if (variant == "duel") map = RelayDuelDefinition.Map();
+        int redSeat = int.Parse(a[4], System.Globalization.CultureInfo.InvariantCulture);
+        Need(redSeat is 0 or 1, "redSeat");
+        bool record = a[5] switch { "record" => true, "replay" => false, _ => throw new ArgumentException("operation") };
+        int detail = a.Length == 11 ? int.Parse(a[10], System.Globalization.CultureInfo.InvariantCulture) : -1;
+        // The final positional argument before an optional detail tick is a literal evidence scope tag.
+        Need(a[9] == "synthetic", "Only synthetic inputs are admitted.");
+        Drive(map, config, redSeat, record, a[6], a[7], a[8], detail);
+        return 0;
+    }
+
+    private static void Drive(RelayMapData map, RelayConfig config, int redSeat, bool record,
+        string ordersFile, string traceFile, string resultFile, int detail)
+    {
+        var match = new RelayMatchEngine(config, map);
+        var layout = new RelayMap(map);
+        var observer = new ObserverSnapshotBuilder(config, map);
+        using var input = record ? null : File.OpenText(ordersFile);
+        using var output = record ? NewText(ordersFile) : null;
+        using var trace = NewText(traceFile);
+        int accepted = 0, rejected = 0;
+
+        while (true)
+        {
+            var state = match.GetSnapshot();
+            var red = match.GetObservation(0);
+            var blue = match.GetObservation(1);
+            var view = observer.Create(state);
+            Need(red.messages.All(m => m.side == 0) && blue.messages.All(m => m.side == 1),
+                "AI projection included opponent cargo");
+            Need(red.visibleEnemies.All(u => u.messageIds.Count == 0 && u.materials == 0) &&
+                blue.visibleEnemies.All(u => u.messageIds.Count == 0 && u.materials == 0),
+                "AI projection included opponent logistics");
+            accepted += state.commandResults.Count(x => x.accepted);
+            rejected += state.commandResults.Count(x => !x.accepted);
+            object row = detail == state.tick
+                ? new { tick = state.tick, state, red, blue, view }
+                : new { tick = state.tick, mapHash = match.MapHash, state = match.StateHash(), snapshot = Hash(state),
+                    red = Hash(red), blue = Hash(blue), view = Hash(view), events = state.events,
+                    results = state.commandResults, ledger = Hash(state.ledger), scores = state.scoreHalfPoints,
+                    state.completed };
+            trace.WriteLine(JsonSerializer.Serialize(row, Json));
+            if (match.Completed) break;
+
+            Orders inputFrame;
+            if (record)
+            {
+                inputFrame = new Orders(
+                    Policy(red, redSeat, layout, config.IsDuel()),
+                    Policy(blue, 1 - redSeat, layout, config.IsDuel()));
+                output.WriteLine(JsonSerializer.Serialize(inputFrame, Json));
+            }
+            else
+            {
+                string line = input.ReadLine() ?? throw new InvalidDataException("Frozen command input ended early.");
+                inputFrame = JsonSerializer.Deserialize<Orders>(line, Json) ?? throw new InvalidDataException("Invalid test record.");
+            }
+            match.Step(inputFrame.Red, inputFrame.Blue);
+        }
+        Need(record || input.ReadLine() == null, "Candidate terminated before the fixed input stream ended.");
+        var result = RelayScenario.Result(match);
+        using var resultOutput = NewText(resultFile);
+        resultOutput.WriteLine(JsonSerializer.Serialize(new {
+            accepted, rejected, teamBySide = new[] { redSeat, 1 - redSeat }, result,
+        }, Json));
+    }
+
+    private static RelayCommand Move(RelayUnit u, int x, int y) => new() { unitId = u.id, action = "moveTo", x = x, y = y };
+
+    private static RelayCommandBatch Policy(RelayObservation frame, int seat, RelayMap map, bool duel)
+    {
+        var t = frame.tick;
+        var side = frame.side;
+        var commands = new List<RelayCommand>();
+        var baseSite = map.Headquarters(side);
+
+        if (duel)
+        {
+            int x = side == 0 ? 47 : 48;
+            int y = side == 0 ? 47 : 48;
+            if (t == 0)
+                commands.AddRange(frame.units.Take(side == 0 ? 4 : 1).Select(u => Move(u, x, y)));
+            if (t % 13 == 0)
+                foreach (var u in frame.units.Where(u => u.role == UnitRole.Communicator && u.task == "idle" && !u.stationActive))
+                    commands.Add(new() { unitId = u.id, action = "setupStation" });
+        }
+        else
+        {
+            var runner = frame.units.FirstOrDefault(u => u.role == UnitRole.Transporter);
+            var report = map.Reports(side)[0];
+            if (runner is { task: "idle" })
+            {
+                if (runner.messageIds.Count != 0)
+                    commands.Add((runner.x, runner.y) == (baseSite.x, baseSite.y)
+                        ? new() { unitId = runner.id, action = "deliverMsg" } : Move(runner, baseSite.x, baseSite.y));
+                else
+                {
+                    var message = frame.messages.FirstOrDefault(m => m.kind == "plain" && !m.expired &&
+                        m.carrierId == -1 && m.deliveredTick < 0 && (m.x, m.y) == (report.x, report.y) && ((m.id / 2) & 1) == seat);
+                    if (message != null)
+                        commands.Add((runner.x, runner.y) == (report.x, report.y)
+                            ? new() { unitId = runner.id, action = "loadMsg", messageId = message.id }
+                            : Move(runner, report.x, report.y));
+                }
+            }
+
+            if (frame.featureSet != "movement-plain-report-v1")
+            {
+                var engineer = frame.units.FirstOrDefault(u => u.role == UnitRole.Engineer);
+                var dep = frame.resources.FirstOrDefault(r => r.side == side && r.kind == "depot");
+                if (engineer != null && dep != null)
+                {
+                    var bridge = side == 0 ? (X: 40, Y: 29, BuildY: 30) : (X: 55, Y: 66, BuildY: 65);
+                    if (t == 220 && engineer.task == "idle") commands.Add(Move(engineer, dep.x, dep.y));
+                    if (t > 251 && t < 1900 && t % 17 == 0 && engineer.task == "idle")
+                    {
+                        if ((engineer.x, engineer.y) == (dep.x, dep.y) && engineer.materials < 3)
+                            commands.Add(new() { unitId = engineer.id, action = "pickup" });
+                        else if (engineer.materials >= 3 && (engineer.x, engineer.y) != (bridge.X, bridge.Y))
+                            commands.Add(Move(engineer, bridge.X, bridge.Y));
+                        else if (engineer.materials >= 3 && !frame.bridges.Any(b => b.crossingId == 4 + side))
+                            commands.Add(new() { unitId = engineer.id, action = "buildBridge", x = bridge.X, y = bridge.BuildY });
+                    }
+                }
+
+                var radio = frame.units.FirstOrDefault(u => u.role == UnitRole.Communicator);
+                if (radio != null && t == 110) commands.Add(Move(radio, report.x, report.y));
+                if (radio != null && t < 3000 && t % 31 == 0 && radio.task == "idle" && !radio.stationActive &&
+                    (radio.x, radio.y) == (report.x, report.y))
+                    commands.Add(new() { unitId = radio.id, action = "setupStation" });
+            }
+            if (t == 40)
+            {
+                // Synthetic denied and duplicated commands prove reporting order after side/seat swaps.
+                int foreign = (1 - side) * 100;
+                commands.Add(new() { unitId = side * 100 + 1, action = "wait", ticks = 0 });
+                commands.Add(new() { unitId = foreign, action = "wait", ticks = 3 });
+                commands.Add(new() { unitId = side * 100 + 1, action = "not-an-action" });
+            }
+        }
+        return commands.Count == 0 ? null : new() { protocolVersion = 2, type = "relay-commands",
+            tick = t, side = side, actions = commands.ToArray() };
+    }
+}

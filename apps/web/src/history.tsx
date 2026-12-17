@@ -1,0 +1,66 @@
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
+import type { ColumnDef } from '@tanstack/react-table'
+import { Link } from '@tanstack/react-router'
+import { matches } from './api'
+import type { MatchRow, Session } from './api'
+import { scope, useExpireOnUnauthorized } from './auth'
+import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime, kindName, versionLabel } from './ui'
+
+export const kinds = ['self-test', 'official-ai', 'practice', 'official'] as const
+export type Kind = typeof kinds[number]
+export function asKind(value: unknown): Kind | undefined { return kinds.find(k => k === value) }
+export function teamFor(m: MatchRow, side: 'A' | 'B', user: Session) {
+  const id = side === 'A' ? m.teamAId : m.teamBId
+  const name = side === 'A' ? m.teamAName : m.teamBName
+  if (m.kind === 'self-test') return '本队 · 版本 ' + side
+  if (m.kind === 'official-ai' && side === 'B') return name || '官方 AI'
+  if (name) return name
+  if (id && id === user.teamId) return user.teamName || '本队'
+  return '队伍 ' + side
+}
+export function MatchList({ session, kind, setKind }: { session: Session; kind: Kind | undefined; setKind: (k: Kind | undefined) => void }) {
+  const query = useQuery({ queryKey: [...scope(session), 'matches'], queryFn: ({signal}) => matches(signal) })
+  useExpireOnUnauthorized(query.error)
+  const data = useMemo(() => (query.data ?? []).filter(m => !kind || m.kind === kind), [query.data, kind])
+  const columns = useMemo<ColumnDef<MatchRow>[]>(() => [
+    { id: 'versions', header: '对战双方 / 当时版本', cell: ({row}) => {
+      const m = row.original
+      return <div className="fixture-row">
+        <div><span className="seat-token">A</span><strong>{teamFor(m, 'A', session)}</strong><span title={m.teamAVersionLabel}>{versionLabel(m.teamAVersionLabel)}</span></div>
+        <div><span className="seat-token">B</span><strong>{teamFor(m, 'B', session)}</strong><span title={m.teamBVersionLabel}>{versionLabel(m.teamBVersionLabel)}</span></div>
+      </div>
+    }},
+    { id: 'kind', header: '比赛类型 / 状态', cell: ({row}) => <div className="kind-cell"><span>{kindName(row.original.kind)}</span><Status value={row.original.status}/></div> },
+    { id: 'date', header: '创建时间（北京）', cell: ({row}) => <time dateTime={row.original.createdUtc}>{formatTime(row.original.createdUtc)}</time> },
+    { id: 'open', header: '操作', cell: ({row}) => <Link
+      to="/matches/$matchId" params={{ matchId: row.original.id }} search={kind ? { game: 1, from: kind } : { game: 1 }}
+      className="plain-link match-link" data-testid="open-match">查看比赛 <Icon name="arrow"/></Link> },
+  ], [session, kind])
+  const table = useReactTable({ data, columns, getCoreRowModel: getCoreRowModel(), getRowId: m => m.id })
+  return <>
+    <Heading channel="比赛记录" title="我的比赛" detail="从最近有权查看的 100 场比赛中，找回每局对应的 AI 版本和日志。" />
+    <Panel title="比赛列表" action={<Button onClick={() => void query.refetch()} disabled={query.isFetching}>刷新</Button>}>
+      <label className="match-filter" htmlFor="match-kind"><span>比赛类型</span><select id="match-kind" value={kind ?? ''}
+        onChange={e => setKind(asKind(e.currentTarget.value))}>
+          <option value="">全部类型</option>{kinds.map(k => <option value={k} key={k}>{kindName(k)}</option>)}
+        </select>
+      </label>
+      {query.isPending ? <Pending>正在读取比赛记录…</Pending> : query.isError
+        ? <ErrorNotice error={query.error} retry={() => void query.refetch()}/>
+        : !data.length ? <Empty title="没有比赛记录">{kind ? '当前筛选没有结果，可以查看全部类型。' : '此账号暂无可查看的对局。'}</Empty>
+        : <div className="table-wrap"><table className="match-table">
+          <caption className="sr-only">已授权的比赛与历史版本</caption>
+          <thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(h =>
+            <th scope="col" key={h.id}>{flexRender(h.column.columnDef.header, h.getContext())}</th>
+          )}</tr>)}</thead>
+          <tbody>{table.getRowModel().rows.map(row =>
+            <tr key={row.id} data-testid="match-row" data-match-id={row.id}>
+              {row.getVisibleCells().map(c => <td key={c.id} data-column={c.column.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</td>)}
+            </tr>
+          )}</tbody>
+        </table></div>}
+    </Panel>
+  </>
+}

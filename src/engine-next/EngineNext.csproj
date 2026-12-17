@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>annotations</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <!-- Independent implementation. Engine/Frozen is the oracle, never a source or reference. -->
+  <ItemGroup>
+    <Compile Include="../engine-candidate/*.cs" Link="Candidate/%(Filename)%(Extension)" />
+    <Compile Include="../adjudication/Adjudicator.cs;../adjudication/Topology.cs;../adjudication/Contention.cs;../adjudication/Traversal.cs" />
+  </ItemGroup>
+</Project>

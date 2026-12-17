@@ -1,0 +1,947 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "Turing Signal Relay R4 — M1 API additions",
+  "version": "1.0.0",
+  "description": "Same-origin, local/synthetic M1 compatibility contract. It documents the five endpoints introduced in M1 and the additive rounds field on the legacy match detail. Other R3 routes, legacy parameters and role rules remain in r3-baseline.json and http-and-features.md. This is not a production release or authorization for one."
+ },
+ "servers": [
+  {
+   "url": "/",
+   "description": "Current same-origin platform"
+  }
+ ],
+ "x-r3-compatibility-inventory": "./r3-baseline.json",
+ "x-r3-behavior-and-access": "./http-and-features.md",
+ "tags": [
+  {
+   "name": "Session"
+  },
+  {
+   "name": "Lobby"
+  },
+  {
+   "name": "Matches"
+  }
+ ],
+ "paths": {
+  "/api/session/csrf": {
+   "get": {
+    "tags": [
+     "Session"
+    ],
+    "operationId": "getSessionCsrf",
+    "summary": "Get a same-origin antiforgery token for the current authentication state",
+    "security": [],
+    "description": "Keep the antiforgery cookie. Send the returned token as X-CSRF-TOKEN with login. Obtain a new token after authentication or logout before the next state-changing request; the antiforgery cookie is framework-managed.",
+    "responses": {
+     "200": {
+      "description": "Antiforgery token",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       },
+       "Set-Cookie": {
+        "$ref": "#/components/headers/AntiforgeryCookie"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CsrfToken"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/session": {
+   "get": {
+    "tags": [
+     "Session"
+    ],
+    "operationId": "getSession",
+    "summary": "Read the signed-in user and current workspace role",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Current session",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SessionProfile"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     }
+    }
+   }
+  },
+  "/api/session/login": {
+   "post": {
+    "tags": [
+     "Session"
+    ],
+    "operationId": "loginSession",
+    "summary": "Sign in with the existing contest account",
+    "security": [],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/CsrfHeader"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Signed in, not persistent. Keep the same-origin session cookie and fetch a fresh CSRF token.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       },
+       "Set-Cookie": {
+        "$ref": "#/components/headers/AuthenticationCookie"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SessionProfile"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadInput"
+     },
+     "401": {
+      "description": "Login failed or account no longer exists. Some forms of 401 omit a JSON body.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiError"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "An authenticated user must sign out before switching accounts.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiError"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Sign-in failed and the account is locked.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/session/logout": {
+   "post": {
+    "tags": [
+     "Session"
+    ],
+    "operationId": "logoutSession",
+    "summary": "Sign out and clear the session cookie",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/CsrfHeader"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Signed out; no response body.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       },
+       "Set-Cookie": {
+        "$ref": "#/components/headers/AuthenticationCookie"
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadInput"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     }
+    }
+   }
+  },
+  "/api/lobby": {
+   "get": {
+    "tags": [
+     "Lobby"
+    ],
+    "operationId": "getLobbyVersions",
+    "summary": "Read the signed-in team’s AI version picker",
+    "description": "Restrict to the authenticated account’s current team and exclude globally archived submissions. Search and the caller’s personal-hidden filter apply before pagination. The result contains no other team data and does not process or queue matches.",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "Substring in display name, version or full submission ID. Trimmed first; >100 characters after trim is rejected."
+     },
+     {
+      "name": "includeHidden",
+      "in": "query",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      },
+      "description": "Include old owner-unknown items hidden by this account; never include globally archived versions."
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "format": "int32",
+       "minimum": 1,
+       "maximum": 10000,
+       "default": 1
+      },
+      "description": "One-based. A valid page past the last result returns an empty versions array."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "25 entries at most. Descending createdUtc order, then ascending id. No team returns an empty list.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/NoStore"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LobbyVersionsPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadInput"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     }
+    }
+   }
+  },
+  "/api/matches/{id}": {
+   "get": {
+    "tags": [
+     "Matches"
+    ],
+    "operationId": "getMatchDetail",
+    "summary": "Read authorized historical match detail with additive round and download metadata",
+    "description": "Legacy match and result objects are retained. The extra rounds array maps A/B seats to red/blue independently for each game; round 3 appears only if recorded. Do not infer permissions from roles or a URL; each replay/log endpoint rechecks match, game and side.",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Existing disclosable match ID"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Legacy match + result plus R4 rounds.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/PrivateNoStore"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchDetail"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "description": "Match absent or outside the viewer's participant-team or judge scope.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/PrivateNoStore"
+       }
+      }
+     },
+     "503": {
+      "description": "Completed result missing/unreadable. No partial or fabricated result is emitted.",
+      "headers": {
+       "Cache-Control": {
+        "$ref": "#/components/headers/PrivateNoStore"
+       }
+      },
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "sessionCookie": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "tsr.session",
+    "description": "ASP.NET Core Identity session cookie managed by the browser. Do not persist this cookie in frontend state."
+   }
+  },
+  "parameters": {
+   "CsrfHeader": {
+    "name": "X-CSRF-TOKEN",
+    "in": "header",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "minLength": 1
+    },
+    "description": "Current antiforgery token from /api/session/csrf; same browser cookie/session must be sent."
+   }
+  },
+  "headers": {
+   "NoStore": {
+    "description": "Do not cache the private/identity response.",
+    "schema": {
+     "type": "string",
+     "example": "no-store"
+    }
+   },
+   "PrivateNoStore": {
+    "description": "Private match response; must not be cached.",
+    "schema": {
+     "type": "string",
+     "example": "private, no-store"
+    }
+   },
+   "AntiforgeryCookie": {
+    "description": "Framework-managed antiforgery cookie when applicable. Keep in browser.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "AuthenticationCookie": {
+    "description": "Session cookie creation/expiry (headers may be repeated). Keep in browser.",
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "responses": {
+   "Unauthorized": {
+    "description": "No valid authenticated identity or account no longer exists."
+   },
+   "BadInput": {
+    "description": "Malformed/invalid input or invalid antiforgery token. Framework-level binder failures may omit a JSON body.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ApiError"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "SessionProfile": {
+    "type": "object",
+    "required": [
+     "username",
+     "teamId",
+     "isJudge"
+    ],
+    "properties": {
+     "username": {
+      "type": "string",
+      "nullable": true
+     },
+     "teamId": {
+      "type": "string",
+      "nullable": true,
+      "description": "null if the registered player has no team."
+     },
+     "isJudge": {
+      "type": "boolean"
+     }
+    }
+   },
+   "LoginInput": {
+    "type": "object",
+    "required": [
+     "username",
+     "password"
+    ],
+    "properties": {
+     "username": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "password": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "format": "password",
+      "writeOnly": true
+     }
+    }
+   },
+   "CsrfToken": {
+    "type": "object",
+    "required": [
+     "token"
+    ],
+    "properties": {
+     "token": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   },
+   "ApiError": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    }
+   },
+   "ProblemDetails": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "nullable": true
+     },
+     "title": {
+      "type": "string",
+      "nullable": true
+     },
+     "status": {
+      "type": "integer",
+      "format": "int32",
+      "nullable": true
+     },
+     "detail": {
+      "type": "string",
+      "nullable": true
+     },
+     "instance": {
+      "type": "string",
+      "nullable": true
+     }
+    },
+    "additionalProperties": true
+   },
+   "LobbyVersionsPage": {
+    "type": "object",
+    "required": [
+     "teamId",
+     "versions",
+     "page",
+     "pageSize",
+     "total"
+    ],
+    "properties": {
+     "teamId": {
+      "type": "string",
+      "nullable": true
+     },
+     "versions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LobbyVersion"
+      },
+      "maxItems": 25
+     },
+     "page": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 10000
+     },
+     "pageSize": {
+      "type": "integer",
+      "format": "int32",
+      "enum": [
+       25
+      ]
+     },
+     "total": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 0
+     }
+    }
+   },
+   "LobbyVersion": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "version",
+     "status",
+     "createdUtc",
+     "hidden",
+     "canSelect"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "description": "queued, compiling, ready, failed or other persisted status."
+     },
+     "createdUtc": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "hidden": {
+      "type": "boolean"
+     },
+     "canSelect": {
+      "type": "boolean",
+      "description": "True when the persisted version status is ready. Backend still checks eligibility, ownership, and capacity when accepting an action."
+     }
+    }
+   },
+   "MatchMetadata": {
+    "type": "object",
+    "required": [
+     "id",
+     "teamASubmissionId",
+     "teamBSubmissionId",
+     "teamAId",
+     "teamBId",
+     "seed",
+     "teamAVersionLabel",
+     "teamBVersionLabel",
+     "seriesRulesVersion",
+     "decisiveAttackerTeam",
+     "requestKey",
+     "status",
+     "diagnostic",
+     "resultDirectory",
+     "kind",
+     "scheduledUtc",
+     "eventName",
+     "roundName",
+     "createdUtc",
+     "attempts"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "teamASubmissionId": {
+      "type": "string"
+     },
+     "teamBSubmissionId": {
+      "type": "string"
+     },
+     "teamAId": {
+      "type": "string"
+     },
+     "teamBId": {
+      "type": "string"
+     },
+     "seed": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "teamAVersionLabel": {
+      "type": "string",
+      "example": "Synthetic · 1.0.0"
+     },
+     "teamBVersionLabel": {
+      "type": "string",
+      "example": "Synthetic · 1.0.0"
+     },
+     "seriesRulesVersion": {
+      "type": "string"
+     },
+     "decisiveAttackerTeam": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "requestKey": {
+      "type": "string",
+      "nullable": true,
+      "description": "Legacy client request key; null for cross-team practice to avoid exposing invitation identifiers."
+     },
+     "status": {
+      "type": "string",
+      "description": "Legacy persisted state, e.g. queued, running, completed, failed, cancelled, or disqualified."
+     },
+     "diagnostic": {
+      "type": "string"
+     },
+     "resultDirectory": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "description": "Legacy classification; do not infer entitlement from kind."
+     },
+     "scheduledUtc": {
+      "type": "string",
+      "nullable": true,
+      "format": "date-time"
+     },
+     "eventName": {
+      "type": "string"
+     },
+     "roundName": {
+      "type": "string"
+     },
+     "createdUtc": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "attempts": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 0
+     }
+    }
+   },
+   "MatchGame": {
+    "type": "object",
+    "required": [
+     "teamBySide",
+     "forfeit",
+     "faultSide"
+    ],
+    "properties": {
+     "teamBySide": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int32",
+       "enum": [
+        0,
+        1
+       ]
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "forfeit": {
+      "type": "boolean"
+     },
+     "faultSide": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "tick": {
+      "type": "integer",
+      "format": "int32",
+      "nullable": true,
+      "minimum": 0,
+      "description": "Allowlisted competitor summary. Full-view responses nest the final snapshot in result."
+     },
+     "scoreHalfPoints": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int32"
+      },
+      "nullable": true,
+      "description": "Allowlisted competitor summary (integer half-points)."
+     },
+     "result": {
+      "type": "object",
+      "nullable": true,
+      "description": "May exist only in full-view responses for judges/authorized self-tests; public and private nested fields depend on that privilege.",
+      "additionalProperties": true
+     }
+    },
+    "nullable": true,
+    "additionalProperties": true
+   },
+   "MatchResult": {
+    "type": "object",
+    "required": [
+     "status",
+     "decision",
+     "seriesRulesVersion",
+     "winnerTeam",
+     "decisiveAttackerTeam",
+     "totalScoreHalfPoints",
+     "bestGameScoreHalfPoints",
+     "urgentDeliveredCounts",
+     "frontlineCaptures",
+     "games",
+     "decisiveGame"
+    ],
+    "properties": {
+     "status": {
+      "type": "string"
+     },
+     "decision": {
+      "type": "string"
+     },
+     "seriesRulesVersion": {
+      "type": "string"
+     },
+     "winnerTeam": {
+      "type": "integer",
+      "format": "int32",
+      "enum": [
+       -1,
+       0,
+       1
+      ],
+      "description": "A=0, B=1. -1 for legacy draw or non-awarded result."
+     },
+     "decisiveAttackerTeam": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "totalScoreHalfPoints": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int32"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "bestGameScoreHalfPoints": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int32"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "urgentDeliveredCounts": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int32"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "frontlineCaptures": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int32"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "nullable": true
+     },
+     "games": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MatchGame"
+      },
+      "nullable": true
+     },
+     "decisiveGame": {
+      "$ref": "#/components/schemas/MatchGame"
+     }
+    },
+    "nullable": true,
+    "additionalProperties": true,
+    "description": "Null when not completed. Completed competitors get the existing allowlisted score summary; eligible judge/self-test viewers receive the existing full result with additional fields."
+   },
+   "MatchRound": {
+    "type": "object",
+    "required": [
+     "game",
+     "ownSide",
+     "redSeat",
+     "blueSeat",
+     "redVersionLabel",
+     "blueVersionLabel",
+     "viewReplayUrl",
+     "ownLogUrl",
+     "ownReplayUrl"
+    ],
+    "properties": {
+     "game": {
+      "type": "integer",
+      "format": "int32",
+      "enum": [
+       1,
+       2,
+       3
+      ]
+     },
+     "ownSide": {
+      "type": "integer",
+      "format": "int32",
+      "nullable": true,
+      "enum": [
+       0,
+       1,
+       null
+      ],
+      "description": "0/red, 1/blue; null when no specific own side, including self-tests and judges without a participating team."
+     },
+     "redSeat": {
+      "type": "string",
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "blueSeat": {
+      "type": "string",
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "redVersionLabel": {
+      "type": "string",
+      "example": "Synthetic · 1.0.0"
+     },
+     "blueVersionLabel": {
+      "type": "string",
+      "example": "Synthetic · 1.0.0"
+     },
+     "viewReplayUrl": {
+      "type": "string",
+      "nullable": true,
+      "description": "Relative same-origin URL. null means no completed-replay or own-team permission for this link; direct authorization is always checked again.",
+      "example": "/api/matches/synthetic-match/view-replay/2"
+     },
+     "ownLogUrl": {
+      "type": "string",
+      "nullable": true,
+      "description": "Relative same-origin URL. null means no completed-replay or own-team permission for this link; direct authorization is always checked again.",
+      "example": "/api/matches/synthetic-match/logs/2/download"
+     },
+     "ownReplayUrl": {
+      "type": "string",
+      "nullable": true,
+      "description": "Relative same-origin URL. null means no completed-replay or own-team permission for this link; direct authorization is always checked again.",
+      "example": "/api/matches/synthetic-match/own-replay/2/download"
+     }
+    }
+   },
+   "MatchDetail": {
+    "type": "object",
+    "required": [
+     "match",
+     "result",
+     "rounds"
+    ],
+    "properties": {
+     "match": {
+      "$ref": "#/components/schemas/MatchMetadata"
+     },
+     "result": {
+      "$ref": "#/components/schemas/MatchResult"
+     },
+     "rounds": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/MatchRound"
+      },
+      "minItems": 2,
+      "maxItems": 3
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,523 @@
+{
+  "scope_sha256": "5ead9557ebe623167d0228f8fb8b90f5f8b53cbfc08eeb1361eab7c0292f146a",
+  "session": {
+    "status": "PASS",
+    "reference": "bf564ba80c2b48458276c49a596d9e4b3454efb1",
+    "case_count": 15,
+    "wire_only_checks": "PASS",
+    "case_digest": "1725ebfbd1dd4dc1f94b691af67cf1ee86b7f905b7d1dc5ab3cb8c3887eadabc",
+    "limits": "Synthetic deterministic duplex; no OS program launch, real limits, jail or actual Worker."
+  },
+  "replay": {
+    "r3_commit": "bf564ba80c2b48458276c49a596d9e4b3454efb1",
+    "status": "PASS",
+    "files": {
+      "check/initial.frame.red.json": {
+        "sha256": "87ec26fb705b0762ad2682b5735246c1310f033d8fe049e4a1076bfae2cdea3b",
+        "bytes": 3673
+      },
+      "check/initial.snapshot.json": {
+        "sha256": "e45eeef34b887d1130fd1dd5333a6952fb4f19f8ce307a6a1b02e45dcd304f39",
+        "bytes": 7067
+      },
+      "check/relay.replay.json": {
+        "sha256": "e874e8a8ac6dfe8936bb3fa774855ee6c44d2cc09e633f54c914fee81da66c32",
+        "bytes": 987267,
+        "frames": 9000
+      },
+      "check/relay.result.json": {
+        "sha256": "eb0b837c2f34e5053a1a0fe8bb4dd804185c3d9375a3fa04d1434cad1bd84b46",
+        "bytes": 27196
+      },
+      "full-check/duel-attack.replay.json": {
+        "sha256": "77196a9697b388b2f239071f24e0803ba1fe0a63b662b995cb2303f755cce80c",
+        "bytes": 120602,
+        "frames": 299
+      },
+      "full-check/duel-defense.replay.json": {
+        "sha256": "db78d4d91e02dc560f59cc4fb0c86cb31135b7d7e3042ebaeb9bee4b9aa3cb0c",
+        "bytes": 1136695,
+        "frames": 1800
+      },
+      "full-check/frontline-idle.replay.json": {
+        "sha256": "7d554f18a0b02cedf120b9385646b8803c099028f748850183f0082f229d5a33",
+        "bytes": 966684,
+        "frames": 9000
+      },
+      "full-check/initial.frame.red.json": {
+        "sha256": "0769fe4f4c59db7573d08a7d76fb957a2630f77f3ae1b3ec46b2ce8598f35a5a",
+        "bytes": 3851
+      },
+      "full-check/initial.snapshot.json": {
+        "sha256": "cc4d0b3800e5982623d692be2405a59b29a951d12c889acd934e041812a0b29f",
+        "bytes": 7464
+      },
+      "full-check/relay.replay.json": {
+        "sha256": "7858c3b19ead3bb205f1e92893bf6f90ed459f72bcd20ddb1628d4d2c19eee1c",
+        "bytes": 982569,
+        "frames": 9000
+      },
+      "full-check/relay.result.json": {
+        "sha256": "ec7bac66c9842e94a883c22f0a565537b1c06d2d7c29ae41bdb95c6eb281128e",
+        "bytes": 37373
+      }
+    },
+    "frames": 29099,
+    "cross_replays": 10,
+    "tamper_rejected_tick": 4501
+  },
+  "behavior": {
+    "r3": "bf564ba80c2b48458276c49a596d9e4b3454efb1",
+    "status": "PASS",
+    "matrix": [
+      {
+        "case": "plain-seed17-red0",
+        "observation_and_state_frames": 9001,
+        "accepted": 40,
+        "rejected": 6,
+        "scores_half_points": [
+          220,
+          190
+        ],
+        "state_hash": "132f4be0f5fb736af77911f208b210476390d97ce568a12c044063fc7847e977",
+        "commands": {
+          "sha256": "c338d1d248a5f3e8eae5c6356a14cbd8dca5017e7152cd2bc61d440d0deff1f0",
+          "bytes": 241094
+        },
+        "trace": {
+          "sha256": "d9f2de27db2910e8ae9cf3c780e825add235f4993ccd1c1abd3e84a1d2f4466e",
+          "bytes": 5428416
+        }
+      },
+      {
+        "case": "full-seed17-red1",
+        "observation_and_state_frames": 9001,
+        "accepted": 16,
+        "rejected": 6,
+        "scores_half_points": [
+          415,
+          415
+        ],
+        "state_hash": "68ae90c32a953deeda2a21ca27650cbf44bedf04ee8a4f61e1d34ae42cc6ee30",
+        "commands": {
+          "sha256": "8840b5ee8f24ef774e2db3242080f0abe6a139b6b6ce8c11a8e46e26633f9f71",
+          "bytes": 237244
+        },
+        "trace": {
+          "sha256": "7bf96d04a2a034bf50b6a91505aa68804d652e372f2f922e488d804bdc1905f4",
+          "bytes": 5434645
+        }
+      },
+      {
+        "case": "frontline-seed5-red0",
+        "observation_and_state_frames": 9001,
+        "accepted": 61,
+        "rejected": 6,
+        "scores_half_points": [
+          375,
+          295
+        ],
+        "state_hash": "5d10af289c410aec98898f9ff40d95f8f50ac0bd277b63a276d1ceab073ef095",
+        "commands": {
+          "sha256": "bb117c6075dfa96775c8137a43628d4674bddf8d15d61bbcae2ab44b473a6bde",
+          "bytes": 244470
+        },
+        "trace": {
+          "sha256": "49afbef4d13bafa601a96da70a4bd58cf8ea1059ae37e541f744fbcafdd7ef7b",
+          "bytes": 5435849
+        }
+      },
+      {
+        "case": "frontline-seed5-red1",
+        "observation_and_state_frames": 9001,
+        "accepted": 61,
+        "rejected": 6,
+        "scores_half_points": [
+          295,
+          375
+        ],
+        "state_hash": "460c8557545f7a229bfe128ff5c6e56909e6c82213a0066e05a79a3e9452d5e7",
+        "commands": {
+          "sha256": "41ff9c10a28c74cce7ec8b4e3a0d322852a89d2a651446623793fa2c75def76b",
+          "bytes": 244508
+        },
+        "trace": {
+          "sha256": "87e4735db54980e8451ce16fc97f2297d4cd1c9b8581d592f9b3fdea3fd6aa48",
+          "bytes": 5435895
+        }
+      },
+      {
+        "case": "frontline-seed3-red0",
+        "observation_and_state_frames": 9001,
+        "accepted": 41,
+        "rejected": 6,
+        "scores_half_points": [
+          265,
+          195
+        ],
+        "state_hash": "83f10e3396294492ea1631a57f0b712da259f89db47057f45a3205b1a35c29ad",
+        "commands": {
+          "sha256": "a0edb46cd3c312a8fd07969c11b8e1a8edddfe83890755e79ae2590f650ed122",
+          "bytes": 241256
+        },
+        "trace": {
+          "sha256": "6ce43e72b80b0166fae6c2d57810f01e08e96cc7bdc58c4040116d3f1044e64f",
+          "bytes": 5433845
+        }
+      },
+      {
+        "case": "frontline-seed3-red1",
+        "observation_and_state_frames": 9001,
+        "accepted": 41,
+        "rejected": 6,
+        "scores_half_points": [
+          195,
+          265
+        ],
+        "state_hash": "f389f37bf2ba04ea17759761d4f3ca80b7f63f496022851d2616c22bbeda09af",
+        "commands": {
+          "sha256": "01d293c651694f6ece25eb6286c2cbdbae56e8989366d0f066e925d222de2a46",
+          "bytes": 241284
+        },
+        "trace": {
+          "sha256": "ffff29c76ca65a3c8cf1972d5c15f56b0ba10ce7906a925a9c4cbd92e6d0069b",
+          "bytes": 5433879
+        }
+      },
+      {
+        "case": "frontline-seed17-red0",
+        "observation_and_state_frames": 9001,
+        "accepted": 52,
+        "rejected": 6,
+        "scores_half_points": [
+          295,
+          275
+        ],
+        "state_hash": "37639e1c4d36f16dcbac37a742f52b346d5a1af152dcc3e5e308c2b7ac86a036",
+        "commands": {
+          "sha256": "f9b18272942fc8455e3a5c4e0fcdf10e235b328be64488b4a4a492b05724caa8",
+          "bytes": 243028
+        },
+        "trace": {
+          "sha256": "60bfaecb14721e3ebb87c25785bfd8ba0afe0e4d6412b14a9b32573082ce7763",
+          "bytes": 5435736
+        }
+      },
+      {
+        "case": "frontline-seed17-red1",
+        "observation_and_state_frames": 9001,
+        "accepted": 52,
+        "rejected": 6,
+        "scores_half_points": [
+          275,
+          295
+        ],
+        "state_hash": "a9d713a6487313d11c8764baa7ef77c1f2b5614f19fe2f877ec62badf9b2e8ad",
+        "commands": {
+          "sha256": "70873d01d14ae39b3ad3f413a0b9bb18ac181935f265107fce43d7528882e47c",
+          "bytes": 243048
+        },
+        "trace": {
+          "sha256": "c8cc43a1c6864126a4a9cfd80d4afd5c831160c8260a1a903208d643fef24e63",
+          "bytes": 5435760
+        }
+      },
+      {
+        "case": "frontline-seed13-red0",
+        "observation_and_state_frames": 9001,
+        "accepted": 48,
+        "rejected": 6,
+        "scores_half_points": [
+          180,
+          230
+        ],
+        "state_hash": "e2bdef537cf9117d5ed887c7db34776578e5253e948470982bcb8f7606c86d5f",
+        "commands": {
+          "sha256": "7306d83e8b9ebbb5bfa277959175925b5057e2eb22d62ab933e8931d898f873e",
+          "bytes": 242393
+        },
+        "trace": {
+          "sha256": "af9a63c6442125881547dc111c32f0f9e522eba55b8c0af54df87d407e493865",
+          "bytes": 5434884
+        }
+      },
+      {
+        "case": "frontline-seed13-red1",
+        "observation_and_state_frames": 9001,
+        "accepted": 48,
+        "rejected": 6,
+        "scores_half_points": [
+          230,
+          180
+        ],
+        "state_hash": "9ccc33fc2e07cb3c8d29e61a637fa331ee5f16adbed0ae5d95b4b32ef8d9566e",
+        "commands": {
+          "sha256": "3c1fe911a4ab96f71b34d95554e5a0bed676072fe26566780d0b29327d9c8c4e",
+          "bytes": 242383
+        },
+        "trace": {
+          "sha256": "2c25168e021ae94f05d71291a7419183351f37f1a747304abad069f11ce1f646",
+          "bytes": 5434872
+        }
+      },
+      {
+        "case": "duel-seed5-red0",
+        "observation_and_state_frames": 1801,
+        "accepted": 11,
+        "rejected": 4,
+        "scores_half_points": [
+          0,
+          0
+        ],
+        "state_hash": "b6dfa569d29790703dd13e5472cbe55e99b67a240950fe670be663b3b5c46acb",
+        "commands": {
+          "sha256": "8bd3b4e4e1a3a04d248f3b87f35433421c9f0b411fdf89561f90a092d2f3a3ed",
+          "bytes": 48574
+        },
+        "trace": {
+          "sha256": "853f95a45e8e6904e4c3ae4b3de6d2898cf504a35a96cd890e00e89c3bd365e9",
+          "bytes": 1080949
+        }
+      }
+    ],
+    "limits": "No contestant processes, production data, network, Worker, or Unity rendering.",
+    "templates": {
+      "M4Trace.cs.txt": {
+        "sha256": "89d06e2df090741cf803b13afed3ee2adbc4e5ba9216d724dbc41c2680c411c0",
+        "bytes": 10320
+      },
+      "M4Boundary.cs.txt": {
+        "sha256": "8633e61a53a5cbc6af64f99ce865ff01946206c43bcf86f55e34ff89f233364d",
+        "bytes": 13178
+      }
+    },
+    "candidate_project": {
+      "sha256": "4fdcaa74c30f4d67bf267209fe2271187311984cab287ffe650355cddf2876d2",
+      "bytes": 640
+    },
+    "candidate_sources": {
+      "src/engine-next/ContentionAdapter.cs": {
+        "sha256": "fb55681c296aeffc32360d4a6d0f375addbba4241cda269204855d817750cd52",
+        "bytes": 2504
+      },
+      "src/engine-next/DispatchAdapter.cs": {
+        "sha256": "1dc4037579cbcefb6c70728024c869f51021aa97ad90e086b3e4f1e5851730ab",
+        "bytes": 16049
+      },
+      "src/engine-next/MovementAdapter.cs": {
+        "sha256": "e6664d37ac16360d546a011a3d457e7b11e6ae06c0c40c12eb432072021cf1e4",
+        "bytes": 7118
+      },
+      "src/engine-next/SeriesAdapter.cs": {
+        "sha256": "bb8cda32b485075147708be38eb406a3d3de2d61b7a672083b44aa0401683f65",
+        "bytes": 5285
+      },
+      "src/engine-next/TasksAdapter.cs": {
+        "sha256": "73db8b7a85150060483980113467c0984d7c50468b1bfea5c86bdbd00741a714",
+        "bytes": 14421
+      },
+      "src/engine-next/TickEngineAdapter.cs": {
+        "sha256": "763673ebfc22d1e99040cbc78c97722bb243795aaf2b917885944ef775a9eaa8",
+        "bytes": 13932
+      },
+      "src/engine-next/TopologyAdapter.cs": {
+        "sha256": "d2b8c11b1b6e5f3785a6c14d270308da0fca325fe8ec9c98df9a7b3b6e25cbde",
+        "bytes": 3224
+      },
+      "src/engine-next/TraversalAdapter.cs": {
+        "sha256": "692ad21499eaac6ba459fd2398448f1c53ebfb1607aa62cebf21b94e0d68f77f",
+        "bytes": 3899
+      },
+      "src/engine-next/WorldSchedule.cs": {
+        "sha256": "b12afd1aa23f3ee969d390aa666a0284345390f236934c0382d63eff1acd8a64",
+        "bytes": 6585
+      },
+      "src/engine-candidate/ContractsBootstrap.cs": {
+        "sha256": "f0773fede2b5ae2ea3034770ec0e53f293803e79ebafa228edc7ae5305cd65c5",
+        "bytes": 1771
+      },
+      "src/engine-candidate/ContractsModes.cs": {
+        "sha256": "2cc3e9b0348c5517f70af1d99f1c39633482d393e3c65793582cbf421d2659ae",
+        "bytes": 7062
+      },
+      "src/engine-candidate/ContractsRelay.cs": {
+        "sha256": "d553019fda7b3fc4ecf1b7f3bd4b9eb19eb04894fdc4dab3694446b23fb66f66",
+        "bytes": 12946
+      },
+      "src/engine-candidate/ContractsRuleParameters.cs": {
+        "sha256": "d72b75e3785437cb7e178ec0bbae6df64a055bce3a82a7b56603cf76b6566cc8",
+        "bytes": 14205
+      },
+      "src/engine-candidate/ProjectionFrame.cs": {
+        "sha256": "587d4e9147707754308314010a9abf29f0289e2b2247057e86c1fc2dbd5db20c",
+        "bytes": 5408
+      },
+      "src/engine-candidate/ProjectionPanels.cs": {
+        "sha256": "ee4061b7958d4598372a972047a6651844360c0c38d322d243be3c0ca077ce1c",
+        "bytes": 11333
+      },
+      "src/engine-candidate/ProjectionSnapshot.cs": {
+        "sha256": "1dff983c8ff2928da2d98f1a256ec70c3e6a54e6e0508bac5d3270fc76645a25",
+        "bytes": 11671
+      },
+      "src/engine-candidate/ReplayCoreDigest.cs": {
+        "sha256": "eb1a17f1862c8988b524ec9faeca6321d362dbe9a21ae6da212b8c1ef4a3ec43",
+        "bytes": 6874
+      },
+      "src/engine-candidate/ReplayFullDigest.cs": {
+        "sha256": "bbb7748ec5180fe71408ba3c521c31cfc32f181771a8d7040b06559282f1e372",
+        "bytes": 2572
+      },
+      "src/engine-candidate/ReplayProtocol.cs": {
+        "sha256": "bd495a8d06f42fd84cbcaae41024031f569e2b4e137ba86ccebba99caa13f182",
+        "bytes": 4112
+      },
+      "src/engine-candidate/ReplayTickClock.cs": {
+        "sha256": "a3500e2df176ca9f2c24eef99b7734b232aa6c7cdabb0cc1401accddce39094c",
+        "bytes": 1433
+      },
+      "src/engine-candidate/ReplayWire.cs": {
+        "sha256": "00fe33d8ce7cc4d78b0d5b324239ae81f05e4be4c63a451873fcb8ffe3e2ec25",
+        "bytes": 3954
+      },
+      "src/engine-candidate/SessionDriver.cs": {
+        "sha256": "13b13923fbfae26957f9dfaa6bdee10096e6356ba833433c8aa243a70b131f85",
+        "bytes": 7564
+      },
+      "src/engine-candidate/SessionEndpoint.cs": {
+        "sha256": "f468904efd1102e6c6720066b159a8ab2a8ad07776e1d882ab6142adb48cdbb5",
+        "bytes": 6858
+      },
+      "src/engine-candidate/TerrainMap.cs": {
+        "sha256": "626460edfa21ec764ed19dbacc950ffd2e24c14b57a64c1f8785699a2613cd68",
+        "bytes": 6107
+      },
+      "src/engine-candidate/TerrainPrimitivesScenario.cs": {
+        "sha256": "27eac8483ada7a3e49ba5c3a07b9cbaf52dea671b1dfd03639e234ebddb7df71",
+        "bytes": 4158
+      },
+      "src/adjudication/Adjudicator.cs": {
+        "sha256": "f118c72e08e974ef18a5a75cca6aebf949189ee0c0fd0b5c8da34391ee229d4a",
+        "bytes": 5297
+      },
+      "src/adjudication/Contention.cs": {
+        "sha256": "1980c9ac738a0c95d8cd3db679de5620f35237a12193a40c1e08a95be6915aa6",
+        "bytes": 2472
+      },
+      "src/adjudication/Topology.cs": {
+        "sha256": "f08fb53b0b2388653dfc28e9b8db7aeccd9875e56a809fc71a1a168e0c2004fb",
+        "bytes": 3578
+      },
+      "src/adjudication/Traversal.cs": {
+        "sha256": "7e06e463416d60a895fd4dd57387a37015079caabb01047cd4c80ce18815e2f0",
+        "bytes": 3876
+      }
+    },
+    "module_boundary_cases": 163,
+    "frames": 91811,
+    "matrix_executed": true
+  },
+  "paired": {
+    "status": "PASS",
+    "behavior_run": "m4-behavior-wnf26wg0",
+    "series": {
+      "5": {
+        "type": "relay-series-result",
+        "status": "completed",
+        "decision": "total-score",
+        "seriesRulesVersion": "signal-relay-series-3",
+        "decisiveAttackerTeam": 0,
+        "winnerTeam": 0,
+        "totalScoreHalfPoints": [
+          750,
+          590
+        ],
+        "bestGameScoreHalfPoints": [
+          375,
+          295
+        ],
+        "urgentDeliveredCounts": [
+          0,
+          0
+        ],
+        "frontlineCaptures": [
+          0,
+          0
+        ]
+      },
+      "3": {
+        "type": "relay-series-result",
+        "status": "completed",
+        "decision": "total-score",
+        "seriesRulesVersion": "signal-relay-series-3",
+        "decisiveAttackerTeam": 0,
+        "winnerTeam": 0,
+        "totalScoreHalfPoints": [
+          530,
+          390
+        ],
+        "bestGameScoreHalfPoints": [
+          265,
+          195
+        ],
+        "urgentDeliveredCounts": [
+          0,
+          0
+        ],
+        "frontlineCaptures": [
+          0,
+          0
+        ]
+      },
+      "17": {
+        "type": "relay-series-result",
+        "status": "completed",
+        "decision": "total-score",
+        "seriesRulesVersion": "signal-relay-series-3",
+        "decisiveAttackerTeam": 0,
+        "winnerTeam": 0,
+        "totalScoreHalfPoints": [
+          590,
+          550
+        ],
+        "bestGameScoreHalfPoints": [
+          295,
+          275
+        ],
+        "urgentDeliveredCounts": [
+          0,
+          0
+        ],
+        "frontlineCaptures": [
+          0,
+          0
+        ]
+      },
+      "13": {
+        "type": "relay-series-result",
+        "status": "completed",
+        "decision": "total-score",
+        "seriesRulesVersion": "signal-relay-series-3",
+        "decisiveAttackerTeam": 0,
+        "winnerTeam": 1,
+        "totalScoreHalfPoints": [
+          360,
+          460
+        ],
+        "bestGameScoreHalfPoints": [
+          180,
+          230
+        ],
+        "urgentDeliveredCounts": [
+          0,
+          0
+        ],
+        "frontlineCaptures": [
+          0,
+          0
+        ]
+      }
+    },
+    "limits": "Fixed synthetic v3 legs; only the unfitted aggregate. No worker or actual AI run."
+  }
+}
