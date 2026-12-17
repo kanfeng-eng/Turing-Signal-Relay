@@ -17,6 +17,7 @@ export type MatchRow = Pick<Wire['MatchMetadata'], 'id' | 'kind' | 'status' | 'c
 export type Round = Wire['MatchRound'] & { scores: readonly [number, number] | null }
 export type MatchDetail = {
   match: MatchRow; rounds: Round[]; totals: readonly [number, number] | null; decision: string
+  winnerTeam: 0 | 1 | null; bestGame: readonly [number, number] | null; frontlineCaptures: readonly [number, number] | null
   conditions: { seed: number | null; rules: string } | null
 }
 export type ReplayFrame = { tick: number; scores: readonly [number, number]; units: readonly (readonly [Side, number, number])[] }
@@ -174,8 +175,13 @@ export async function matchDetail(id: string, signal?: AbortSignal): Promise<Mat
   const conditions = match.status === 'completed' && games.length === 2
     ? { seed: knownSeed, rules: str(metadata.seriesRulesVersion) || str(result.seriesRulesVersion) }
     : null
+  const rawWinner = result.winnerTeam
+  const winnerTeam: 0 | 1 | null = rawWinner === 0 ? 0 : rawWinner === 1 ? 1 : null
+  const rawCaps = result.frontlineCaptures
+  const frontlineCaptures: readonly [number, number] | null = Array.isArray(rawCaps) && rawCaps.length === 2
+    && typeof rawCaps[0] === 'number' && typeof rawCaps[1] === 'number' ? [rawCaps[0], rawCaps[1]] : null
   return { match, rounds: rounds.sort((a, b) => a.game - b.game), totals: score(result.totalScoreHalfPoints),
-    decision: str(result.decision), conditions }
+    decision: str(result.decision), winnerTeam, bestGame: score(result.bestGameScoreHalfPoints), frontlineCaptures, conditions }
 }
 export async function readLog(path: string, signal?: AbortSignal): Promise<string> {
   const response = await request(path, { headers: { Accept: 'text/plain' }, signal: signal ?? null })

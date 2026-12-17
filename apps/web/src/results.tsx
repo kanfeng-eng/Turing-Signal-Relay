@@ -65,7 +65,12 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
   const back = <Link to="/matches" search={from ? {kind:from} : {}} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
   if (detail.isPending) return <>{back}<Pending>正在读取比赛详情…</Pending></>
   if (detail.isError) return <>{back}<ErrorNotice error={detail.error} retry={() => void detail.refetch()}/></>
-  const {match, totals, decision, conditions} = detail.data
+  const {match, totals, decision, winnerTeam, bestGame, frontlineCaptures, conditions} = detail.data
+  const tieDetail = decision === 'best-game-score' && bestGame
+    ? `单局最高 ${formatScore(bestGame[0])} : ${formatScore(bestGame[1])}`
+    : decision === 'frontline-captures' && frontlineCaptures
+      ? `前线夺取 ${frontlineCaptures[0]} : ${frontlineCaptures[1]}`
+      : ''
   const decidingRound = rounds?.find(g => g.game === 3)
   const usesRandomPracticeSeed = match.kind === 'practice' || match.kind === 'self-test' || match.kind === 'official-ai'
   const canRematch = Boolean(eligibility.data?.rematchEnabled) && !session.isJudge && session.teamId !== null
@@ -80,10 +85,14 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
         <Status value={match.status}/>
       </div>}/>
     <section className="scorebar" aria-label="双方版本与总分">
-      <div className="score-side"><span className="seat-token">A</span><div><strong>{teamFor(match,'A',session)}</strong>
+      <div className="score-side"><span className="seat-token">A</span><div><strong>{teamFor(match,'A',session)}{winnerTeam === 0 && <> <span className="status status-completed">胜方</span></>}</strong>
         <p data-testid="seat-a-version">{versionLabel(match.teamAVersionLabel)}</p></div><output>{formatScore(totals?.[0])}</output></div>
-      <div className="score-middle"><span>系列赛总分</span><Icon name="radio"/><span>{decisionLabel[decision] ?? '原始记录'}</span></div>
-      <div className="score-side"><span className="seat-token">B</span><div><strong>{teamFor(match,'B',session)}</strong>
+      <div className="score-middle">
+        <span>{winnerTeam === 0 ? 'A 方胜' : winnerTeam === 1 ? 'B 方胜' : match.status === 'completed' ? '平局' : '系列赛总分'}</span>
+        <Icon name="radio"/>
+        <span>{decisionLabel[decision] ?? '原始记录'}{tieDetail ? `（${tieDetail}）` : ''}</span>
+      </div>
+      <div className="score-side"><span className="seat-token">B</span><div><strong>{teamFor(match,'B',session)}{winnerTeam === 1 && <> <span className="status status-completed">胜方</span></>}</strong>
         <p data-testid="seat-b-version">{versionLabel(match.teamBVersionLabel)}</p></div><output>{formatScore(totals?.[1])}</output></div>
     </section>
     {conditions && <section className="notice" aria-label="本场复盘条件" data-testid="match-conditions">
