@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,10 +10,30 @@ using TuringSignalRelay;
 
 internal sealed class DotnetAiJson : IRelayAiJson
 {
-    public string Initialization(RelayAiInit value) { return JsonSerializer.Serialize(value, Program.Json); }
+    public string Initialization(RelayAiInit value)
+    {
+        var masked = value.config.Copy();
+        masked.seed = DerivePublicSeed(value.config.seed);
+        return JsonSerializer.Serialize(new RelayAiInit
+        {
+            type = value.type,
+            protocolVersion = value.protocolVersion,
+            side = value.side,
+            config = masked,
+            map = value.map,
+        }, Program.Json);
+    }
     public string Frame(RelayObservation value) { return JsonSerializer.Serialize(value, Program.Json); }
     public RelayAiReady Ready(string text) { return JsonSerializer.Deserialize<RelayAiReady>(text, Program.Json); }
     public RelayCommandBatch Commands(string text) { return JsonSerializer.Deserialize<RelayCommandBatch>(text, Program.Json); }
+
+    internal static int DerivePublicSeed(int seed)
+    {
+        string salt = Environment.GetEnvironmentVariable("TSR_AI_SEED_SALT") ?? "tsr-public-ai-seed-v1";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{salt}:{seed}"));
+        int derived = BinaryPrimitives.ReadInt32LittleEndian(hash) & 0x7fffffff;
+        return derived == 0 ? 1 : derived;
+    }
 }
 
 internal static class AiMatchRunner
