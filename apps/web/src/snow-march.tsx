@@ -141,12 +141,23 @@ export function SnowMarch() {
       shape([...ridge, [width * .82, height * .84], [width, height * .78],
         [width, height], [0, height]], slope)
 
-      // Snowdrifts share the slope's palette and follow the direction of the pass.
-      shape([[0, height * .96], [width * .19, height * .93], [width * .34, height * .87],
-        [width * .52, height * .81], [width * .37, height * .9], [width * .23, height * .98],
-        [width * .12, height], [0, height]], '#e0e9ee')
-      shape([[width * .53, height], [width * .67, height * .92], [width * .82, height * .88],
-        [width, height * .83], [width, height * .92], [width * .77, height]], '#a3b9c7')
+      // Wind-packed snow rounds off into the slope with diffuse light and shade.
+      ctx.save()
+      ctx.clip()
+      ctx.scale(width, height)
+      const snowLight = ctx.createRadialGradient(.18, .98, 0, .18, .98, .32)
+      snowLight.addColorStop(0, '#eff6f945')
+      snowLight.addColorStop(.58, '#e7f1f523')
+      snowLight.addColorStop(1, '#e7f1f500')
+      ctx.fillStyle = snowLight
+      ctx.fillRect(0, 0, 1, 1)
+
+      const snowShade = ctx.createRadialGradient(.76, 1.07, 0, .76, 1.07, .37)
+      snowShade.addColorStop(0, '#58798f3b')
+      snowShade.addColorStop(1, '#58798f00')
+      ctx.fillStyle = snowShade
+      ctx.fillRect(0, 0, 1, 1)
+      ctx.restore()
       for (let i = 2; i < route.length - 4; i += 2) {
         const { x, y, bank } = route[i]!
         oval(x, y + (i % 4 === 0 ? 1 : -1) * bank * .24,
