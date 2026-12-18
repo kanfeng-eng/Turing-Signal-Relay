@@ -11,7 +11,10 @@ export function SnowMarch() {
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const started = performance.now()
-    const scales = [.55, .62, .58, .65]
+    const scales = [.55, .62, .58, .65, .57, .61, .54, .6]
+    const flakes = Array.from({ length: 100 }, () => ({
+      x: Math.random(), y: Math.random(), depth: .25 + Math.random() * .75,
+    }))
     let frame = 0
 
     function shape(points: Array<[number, number]>, fill: string){
@@ -52,6 +55,7 @@ export function SnowMarch() {
       leg(-sway,'#505d51')
       ctx.save()
       ctx.translate(0,-Math.abs(lift)*3)
+      ctx.transform(1, 0, -.18, 1, -4, 0)
       line([[4,-43],[-sway*13,-33],[-sway*18,-27]],'#43574d',7)
       oval(-10,-40,10,15,'#4b544a')
       oval(-13,-48,8,6,'#a6a68a')
@@ -113,12 +117,29 @@ export function SnowMarch() {
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       drawMountain(width, height)
 
-      const phase = motion.matches ? 0 : (time - started) / 140
+      const elapsed = motion.matches ? 0 : time - started
       const squadScale = Math.min(3, width / 220, height / 290)
-      scales.forEach((scale, i) => {
-        walker((22 + i * 36) * squadScale, height - (19 - i * 3) * squadScale,
-          scale * squadScale, phase + i * 1.13)
-      })
+      const distance = width * (width < 700 ? .93 : .63)
+      const climb = Math.min(height * .23, distance * .33)
+      for (let i = scales.length - 1; i >= 0; i--) {
+        // The leaders disappear into the haze before returning off the left edge.
+        const progress = (elapsed / 20000 + .14 + i * .102) % 1
+        const depth = 1 - progress * .78
+        const x = -48 * squadScale + (distance + 48 * squadScale) * progress
+        const y = height - 14 * squadScale - climb * progress ** 1.55
+        const stride = elapsed / 185 + i * 1.37
+        ctx.globalAlpha = Math.min(1, (1 - progress) * 9)
+        walker(x, y, scales[i]! * squadScale * depth, stride)
+      }
+      ctx.globalAlpha = 1
+      for (const flake of flakes) {
+        const wind = elapsed * flake.depth * .095
+        const x = ((flake.x * width - wind) % width + width) % width
+        const y = (flake.y * height + wind * .37) % height
+        ctx.globalAlpha = .14 + flake.depth * .44
+        line([[x, y], [x + flake.depth * 7, y - flake.depth * 2.6]], '#f2f8ff', flake.depth * 1.7)
+      }
+      ctx.globalAlpha = 1
       if (!motion.matches) frame = requestAnimationFrame(draw)
     }
 
