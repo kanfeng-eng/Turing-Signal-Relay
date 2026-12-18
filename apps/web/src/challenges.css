@@ -53,32 +53,6 @@
   color: var(--primary-dark);
 }
 
-.practice-page .panel:has(form) {
-  --ink: #f4f4f5;
-  --muted: #c2c3c7;
-  --surface: #242528;
-  --line: #515258;
-  --line-strong: #6b6d74;
-  --primary-dark: #bbc9ff;
-  border-color: var(--line);
-  color: var(--ink);
-  color-scheme: dark;
-}
-
-.practice-page .challenge-picker {
-  background: #303135;
-}
-
-.practice-page form :is(input:not([type="checkbox"]), select) {
-  background: #191a1d;
-  color: var(--ink);
-}
-
-.practice-page form .button:disabled {
-  background: #393a3f;
-  color: #b8bac0;
-}
-
 .challenge-actions {
   display: flex;
   gap: 8px;
