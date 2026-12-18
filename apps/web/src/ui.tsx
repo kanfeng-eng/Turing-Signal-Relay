@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ApiError, failure } from './api'
 import type { Session } from './api'
 
-export type IconName = 'menu' | 'close' | 'search' | 'grid' | 'history' | 'arrow' | 'chip' | 'download' | 'logout' | 'external' | 'back' | 'radio' | 'expand'
+export type IconName = 'menu' | 'close' | 'search' | 'grid' | 'history' | 'arrow' | 'chip' | 'download' | 'logout' | 'external' | 'back' | 'radio' | 'expand' | 'users' | 'trophy' | 'mail' | 'flame' | 'file' | 'shield' | 'play' | 'sidebar'
 const lines: Record<IconName, string> = {
   menu: 'M3 5h18M3 12h18M3 19h18', close: 'm6 6 12 12M18 6 6 18', search: 'M10 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 5 5',
   grid: 'M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z',
@@ -13,6 +13,14 @@ const lines: Record<IconName, string> = {
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5', logout: 'M12 3H5v18h7m-1-9h10m-3-4 4 4-4 4',
   external: 'M13 4h7v7m0-7-9 9M10 5H4v15h15v-6', back: 'M20 12H4m6-6-6 6 6 6',
   radio: 'M2 14h4l3-7 3 12 4-15 3 10h3', expand: 'M14 5h5v5M19 14v5h-5M10 19H5v-5M5 10V5h5',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3m10-5h3v2a3 3 0 0 1-3 3',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  flame: 'M12 3c2.5 3.2 5 5.4 5 9a5 5 0 1 1-10 0c0-2 .8-3.8 2-5 .3 1.4 1.2 2.2 2.2 2.2.2-2.2.2-4.2.8-6.2Z',
+  file: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M8 13h8M8 17h5',
+  shield: 'M12 3 4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6l-8-3Z',
+  play: 'm7 4 13 8-13 8V4Z',
+  sidebar: 'M3 4h18v16H3zM9 4v16',
 }
 export function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={lines[name]} /></svg>
@@ -64,25 +72,26 @@ function Brand() {
 }
 function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) {
   return <nav className="side-nav" aria-label="赛事导航">
-    <span className="group-label">比赛</span>
+    <span className="group-label">工作台</span>
     <Link to="/lobby" className="side-link" activeProps={{ 'aria-current': 'page' }}
       data-testid={close ? "mobile-nav-lobby" : "nav-lobby"} title="对战大厅" onClick={close}><Icon name="grid"/><span>对战大厅</span></Link>
     <Link to="/matches" search={{}} className="side-link" activeProps={{ 'aria-current': 'page' }}
-      data-testid={close ? "mobile-nav-matches" : "nav-matches"} title="我的比赛" onClick={close}><Icon name="history"/><span>我的比赛</span></Link>
+      data-testid={close ? "mobile-nav-matches" : "nav-matches"} title="我的比赛" onClick={close}><Icon name="trophy"/><span>我的比赛</span></Link>
     <Link to="/team" className="side-link" activeProps={{'aria-current':'page'}} title="我的队伍"
-      data-testid={close ? 'mobile-nav-team' : 'nav-team'} onClick={close}><Icon name="radio"/><span>我的队伍</span></Link>
+      data-testid={close ? 'mobile-nav-team' : 'nav-team'} onClick={close}><Icon name="users"/><span>我的队伍</span></Link>
     <Link to="/versions" className="side-link" activeProps={{'aria-current':'page'}} title="AI 版本"
       data-testid={close ? 'mobile-nav-versions' : 'nav-versions'} onClick={close}><Icon name="chip"/><span>AI 版本</span></Link>
     <Link to="/practice" className="side-link" activeProps={{'aria-current':'page'}} title="练习"
-      data-testid={close ? 'mobile-nav-practice' : 'nav-practice'} onClick={close}><Icon name="expand"/><span>练习</span></Link>
+      data-testid={close ? 'mobile-nav-practice' : 'nav-practice'} onClick={close}><Icon name="play"/><span>练习</span></Link>
+    <span className="group-label">试炼与约战</span>
     <Link to="/trials" className="side-link" activeProps={{'aria-current':'page'}} title="官方试炼"
-      data-testid={close ? 'mobile-nav-trials' : 'nav-trials'} onClick={close}><Icon name="radio"/><span>官方试炼</span></Link>
+      data-testid={close ? 'mobile-nav-trials' : 'nav-trials'} onClick={close}><Icon name="flame"/><span>官方试炼</span></Link>
     <Link to="/challenges" className="side-link" activeProps={{'aria-current':'page'}} title="约战信箱"
-      data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="arrow"/><span>约战信箱</span></Link>
+      data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="mail"/><span>约战信箱</span></Link>
     {!judge && <Link to="/dossier" className="side-link" activeProps={{'aria-current':'page'}} title="结赛登记"
-      data-testid={close ? 'mobile-nav-dossier' : 'nav-dossier'} onClick={close}><Icon name="download"/><span>结赛登记</span></Link>}
+      data-testid={close ? 'mobile-nav-dossier' : 'nav-dossier'} onClick={close}><Icon name="file"/><span>结赛登记</span></Link>}
     {judge && <Link to="/judge" className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"
-      data-testid={close ? 'mobile-nav-judge' : 'nav-judge'} onClick={close}><Icon name="grid"/><span>裁判工作台</span></Link>}
+      data-testid={close ? 'mobile-nav-judge' : 'nav-judge'} onClick={close}><Icon name="shield"/><span>裁判工作台</span></Link>}
   </nav>
 }
 
@@ -108,7 +117,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
     <aside className="desktop-rail">
       <Brand/><Nav judge={session.isJudge}/>
       <Button variant="ghost" className="rail-toggle" onClick={() => setRail(v => !v)} aria-label={rail ? '展开导航' : '收起导航'}>
-        <Icon name={rail ? 'expand' : 'back'}/><span>{rail ? '展开' : '收起导航'}</span>
+        <Icon name="sidebar"/><span>{rail ? '展开' : '收起导航'}</span>
       </Button>
     </aside>
     <dialog ref={dialog} className="drawer" aria-label="赛事菜单"
@@ -123,6 +132,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
         <button className="button mobile-menu" ref={menu} type="button" aria-label="打开导航" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu"/></button>
         <span className="utility-label"><Icon name="radio"/>赛事工作台</span>
         <div className="identity"><span className="role-tag">{session.isJudge ? '裁判' : '参赛选手'}</span>
+          <span className="user-avatar" aria-hidden="true">{session.username.slice(0, 1).toUpperCase() || 'T'}</span>
           <span className="account-name" title={session.username}>{session.username}</span>
           <Button variant="ghost" onClick={() => void quit()} data-testid="logout" disabled={signingOut}>
             <Icon name="logout"/><span>{signingOut ? '正在退出' : '退出'}</span>

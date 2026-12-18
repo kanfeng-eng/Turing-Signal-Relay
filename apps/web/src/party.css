@@ -1,13 +1,87 @@
-.party-grid { display:grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap:1rem; align-items:start; }
-.party-grid > * { min-width:0; }
-.party-grid input:not([type=checkbox]), .party-toolbar input { box-sizing:border-box; border:1px solid currentColor; border-radius:.45rem; background:transparent; color:inherit; padding:.6rem .7rem; max-width:100%; font:inherit; }
-.party-form { display:grid; gap:.65rem; margin:0 0 .8rem; min-width:0; }
-.party-form label { display:grid; gap:.35rem; font-weight:600; }
-.party-actions, .party-toolbar { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
-.party-list { list-style:none; padding:0; margin:0; overflow-wrap:anywhere; }
-.party-list li { display:grid; padding:.7rem 0; gap:.3rem; border-bottom:1px solid color-mix(in srgb, currentColor 20%, transparent); }
-.party-list li:last-child { border-bottom:0; }
-.party-list code { font-size:.78em; }
-.party-list p { margin:0; }
-.party-grid .party-form input:focus-visible, .party-toolbar input:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-@media (max-width:780px) { .party-grid { grid-template-columns: minmax(0, 1fr); } .party-list button, .party-form button { min-height:44px; } }
+/* Team Roster & Invitations */
+.party-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.party-grid > * {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.party-form {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.party-form:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.party-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.party-actions,
+.party-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.party-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.party-list li {
+  display: grid;
+  padding: 11px 8px;
+  margin: 0 -8px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+
+.party-list li:hover {
+  background: rgba(185, 216, 255, 0.22);
+}
+
+.party-list li:last-child {
+  border-bottom: 0;
+}
+
+.party-list code {
+  font-size: 0.8em;
+}
+
+.party-list p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 780px) {
+  .party-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .party-list button,
+  .party-form button {
+    min-height: 40px;
+  }
+}

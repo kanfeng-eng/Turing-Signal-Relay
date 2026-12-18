@@ -88,7 +88,7 @@ function LoginPage() {
         <p>选定 AI 版本，用每一局的结果检验你的策略。</p>
         <svg className="cover-signal" viewBox="0 0 640 176" width="640" height="176" aria-hidden="true">
           <path d="M0 114H141L170 84L194 114H268L306 38L327 152L366 64L391 114H640" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-          <circle cx="306" cy="38" r="6" fill="#f3d39b"/>
+          <circle cx="306" cy="38" r="6" fill="#5b7cfa"/>
           <circle cx="391" cy="114" r="5" fill="currentColor"/>
         </svg>
       </div>
