@@ -40,6 +40,11 @@ body::after {
   animation-delay: -1.4s;
 }
 
+body:not(:has(.login), [data-page="/Login"])::before,
+body:not(:has(.login), [data-page="/Login"])::after {
+  z-index: 100;
+}
+
 @keyframes landscape-snow {
   to { transform: translate(-176px, 112px) }
 }
