@@ -340,6 +340,59 @@ export type JudgeUserListItem = {
   accessFailedCount: number
 }
 
+export type JudgeServerStatusData = {
+  sampledUtc: string
+  os: string
+  level: 'idle' | 'normal' | 'busy' | 'high'
+  recommendation: string
+  cpu: {
+    logicalCores: number
+    usagePercent: number | null
+    load1: number | null
+    load5: number | null
+    load15: number | null
+    runningProcesses: number | null
+    totalProcesses: number | null
+  }
+  memory: {
+    totalBytes: number | null
+    availableBytes: number | null
+    usedBytes: number | null
+    usedPercent: number | null
+    swapTotalBytes: number | null
+    swapUsedBytes: number | null
+  }
+  disk: {
+    mountPath: string
+    totalBytes: number | null
+    freeBytes: number | null
+    usedBytes: number | null
+    usedPercent: number | null
+  }
+  uptime: {
+    hostUptimeSeconds: number | null
+    processUptimeSeconds: number
+    processWorkingSetBytes: number
+  }
+  contest: {
+    runningMatches: number
+    queuedMatches: number
+    oldestQueuedMatchSeconds: number | null
+    failedMatches24h: number
+    completedMatchesTotal: number
+    matchesLast10m: number
+    matchesLast30m: number
+    matchesLast60m: number
+    compilingSubmissions: number
+    queuedSubmissions: number
+    readySubmissionsTotal: number
+    activeTeams: number
+    archivedTeams: number
+    registrationCount: number | null
+    registrationSyncOk: boolean
+  }
+}
+
 export type JudgeTeamKindBucket = {
   total: number
   completed: number

@@ -12,6 +12,7 @@ import type {
   JudgeUserListItem,
 } from './r4-modules-api'
 import { ActivityHeatmap } from './heatmap'
+import { JudgeServerStatusPanel } from './judge-server-status'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime, kindName } from './ui'
 import './r4-modules.css'
 
@@ -373,6 +374,8 @@ export function JudgeTeamPage({
           </div>
         }
       />
+
+      <JudgeServerStatusPanel session={session} defaultCollapsed={true} />
 
       {listSummary && (
         <div className="r4-hm-kpis" style={{ marginBottom: 14 }}>

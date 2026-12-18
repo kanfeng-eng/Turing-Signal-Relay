@@ -1,6 +1,8 @@
 #nullable enable
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
@@ -17,6 +19,9 @@ internal static class JudgeTeamApi
     private sealed record CachedSeriesSummary(int TeamAHalf, int TeamBHalf, int WinnerTeam, int FaultCount);
 
     private static readonly ConcurrentDictionary<string, CachedSeriesSummary> ScoreCache = new(StringComparer.Ordinal);
+    private static readonly DateTime ProcessStartUtc = DateTime.UtcNow;
+    private static readonly object CpuSampleLock = new();
+    private static (long Total, long Idle, DateTime AtUtc)? LastCpuSample;
 
     internal static void Map(WebApplication app)
     {
@@ -995,6 +1000,305 @@ internal static class JudgeTeamApi
             string fileName = includeArchived ? "teams-all.csv" : "teams-active.csv";
             return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv; charset=utf-8", fileName);
         });
+
+        judge.MapGet("/server-status", async (HttpContext http, ContestDb db, ContestPaths paths) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            var ct = http.RequestAborted;
+            var now = DateTime.UtcNow;
+
+            var cpuUsage = await SampleCpuUsagePercentAsync(ct);
+            var (load1, load5, load15, runProcs, totalProcs) = ReadLoadAvg();
+            var mem = ReadMemoryInfo();
+            var disk = ReadDiskInfo(paths.File("."));
+            double? hostUptimeSeconds = ReadHostUptimeSeconds();
+            int logicalCores = Environment.ProcessorCount;
+
+            int runningMatches = await db.Matches.AsNoTracking().CountAsync(x => x.Status == "running", ct);
+            int queuedMatches = await db.Matches.AsNoTracking().CountAsync(x => x.Status == "queued", ct);
+            int completedMatchesTotal = await db.Matches.AsNoTracking().CountAsync(x => x.Status == "completed", ct);
+            var cutoff24h = now.AddHours(-24);
+            var cutoff60m = now.AddMinutes(-60);
+            var cutoff30m = now.AddMinutes(-30);
+            var cutoff10m = now.AddMinutes(-10);
+
+            int failedMatches24h = await db.Matches.AsNoTracking()
+                .CountAsync(x => x.Status == "failed" && x.CreatedUtc >= cutoff24h, ct);
+            int matchesLast60m = await db.Matches.AsNoTracking()
+                .CountAsync(x => x.CreatedUtc >= cutoff60m, ct);
+            int matchesLast30m = await db.Matches.AsNoTracking()
+                .CountAsync(x => x.CreatedUtc >= cutoff30m, ct);
+            int matchesLast10m = await db.Matches.AsNoTracking()
+                .CountAsync(x => x.CreatedUtc >= cutoff10m, ct);
+
+            DateTime? oldestQueuedMatchUtc = queuedMatches > 0
+                ? await db.Matches.AsNoTracking()
+                    .Where(x => x.Status == "queued")
+                    .OrderBy(x => x.CreatedUtc)
+                    .Select(x => (DateTime?)x.CreatedUtc)
+                    .FirstOrDefaultAsync(ct)
+                : null;
+            int? oldestQueuedMatchSeconds = oldestQueuedMatchUtc.HasValue
+                ? Math.Max(0, (int)(now - DateTime.SpecifyKind(oldestQueuedMatchUtc.Value, DateTimeKind.Utc)).TotalSeconds)
+                : null;
+
+            int compilingSubmissions = await db.Submissions.AsNoTracking().CountAsync(x => x.Status == "compiling", ct);
+            int queuedSubmissions = await db.Submissions.AsNoTracking().CountAsync(x => x.Status == "queued", ct);
+            int readySubmissionsTotal = await db.Submissions.AsNoTracking()
+                .CountAsync(x => x.Status == "ready" && x.ArchivedUtc == null, ct);
+
+            int activeTeams = await db.Teams.AsNoTracking()
+                .CountAsync(x => !x.Disqualified && x.Id != OfficialAiOperations.TeamId, ct);
+            int archivedTeams = await db.Teams.AsNoTracking()
+                .CountAsync(x => x.Disqualified && x.Id != OfficialAiOperations.TeamId, ct);
+
+            var regNames = await LoadRegisteredTeamNamesAsync(ct);
+
+            double loadRatio = load1.HasValue && logicalCores > 0 ? load1.Value / logicalCores : (cpuUsage ?? 0) / 100.0;
+            string level;
+            string recommendation;
+            if (loadRatio >= 1.15 || (mem.UsedPercent ?? 0) >= 92 || (disk.UsedPercent ?? 0) >= 92)
+            {
+                level = "high";
+                recommendation = "高负载/资源紧张，建议暂停后台任务并观察 Worker 队列";
+            }
+            else if (loadRatio >= 0.70 || runningMatches >= 2 || queuedMatches >= 3 || matchesLast10m >= 12)
+            {
+                level = "busy";
+                recommendation = "线上评测繁忙，后台实验建议控制在 1~2 路";
+            }
+            else if (loadRatio >= 0.30 || matchesLast10m >= 3)
+            {
+                level = "normal";
+                recommendation = "运行平稳，后台实验可安全开 2~3 路";
+            }
+            else
+            {
+                level = "idle";
+                recommendation = "服务器空闲，后台实验可安全开 3~4 路";
+            }
+
+            return Results.Ok(new
+            {
+                sampledUtc = now,
+                os = RuntimeInformation.OSDescription,
+                level,
+                recommendation,
+                cpu = new
+                {
+                    logicalCores,
+                    usagePercent = cpuUsage,
+                    load1,
+                    load5,
+                    load15,
+                    runningProcesses = runProcs,
+                    totalProcesses = totalProcs
+                },
+                memory = new
+                {
+                    totalBytes = mem.TotalBytes,
+                    availableBytes = mem.AvailableBytes,
+                    usedBytes = mem.UsedBytes,
+                    usedPercent = mem.UsedPercent,
+                    swapTotalBytes = mem.SwapTotalBytes,
+                    swapUsedBytes = mem.SwapUsedBytes
+                },
+                disk = new
+                {
+                    mountPath = disk.MountPath,
+                    totalBytes = disk.TotalBytes,
+                    freeBytes = disk.FreeBytes,
+                    usedBytes = disk.UsedBytes,
+                    usedPercent = disk.UsedPercent
+                },
+                uptime = new
+                {
+                    hostUptimeSeconds,
+                    processUptimeSeconds = Math.Max(0, (int)(now - ProcessStartUtc).TotalSeconds),
+                    processWorkingSetBytes = Process.GetCurrentProcess().WorkingSet64
+                },
+                contest = new
+                {
+                    runningMatches,
+                    queuedMatches,
+                    oldestQueuedMatchSeconds,
+                    failedMatches24h,
+                    completedMatchesTotal,
+                    matchesLast10m,
+                    matchesLast30m,
+                    matchesLast60m,
+                    compilingSubmissions,
+                    queuedSubmissions,
+                    readySubmissionsTotal,
+                    activeTeams,
+                    archivedTeams,
+                    registrationCount = regNames?.Count,
+                    registrationSyncOk = regNames != null || !ContestProvider.UsePostgres
+                }
+            });
+        });
+    }
+
+    private static (long Total, long Idle)? ReadProcStatCpu()
+    {
+        try
+        {
+            if (!OperatingSystem.IsLinux() || !File.Exists("/proc/stat")) return null;
+            using var reader = new StreamReader("/proc/stat");
+            string? line = reader.ReadLine();
+            if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("cpu ", StringComparison.Ordinal)) return null;
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 5) return null;
+            long total = 0;
+            for (int i = 1; i < parts.Length; i++)
+            {
+                if (long.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out long v))
+                    total += v;
+            }
+            long idle = long.Parse(parts[4], CultureInfo.InvariantCulture);
+            if (parts.Length > 5 && long.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out long iowait))
+                idle += iowait;
+            return (total, idle);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<double?> SampleCpuUsagePercentAsync(CancellationToken ct)
+    {
+        var cur = ReadProcStatCpu();
+        if (cur is null) return null;
+        var now = DateTime.UtcNow;
+        (long Total, long Idle, DateTime AtUtc)? prev;
+        lock (CpuSampleLock)
+        {
+            prev = LastCpuSample;
+        }
+        if (prev is null || (now - prev.Value.AtUtc).TotalSeconds > 30 || (now - prev.Value.AtUtc).TotalMilliseconds < 100)
+        {
+            var first = cur.Value;
+            await Task.Delay(120, ct);
+            var second = ReadProcStatCpu();
+            if (second is null) return null;
+            lock (CpuSampleLock) { LastCpuSample = (second.Value.Total, second.Value.Idle, DateTime.UtcNow); }
+            long dt = second.Value.Total - first.Total;
+            long di = second.Value.Idle - first.Idle;
+            if (dt <= 0) return 0.0;
+            return Math.Round(Math.Clamp((dt - di) * 100.0 / dt, 0.0, 100.0), 1);
+        }
+        lock (CpuSampleLock) { LastCpuSample = (cur.Value.Total, cur.Value.Idle, now); }
+        long dTotal = cur.Value.Total - prev.Value.Total;
+        long dIdle = cur.Value.Idle - prev.Value.Idle;
+        if (dTotal <= 0) return 0.0;
+        return Math.Round(Math.Clamp((dTotal - dIdle) * 100.0 / dTotal, 0.0, 100.0), 1);
+    }
+
+    private static (double? Load1, double? Load5, double? Load15, int? Running, int? Total) ReadLoadAvg()
+    {
+        try
+        {
+            if (!OperatingSystem.IsLinux() || !File.Exists("/proc/loadavg")) return (null, null, null, null, null);
+            string text = File.ReadAllText("/proc/loadavg").Trim();
+            var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            double? l1 = parts.Length > 0 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v1) ? v1 : null;
+            double? l5 = parts.Length > 1 && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var v5) ? v5 : null;
+            double? l15 = parts.Length > 2 && double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var v15) ? v15 : null;
+            int? run = null, tot = null;
+            if (parts.Length > 3 && parts[3].Contains('/'))
+            {
+                var rt = parts[3].Split('/');
+                if (int.TryParse(rt[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int r)) run = r;
+                if (rt.Length > 1 && int.TryParse(rt[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int t)) tot = t;
+            }
+            return (l1, l5, l15, run, tot);
+        }
+        catch
+        {
+            return (null, null, null, null, null);
+        }
+    }
+
+    private sealed record MemorySnapshot(long? TotalBytes, long? AvailableBytes, long? UsedBytes, double? UsedPercent, long? SwapTotalBytes, long? SwapUsedBytes);
+
+    private static MemorySnapshot ReadMemoryInfo()
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux() && File.Exists("/proc/meminfo"))
+            {
+                long? totalKb = null, availKb = null, freeKb = null, swapTotalKb = null, swapFreeKb = null;
+                foreach (var line in File.ReadLines("/proc/meminfo"))
+                {
+                    if (line.StartsWith("MemTotal:", StringComparison.Ordinal)) totalKb = ParseMemKb(line);
+                    else if (line.StartsWith("MemAvailable:", StringComparison.Ordinal)) availKb = ParseMemKb(line);
+                    else if (line.StartsWith("MemFree:", StringComparison.Ordinal)) freeKb = ParseMemKb(line);
+                    else if (line.StartsWith("SwapTotal:", StringComparison.Ordinal)) swapTotalKb = ParseMemKb(line);
+                    else if (line.StartsWith("SwapFree:", StringComparison.Ordinal)) swapFreeKb = ParseMemKb(line);
+                }
+                if (totalKb is > 0)
+                {
+                    long total = totalKb.Value * 1024L;
+                    long avail = (availKb ?? freeKb ?? 0L) * 1024L;
+                    long used = Math.Max(0L, total - avail);
+                    double pct = Math.Round(used * 100.0 / total, 1);
+                    long? swapTot = swapTotalKb.HasValue ? swapTotalKb.Value * 1024L : null;
+                    long? swapUsed = swapTotalKb.HasValue && swapFreeKb.HasValue ? Math.Max(0L, (swapTotalKb.Value - swapFreeKb.Value) * 1024L) : null;
+                    return new MemorySnapshot(total, avail, used, pct, swapTot, swapUsed);
+                }
+            }
+            var gc = GC.GetGCMemoryInfo();
+            if (gc.TotalAvailableMemoryBytes > 0)
+            {
+                long total = gc.TotalAvailableMemoryBytes;
+                long used = Math.Clamp(gc.MemoryLoadBytes, 0L, total);
+                long avail = Math.Max(0L, total - used);
+                return new MemorySnapshot(total, avail, used, Math.Round(used * 100.0 / total, 1), null, null);
+            }
+        }
+        catch { }
+        return new MemorySnapshot(null, null, null, null, null, null);
+    }
+
+    private static long? ParseMemKb(string line)
+    {
+        var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out long kb) ? kb : null;
+    }
+
+    private sealed record DiskSnapshot(string MountPath, long? TotalBytes, long? FreeBytes, long? UsedBytes, double? UsedPercent);
+
+    private static DiskSnapshot ReadDiskInfo(string rootPath)
+    {
+        try
+        {
+            string target = OperatingSystem.IsLinux() ? "/" : (Path.GetPathRoot(rootPath) ?? "/");
+            var drive = new DriveInfo(target);
+            if (drive.IsReady && drive.TotalSize > 0)
+            {
+                long total = drive.TotalSize;
+                long free = drive.AvailableFreeSpace;
+                long used = Math.Max(0L, total - free);
+                return new DiskSnapshot(drive.Name, total, free, used, Math.Round(used * 100.0 / total, 1));
+            }
+        }
+        catch { }
+        return new DiskSnapshot("/", null, null, null, null);
+    }
+
+    private static double? ReadHostUptimeSeconds()
+    {
+        try
+        {
+            if (!OperatingSystem.IsLinux() || !File.Exists("/proc/uptime")) return null;
+            var parts = File.ReadAllText("/proc/uptime").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length > 0 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) ? sec : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private sealed record ArchiveTeamRequest(bool Archived);
