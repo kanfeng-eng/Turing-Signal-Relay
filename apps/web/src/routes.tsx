@@ -88,8 +88,8 @@ function LoginPage() {
       <div className="login-product"><img alt="" src="/relay-mark.svg" width="40" height="40"/><span>图灵杯人工智能程序设计大赛</span></div>
       <div className="login-field"><p className="channel">比赛入口</p><h1 id="welcome-title">电波接力</h1>
         <p>选定 AI 版本，用每一局的结果检验你的策略。</p>
-        <svg className="cover-signal" viewBox="0 0 640 176" width="640" height="176" aria-hidden="true">
-          <path d="M0 114H141L170 84L194 114H268L306 38L327 152L366 64L391 114H640" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+        <svg className="cover-signal" viewBox="0 0 1200 176" width="1200" height="176" aria-hidden="true">
+          <path d="M0 114H141L170 84L194 114H268L306 38L327 152L366 64L391 114H1200" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
           <circle cx="306" cy="38" r="6" fill="#5b7cfa"/>
           <circle cx="391" cy="114" r="5" fill="currentColor"/>
         </svg>

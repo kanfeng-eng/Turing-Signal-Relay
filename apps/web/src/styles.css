@@ -99,10 +99,10 @@ select { max-width: 100%; padding-inline-end: 26px }
 /* Luminous Serene Mist Login Hero */
 .login {
   min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(400px, 1fr);
-  position: relative; isolation: isolate; background: #233945;
+  position: relative; isolation: isolate; overflow-x: clip; background: #233945;
 }
 .login-cover {
-  min-height: 440px; display: grid; grid-template-rows: min-content 1fr min-content; overflow: hidden; gap: 32px;
+  min-height: 440px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: min-content 1fr min-content; gap: 32px;
   padding: clamp(28px, 5vw, 84px); color: #f4f7f8;
 }
 .login::before {
@@ -122,11 +122,11 @@ select { max-width: 100%; padding-inline-end: 26px }
 .login-field .channel { color: #d5e6fa }
 .login-field h1 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); margin: 10px 0; color: #fff }
 .login-field p:not(.channel) { color: #f4f7f8; max-width: 36ch; font-size: 1.05rem }
-.cover-signal { margin-inline-start: calc(-1 * clamp(28px, 5vw, 84px)); width: calc(100% + 2 * clamp(28px, 5vw, 84px)); height: auto; color: #5b7cfa; filter: drop-shadow(0 6px 14px rgba(91, 124, 250, 0.25)) }
+.cover-signal { margin-inline-start: calc(-1 * clamp(28px, 5vw, 84px)); width: 100vw; max-width: none; height: auto; color: #5b7cfa; filter: drop-shadow(0 6px 14px rgba(91, 124, 250, 0.25)) }
 .cover-signal path { stroke-dasharray: 12 6; animation: r4SignalFlow 2.6s linear infinite }
 @keyframes r4SignalFlow { to { stroke-dashoffset: -36 } }
 .cover-footer { color: #f4f7f8; font-size: .9rem; font-weight: 550; transform: translateY(-128px); text-shadow: 0 1px 4px #18252d }
-.login-form-panel { display: grid; align-items: center; justify-items: center; padding: 28px }
+.login-form-panel { position: relative; display: grid; align-items: center; justify-items: center; padding: 28px }
 .login-form-card {
   width: min(100%, 540px); min-height: clamp(490px, 67svh, 700px);
   display: flex; flex-direction: column; justify-content: center;
@@ -380,7 +380,7 @@ pre { margin-top: 14px; max-height: 19rem; overflow: auto; white-space: pre-wrap
   .login { grid-template-columns: minmax(0, 1fr); min-height: 100svh }
   .login-cover { min-height: 240px; gap: 12px; padding: 20px }
   .cover-footer { transform: none }
-  .cover-signal { max-height: 70px; margin-inline-start: -20px; width: calc(100% + 40px) }
+  .cover-signal { margin-inline-start: -20px }
   .cover-footer { display: none }
   .login-field { padding: 4px 0 }
   .login-field h1 { font-size: 2.3rem }
