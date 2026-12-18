@@ -217,6 +217,7 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
     {
         if (note.Length > 200) throw new ArgumentException("版本说明最多200字。");
         if (displayName.Length > 80 || version.Length > 40) throw new ArgumentException("AI名称最多80字，版本最多40字。");
+        SourceScanner.ValidateMetadata(displayName, version);
         using var memory = new MemoryStream();
         byte[] buffer = new byte[8192];
         int count;
@@ -227,7 +228,9 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
         }
         byte[] bytes = memory.ToArray();
         if (bytes.Length == 0 || bytes.Contains((byte)0)) throw new ArgumentException("请上传非空UTF-8源码。");
-        try { new UTF8Encoding(false, true).GetString(bytes); } catch (DecoderFallbackException) { throw new ArgumentException("源码必须使用UTF-8编码。"); }
+        string sourceText;
+        try { sourceText = new UTF8Encoding(false, true).GetString(bytes); } catch (DecoderFallbackException) { throw new ArgumentException("源码必须使用UTF-8编码。"); }
+        SourceScanner.ValidateSubmissionSource(sourceText);
         var scan = SourceScanner.Scan(bytes);
         var submission = new Submission { TeamId = teamId, UploaderUserId = uploaderUserId, DisplayName = displayName.Trim(), Version = version.Trim(), Note = note, SourceHash = scan.SourceHash };
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation);
@@ -237,6 +240,12 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
             throw new ArgumentException("账号已不属于原队伍，请刷新后重试。");
         if (await db.Submissions.CountAsync(x => x.TeamId == teamId && (x.Status == "queued" || x.Status == "compiling"), cancellation) >= 5)
             throw new ArgumentException("本队最多同时保留5个待编译提交。");
+        if (teamId != OfficialAiOperations.TeamId)
+        {
+            var recentCutoff = DateTime.UtcNow.AddMinutes(-1);
+            if (await db.Submissions.CountAsync(x => x.TeamId == teamId && x.CreatedUtc >= recentCutoff, cancellation) >= 6)
+                throw new ArgumentException("提交过于频繁，请 1 分钟后再试。");
+        }
         string directory = paths.File("submissions", submission.Id);
         Directory.CreateDirectory(directory);
         await System.IO.File.WriteAllBytesAsync(Path.Combine(directory, "ai.cpp"), bytes, cancellation);
