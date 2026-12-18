@@ -74,33 +74,33 @@ export function SnowMarch() {
       ctx.restore()
     }
 
-    function drawMountain(width: number, height: number){
+    function drawMountain(width: number, height: number) {
       ctx.save()
-      ctx.scale(width/1000,height/900)
-      const sky=ctx.createLinearGradient(0,0,170,900)
-      sky.addColorStop(0,'#203849')
-      sky.addColorStop(.51,'#657d8d')
-      sky.addColorStop(1,'#d8e3e6')
-      ctx.fillStyle=sky
-      ctx.fillRect(0,0,1000,900)
-      const light=ctx.createRadialGradient(738,274,30,738,274,550)
-      light.addColorStop(0,'#edf2ee90')
-      light.addColorStop(1,'#edf2ee00')
-      ctx.fillStyle=light
-      ctx.fillRect(0,0,1000,900)
-      shape([[0,568],[130,477],[215,522],[359,384],[432,443],[484,388],[555,436],[705,261],[799,381],[838,351],[1000,533],[1000,900],[0,900]],'#879ba9')
-      shape([[440,573],[555,436],[705,261],[763,364],[792,377],[829,428],[761,393],[733,414],[715,353],[688,393],[659,386],[624,452],[595,438],[534,520]],'#e2e9e8')
-      shape([[705,261],[799,381],[838,351],[1000,533],[1000,722],[787,533],[741,452],[769,474],[728,363]],'#697f92')
-      shape([[503,528],[484,388],[432,443],[359,384],[215,522],[343,466],[358,440],[379,471],[420,458]],'#b4c4ce')
-      shape([[0,653],[159,600],[218,637],[362,564],[507,618],[687,510],[816,570],[1000,503],[1000,900],[0,900]],'#607b8d')
-      shape([[362,564],[507,618],[687,510],[816,570],[1000,503],[895,601],[822,613],[731,575],[627,624],[606,600],[523,663]],'#acbec7')
-      const mist=ctx.createLinearGradient(0,535,0,772)
-      mist.addColorStop(0,'#e3edf000');mist.addColorStop(.62,'#e3edf086');mist.addColorStop(1,'#e3edf000')
-      ctx.fillStyle=mist;ctx.fillRect(0,535,1000,240)
-      shape([[0,681],[70,638],[139,584],[190,657],[246,685],[301,767],[367,814],[534,852],[707,877],[1000,882],[1000,900],[0,900]],'#edf2f0')
-      shape([[0,774],[79,671],[139,584],[117,659],[157,699],[121,716],[208,798],[313,860],[409,900],[0,900]],'#a3bac7')
-      shape([[0,843],[79,777],[125,784],[178,809],[241,820],[320,853],[480,881],[668,900],[0,900]],'#d7e3e6')
-      shape([[0,866],[87,839],[173,843],[260,859],[330,879],[521,900],[0,900]],'#f3f5f1')
+      ctx.scale(width / 1000, height / 900)
+      const sky = ctx.createLinearGradient(0, 0, 0, 900)
+      sky.addColorStop(0, '#243d50')
+      sky.addColorStop(.55, '#8298a7')
+      sky.addColorStop(1, '#d5e0e5')
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, 1000, 900)
+
+      // Distant ridge, then the pass framed by two overlapping mountain faces.
+      shape([[0, 463], [95, 398], [159, 433], [225, 350], [314, 468], [407, 430], [523, 546], [0, 625]], '#839aa9')
+      shape([[95, 398], [123, 415], [140, 460], [108, 439], [81, 455], [45, 457]], '#aebfc8')
+      shape([[0, 704], [229, 619], [344, 562], [429, 444], [484, 429], [573, 254], [606, 290], [667, 378], [723, 415], [841, 557], [1000, 604], [1000, 900], [0, 900]], '#657f92')
+      shape([[344, 562], [429, 444], [484, 429], [573, 254], [606, 290], [643, 348], [600, 323], [583, 345], [559, 320], [547, 389], [515, 373], [490, 466], [458, 451], [420, 493], [400, 487]], '#d5e1e7')
+      shape([[573, 254], [606, 290], [667, 378], [723, 415], [841, 557], [748, 542], [671, 499], [632, 428], [598, 399], [583, 345], [600, 323], [619, 338]], '#879eae')
+      shape([[0, 669], [106, 580], [192, 606], [284, 550], [355, 598], [438, 626], [507, 670], [0, 815]], '#8099a9')
+      shape([[0, 669], [106, 580], [192, 606], [284, 550], [355, 598], [298, 589], [269, 599], [226, 610], [181, 645], [155, 621], [106, 626], [53, 663]], '#b8cbd4')
+      shape([[640, 661], [725, 598], [781, 582], [875, 462], [924, 493], [1000, 521], [1000, 900], [680, 900]], '#6f889b')
+      shape([[725, 598], [781, 582], [875, 462], [924, 493], [1000, 521], [950, 534], [910, 517], [878, 523], [859, 507], [823, 566], [798, 561]], '#b7cad5')
+
+      const mist = ctx.createLinearGradient(0, 480, 0, 780)
+      mist.addColorStop(0, '#cfdee600')
+      mist.addColorStop(.59, '#cfdee698')
+      mist.addColorStop(1, '#cfdee600')
+      ctx.fillStyle = mist
+      ctx.fillRect(0, 480, 1000, 300)
       ctx.restore()
     }
 
@@ -130,23 +130,23 @@ export function SnowMarch() {
           bank: (1 - progress) ** 1.5 * 11 * squadScale + 1,
         }
       })
-      const ridge = route.map(({ x, y }, i): [number, number] => [
-        x, y - climb * (.4 + Math.sin(i / 40 * Math.PI) * .13),
-      ])
-      const slope = ctx.createLinearGradient(0, height, distance, height - climb)
-      slope.addColorStop(0, '#d7e3e6')
-      slope.addColorStop(.48, '#adbfca')
-      slope.addColorStop(.77, '#8ca3b1')
-      slope.addColorStop(1, '#8ca3b100')
-      shape([...ridge, [width, height * .91], [width, height], [0, height]], slope)
+      const ridge = route.map(({ x, y }, i): [number, number] => {
+        const rise = 27 * squadScale * (1 - i / 40)
+        return [x, y - rise - climb * .19]
+      })
+      const slope = ctx.createLinearGradient(width * .12, height, distance, height - climb)
+      slope.addColorStop(0, '#cfdee5')
+      slope.addColorStop(.44, '#aec3ce')
+      slope.addColorStop(1, '#8fa8b9')
+      shape([...ridge, [width * .82, height * .84], [width, height * .78],
+        [width, height], [0, height]], slope)
 
-      const lowerBank = route.map(({ x, y, bank }): [number, number] => [x, y + bank * .6])
-      const upperBank = route.map(({ x, y, bank }): [number, number] => [x, y - bank * .55])
-      const packedSnow = ctx.createLinearGradient(0, 0, distance, 0)
-      packedSnow.addColorStop(0, '#607b8d42')
-      packedSnow.addColorStop(.55, '#607b8d37')
-      packedSnow.addColorStop(1, '#607b8d00')
-      shape([...lowerBank, ...upperBank.reverse()], packedSnow)
+      // Snowdrifts share the slope's palette and follow the direction of the pass.
+      shape([[0, height * .96], [width * .19, height * .93], [width * .34, height * .87],
+        [width * .52, height * .81], [width * .37, height * .9], [width * .23, height * .98],
+        [width * .12, height], [0, height]], '#e0e9ee')
+      shape([[width * .53, height], [width * .67, height * .92], [width * .82, height * .88],
+        [width, height * .83], [width, height * .92], [width * .77, height]], '#a3b9c7')
       for (let i = 2; i < route.length - 4; i += 2) {
         const { x, y, bank } = route[i]!
         oval(x, y + (i % 4 === 0 ? 1 : -1) * bank * .24,
