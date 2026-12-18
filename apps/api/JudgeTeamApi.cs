@@ -61,6 +61,7 @@ internal static class JudgeTeamApi
                 ? new Dictionary<string, string>(StringComparer.Ordinal)
                 : await db.Users.AsNoTracking()
                     .Where(x => captainIds.Contains(x.Id))
+                    .Select(x => new { x.Id, x.UserName })
                     .ToDictionaryAsync(x => x.Id, x => x.UserName ?? x.Id[..Math.Min(8, x.Id.Length)], ct);
 
             var latestReadyByTeam = (await db.Submissions.AsNoTracking()

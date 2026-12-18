@@ -49,7 +49,7 @@ public static class ContestProvider
             d => d.Ticks, t => new DateTime(t, DateTimeKind.Utc));
         var lockout = new ValueConverter<DateTimeOffset, string>(
             d => d.ToString("O", CultureInfo.InvariantCulture),
-            s => DateTimeOffset.ParseExact(s, "O", CultureInfo.InvariantCulture, DateTimeStyles.None));
+            s => DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
         foreach (var p in b.Model.GetEntityTypes().SelectMany(x=>x.GetProperties()))
         {
             var type = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
