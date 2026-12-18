@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { createElement, useEffect, useRef } from 'react'
 
 export function SnowMarch() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -12,9 +12,6 @@ export function SnowMarch() {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const started = performance.now()
     const scales = [.55, .62, .58, .65, .57, .61, .54, .6]
-    const flakes = Array.from({ length: 300 }, () => ({
-      x: Math.random(), y: Math.random(), depth: .25 + Math.random() * .75,
-    }))
     let frame = 0
 
     function shape(points: Array<[number, number]>, fill: string){
@@ -227,15 +224,6 @@ export function SnowMarch() {
         walker(x, y, scales[i]! * squadScale * depth, stride, i === scales.length - 1)
       }
       ctx.globalAlpha = 1
-      const gust = elapsed * .126 + Math.sin(elapsed / 1200) * 30
-      for (const flake of flakes) {
-        const wind = gust * flake.depth
-        const x = ((flake.x * width - wind) % width + width) % width
-        const y = (flake.y * height + wind * .37) % height
-        ctx.globalAlpha = .18 + flake.depth * .54
-        line([[x, y], [x + flake.depth * 18, y - flake.depth * 6.7]], '#f2f8ff', .75 + flake.depth * 2.6)
-      }
-      ctx.globalAlpha = 1
       if (!motion.matches) frame = requestAnimationFrame(draw)
     }
 
@@ -254,5 +242,8 @@ export function SnowMarch() {
     }
   }, [])
 
-  return <canvas className="login-snow-march" aria-hidden="true" ref={canvasRef}/>
+  return <>
+    <canvas className="login-snow-march" aria-hidden="true" ref={canvasRef}/>
+    {createElement('relay-snow', { storm: 'true', density: 100, 'aria-hidden': true })}
+  </>
 }

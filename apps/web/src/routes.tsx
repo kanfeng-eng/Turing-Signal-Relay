@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createElement, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { createRootRoute, createRoute, createRouter, Link, Navigate, Outlet, useLocation } from '@tanstack/react-router'
 import { ApiError, failure, gameNumber, login, validId } from './api'
@@ -117,7 +117,10 @@ function LoginPage() {
 }
 const rootRoute = createRootRoute({
   component: () => <SessionProvider><Outlet/></SessionProvider>,
-  notFoundComponent: () => <div className="center-state"><Empty title="这个地址不可用"><Link to="/lobby">返回对战大厅</Link></Empty></div>,
+  notFoundComponent: () => <div className="center-state">
+    {createElement('relay-snow', { 'aria-hidden': true })}
+    <Empty title="这个地址不可用"><Link to="/lobby">返回对战大厅</Link></Empty>
+  </div>,
 })
 const home = createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => <Navigate to="/lobby" replace/> })
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path:'/login', validateSearch: loginSearch, component: LoginPage })

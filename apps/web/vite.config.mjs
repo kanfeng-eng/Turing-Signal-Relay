@@ -19,6 +19,7 @@ export default defineConfig({
     host: '127.0.0.1', port, strictPort: true, proxy,
     fs: { allow: [
       searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),
+      fileURLToPath(new URL('../api/wwwroot/js/snowfall.js', import.meta.url)),
       fileURLToPath(new URL('../api/wwwroot/images/snow-mountains.webp', import.meta.url)),
     ] },
   },

@@ -17,9 +17,11 @@
 <link rel="stylesheet" href="~/css/competition-desk.css" asp-append-version="true">
 <link rel="stylesheet" href="~/css/snow-landscape.css" asp-append-version="true">
 <script src="~/vendor/tabler/1.8.0/tabler.min.js" asp-append-version="true" defer></script>
+<script src="~/js/snowfall.js" asp-append-version="true" defer></script>
 <script src="~/js/platform.js" asp-append-version="true" defer></script>
 </head>
 <body class="@(authenticated ? "platform-app" : "auth-app")" data-page="@pageName" data-user="@username" data-role="@(User.IsInRole("Judge") ? "judge" : "player")">
+<relay-snow aria-hidden="true"></relay-snow>
 <a class="skip-link" href="#main-content">跳到主要内容</a>
 @if (authenticated) {
 <aside class="relay-sidebar" id="main-sidebar">
