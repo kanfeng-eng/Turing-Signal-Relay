@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { matchDetail, readLog } from './api'
-import type { Game, Round, Session } from './api'
+import { apiMatch, matchDetail, readLog } from './api'
+import type { Game, MatchRow, Round, Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { teamFor } from './history'
 import type { Kind } from './history'
@@ -18,16 +18,48 @@ const decisionLabel: Record<string,string> = {
   'urgent-deliveries':'紧急电报', 'participant-fault':'选手故障',
   'decisive-attack':'决胜进攻成功', 'decisive-defense':'决胜防守成功', draw:'历史判定',
 }
-function RoundLog({ session, id, round }: { session: Session; id: string; round: Round }) {
+function RoundLog({ session, id, match, round }: { session: Session; id: string; match: MatchRow; round: Round }) {
   const [show,setShow] = useState(false)
+  const [fullSide, setFullSide] = useState<0 | 1 | null>(null)
+  const isSelfTest = match.kind === 'self-test' && match.teamAId.length > 0 && match.teamAId === match.teamBId && session.teamId === match.teamAId
+  const canReadFull = match.status === 'completed' && (session.isJudge || isSelfTest)
+  const root = apiMatch(id)
+  const redLogUrl = root + '/logs/' + round.game + '/0'
+  const blueLogUrl = root + '/logs/' + round.game + '/1'
+  const fullReplayUrl = root + '/artifacts/replay-' + round.game
+  const activeLogUrl = round.ownSide !== null ? round.ownLogUrl
+    : fullSide === 0 ? redLogUrl : fullSide === 1 ? blueLogUrl : null
   const log = useQuery({
-    queryKey: [...scope(session), 'round-log', id, round.game, round.ownSide, 'own'],
-    enabled: show && round.ownLogUrl !== null,
-    queryFn: ({signal}) => readLog(round.ownLogUrl!,signal)
+    queryKey: [...scope(session), 'round-log', id, round.game, round.ownSide ?? fullSide, round.ownSide !== null ? 'own' : 'full'],
+    enabled: (round.ownSide !== null ? show : fullSide !== null) && activeLogUrl !== null,
+    queryFn: ({signal}) => readLog(activeLogUrl!, signal),
   })
   useExpireOnUnauthorized(log.error)
-  return <Panel title="本局日志与下载" caption="本队下载按本局阵营授权，不包含对手私有记录。">
-    {round.ownSide === null ? <p className="muted">本局没有单一的本队阵营，未显示本方下载入口。</p>
+  const caption = canReadFull
+    ? (isSelfTest ? '队内自测可查看并下载红蓝双方日志与完整回放。' : '裁判可查看并下载红蓝双方日志与完整回放。')
+    : '本队下载按本局阵营授权，不包含对手私有记录。'
+  return <Panel title="本局日志与下载" caption={caption}>
+    {round.ownSide === null ? (canReadFull ? <>
+      <div className="log-actions">
+        <Button data-testid="load-red-log" variant={fullSide === 0 ? 'primary' : 'secondary'} onClick={() => { if (fullSide === 0) void log.refetch(); else setFullSide(0) }}>
+          <Icon name="radio"/>读取红方日志（{round.redSeat} 方）
+        </Button>
+        <a data-testid="download-red-log" className="button button-secondary" href={redLogUrl}
+          download={'game-' + round.game + '-red-' + round.redSeat + '.stderr.txt'}><Icon name="download"/>下载红方日志</a>
+        <Button data-testid="load-blue-log" variant={fullSide === 1 ? 'primary' : 'secondary'} onClick={() => { if (fullSide === 1) void log.refetch(); else setFullSide(1) }}>
+          <Icon name="radio"/>读取蓝方日志（{round.blueSeat} 方）
+        </Button>
+        <a data-testid="download-blue-log" className="button button-secondary" href={blueLogUrl}
+          download={'game-' + round.game + '-blue-' + round.blueSeat + '.stderr.txt'}><Icon name="download"/>下载蓝方日志</a>
+        <a data-testid="download-full-replay" className="button button-secondary" href={fullReplayUrl}
+          download={'replay-' + round.game + '.json'}><Icon name="download"/>下载本局完整回放 JSON</a>
+      </div>
+      {fullSide !== null && (log.isPending ? <Pending>正在读取本局日志…</Pending>
+        : log.isError ? <ErrorNotice error={log.error} retry={() => void log.refetch()}/>
+        : <pre data-testid="side-log" tabIndex={0} aria-label={fullSide === 0 ? '红方日志' : '蓝方日志'}>{log.data || '本局日志为空。'}</pre>)}
+    </> : (session.isJudge || isSelfTest) && match.status !== 'completed'
+      ? <p className="muted">比赛完成后可读取双方日志与完整回放。</p>
+      : <p className="muted">本局没有单一的本队阵营，未显示本方下载入口。</p>)
       : <>
         <p data-testid="own-side" className={'own-side ' + (round.ownSide === 0 ? 'red' : 'blue')}>
           <span className="side-shape" aria-hidden="true"/>{'本队：' + (round.ownSide === 0 ? '红方' : '蓝方')}
@@ -124,7 +156,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
                   <output>{formatScore(total)}</output></div>)}
             </div>
           </Panel>
-          <RoundLog session={session} id={id} round={round}/>
+          <RoundLog session={session} id={id} match={match} round={round}/>
         </div>
       </div>
     </>}
