@@ -134,16 +134,19 @@ select { max-width: 100%; padding-inline-end: 26px }
 .cover-footer { color: #f4f7f8; font-size: .9rem; font-weight: 550; transform: translateY(-128px); text-shadow: 0 1px 4px #18252d }
 .login-form-panel { display: grid; align-items: center; justify-items: center; padding: 28px }
 .login-form-card {
-  width: min(100%, 400px); background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(20px);
+  width: min(100%, 540px); min-height: clamp(490px, 67svh, 700px);
+  display: flex; flex-direction: column; justify-content: center;
+  background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.92); border-top: 3px solid #6b7ff7;
-  border-radius: 18px; padding: clamp(24px, 4vw, 38px); box-shadow: 0 22px 50px -18px rgba(82, 96, 156, 0.24);
+  border-radius: 18px; padding: clamp(26px, 4vw, 58px); box-shadow: 0 22px 50px -18px rgba(82, 96, 156, 0.24);
 }
-.login-form-card h2 { font-size: 1.45rem; margin: 8px 0 4px }
-.login-form { display: grid; gap: 8px; margin-top: 20px }
-.login-form label { font-weight: 650; font-size: .92rem }
-.login-form label:not(:first-child) { margin-top: 6px }
-.login-form .button { margin-top: 12px; min-height: 40px; justify-content: space-between }
-.login-form-card > p.muted:last-child { margin-top: 16px; font-size: .9rem }
+.login-form-card h2 { font-size: clamp(1.6rem, 2vw, 2.15rem); margin: 10px 0 6px }
+.login-form { display: grid; gap: 10px; margin-top: 30px }
+.login-form label { font-weight: 650; font-size: 1rem }
+.login-form label:not(:first-child) { margin-top: 10px }
+.login-form input, .login-form .button { min-height: 54px; font-size: 1rem }
+.login-form .button { margin-top: 16px; justify-content: space-between }
+.login-form-card > p.muted:last-child { margin-top: 22px; font-size: .95rem }
 
 /* Frosted Milk-Glass Workspace Shell */
 .workspace { min-height: 100svh; display: grid; grid-template-columns: 236px minmax(0, 1fr) }
@@ -388,7 +391,9 @@ pre { margin-top: 14px; max-height: 19rem; overflow: auto; white-space: pre-wrap
   .login-field { padding: 4px 0 }
   .login-field h1 { font-size: 2.3rem }
   .login-form-panel { align-items: start; padding: 16px 16px 120px }
-  .login-form-card { width: 100% }
+  .login-form-card { min-height: auto }
+  .login-form { margin-top: 20px }
+  .login-form input, .login-form .button { min-height: 46px }
   .panel-head, .panel-body { padding: 14px }
   .match-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(100%); white-space: nowrap }
   .match-table, .match-table tbody { display: block }
