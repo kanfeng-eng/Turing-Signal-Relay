@@ -103,15 +103,15 @@ select { max-width: 100%; padding-inline-end: 26px }
 .center-state { margin: 12vh auto; max-width: min(30rem, 92vw) }
 
 /* Luminous Serene Mist Login Hero */
-.login { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(400px, 1fr) }
+.login {
+  min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(400px, 1fr);
+  position: relative; isolation: isolate; background: #233945;
+}
 .login-cover {
   min-height: 440px; display: grid; grid-template-rows: min-content 1fr min-content; overflow: hidden; gap: 32px;
   padding: clamp(28px, 5vw, 84px); color: #f4f7f8;
-  background: #233945;
-  border-right: 1px solid rgba(255, 255, 255, 0.72);
-  position: relative; isolation: isolate;
 }
-.login-cover::before {
+.login::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse at 8% 36%, #102536df, #10253668 42%, transparent 69%);
 }
@@ -382,12 +382,12 @@ pre { margin-top: 14px; max-height: 19rem; overflow: auto; white-space: pre-wrap
   .account-name { max-width: min(30vw, 16ch) }
   .login { grid-template-columns: minmax(0, 1fr); min-height: 100svh }
   .login-cover { min-height: 240px; gap: 12px; padding: 20px }
-  .cover-footer { transform: translateY(-37px) }
+  .cover-footer { transform: none }
   .cover-signal { max-height: 70px; margin-inline-start: -20px; width: calc(100% + 40px) }
   .cover-footer { display: none }
   .login-field { padding: 4px 0 }
   .login-field h1 { font-size: 2.3rem }
-  .login-form-panel { align-items: start; padding: 16px }
+  .login-form-panel { align-items: start; padding: 16px 16px 120px }
   .login-form-card { width: 100% }
   .panel-head, .panel-body { padding: 14px }
   .match-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(100%); white-space: nowrap }
