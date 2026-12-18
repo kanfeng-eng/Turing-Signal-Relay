@@ -125,18 +125,28 @@ export function SnowMarch() {
         const progress = i / 40
         return {
           x: -48 * squadScale + (distance + 48 * squadScale) * progress,
-          y: height - 14 * squadScale - climb * (.78 * progress ** 1.55 + .22 * progress),
-          bank: (1 - progress) ** 1.5 * 16 * squadScale + 1,
+          y: height - 14 * squadScale - climb * (.78 * progress ** 1.55 + .22 * progress)
+            + Math.sin(progress * Math.PI * 2) * climb * .055,
+          bank: (1 - progress) ** 1.5 * 11 * squadScale + 1,
         }
       })
-      const nearEdge = route.map(({ x, y, bank }): [number, number] => [x, y + bank])
-      const farEdge = route.map(({ x, y, bank }): [number, number] => [x, y - bank])
-      const trail = ctx.createLinearGradient(0, height, distance, height - climb)
-      trail.addColorStop(0, '#cad9df')
-      trail.addColorStop(.4, '#dfe8ea')
-      trail.addColorStop(.8, '#e1ebec')
-      trail.addColorStop(1, '#e1ebec00')
-      shape([...nearEdge, ...farEdge.reverse()], trail)
+      const ridge = route.map(({ x, y }, i): [number, number] => [
+        x, y - climb * (.4 + Math.sin(i / 40 * Math.PI) * .13),
+      ])
+      const slope = ctx.createLinearGradient(0, height, distance, height - climb)
+      slope.addColorStop(0, '#d7e3e6')
+      slope.addColorStop(.48, '#adbfca')
+      slope.addColorStop(.77, '#8ca3b1')
+      slope.addColorStop(1, '#8ca3b100')
+      shape([...ridge, [width, height * .91], [width, height], [0, height]], slope)
+
+      const lowerBank = route.map(({ x, y, bank }): [number, number] => [x, y + bank * .6])
+      const upperBank = route.map(({ x, y, bank }): [number, number] => [x, y - bank * .55])
+      const packedSnow = ctx.createLinearGradient(0, 0, distance, 0)
+      packedSnow.addColorStop(0, '#607b8d42')
+      packedSnow.addColorStop(.55, '#607b8d37')
+      packedSnow.addColorStop(1, '#607b8d00')
+      shape([...lowerBank, ...upperBank.reverse()], packedSnow)
       for (let i = 2; i < route.length - 4; i += 2) {
         const { x, y, bank } = route[i]!
         oval(x, y + (i % 4 === 0 ? 1 : -1) * bank * .24,
