@@ -1,39 +1,7 @@
-using System.Buffers.Binary;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using TuringSignalRelay.Evaluation;
 
 namespace TuringSignalRelay.Worker;
-
-internal sealed class MaskedSeedAiJson(IRelayAiJson inner) : IRelayAiJson
-{
-    public string Initialization(RelayAiInit value)
-    {
-        var masked = value.config.Copy();
-        masked.seed = DerivePublicSeed(value.config.seed);
-        return inner.Initialization(new RelayAiInit
-        {
-            type = value.type,
-            protocolVersion = value.protocolVersion,
-            side = value.side,
-            config = masked,
-            map = value.map,
-        });
-    }
-
-    public string Frame(RelayObservation value) => inner.Frame(value);
-    public RelayAiReady Ready(string text) => inner.Ready(text);
-    public RelayCommandBatch Commands(string text) => inner.Commands(text);
-
-    internal static int DerivePublicSeed(int seed)
-    {
-        string salt = Environment.GetEnvironmentVariable("TSR_AI_SEED_SALT") ?? "tsr-public-ai-seed-v1";
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{salt}:{seed}"));
-        int value = BinaryPrimitives.ReadInt32LittleEndian(hash) & 0x7fffffff;
-        return value == 0 ? 1 : value;
-    }
-}
 
 internal sealed class AtomicEvaluation(ContestDb db,ContestPaths paths,SandboxClient sandbox)
 {

@@ -215,6 +215,7 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             fromDisplayName = versions.GetValueOrDefault(item.FromSubmissionId)?.DisplayName ?? "",
             fromVersion = versions.GetValueOrDefault(item.FromSubmissionId)?.Version ?? "",
             status = Status(item.Status, item.ExpiresUtc), createdUtc = Utc(item.CreatedUtc), expiresUtc = Utc(item.ExpiresUtc), matchId = item.MatchId,
+            requestedSeed = item.RequestedSeed,
             requiredOwnSubmissionId = item.ToTeamId == team?.Id &&
                 Pending(item.Status, item.ExpiresUtc) ? item.ToSubmissionId : null,
             canRespond = canPractice && item.ToTeamId == team?.Id &&
@@ -273,16 +274,16 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
         }
         if (match.Kind == "practice" && opponent != team.Id && opponent != OfficialAiOperations.TeamId)
         {
-            if (reuseSeed) throw new ArgumentException("跨队约战需经对方确认，暂不支持锁定原场种子；请取消“复用本场种子”后发起。");
             string? requiredTarget = chosenOwn == originalOwn ? originalOther : null;
-            var invitation = await InviteMatchAsync(userId, opponent, chosenOwn, cancellation, requiredTargetSubmissionId: requiredTarget);
-            return new { invitationId = invitation.Id, lockedOpponentVersion = requiredTarget != null };
+            var invitation = await InviteMatchAsync(userId, opponent, chosenOwn, cancellation,
+                requiredTargetSubmissionId: requiredTarget, requestedSeed: chosenSeed);
+            return new { invitationId = invitation.Id, lockedOpponentVersion = requiredTarget != null, requestedSeed = invitation.RequestedSeed };
         }
         throw new ArgumentException("该比赛不支持重赛；正式赛仍由裁判通过原有入口安排。");
     }
 
     public async Task<MatchInvitation> InviteMatchAsync(string userId, string targetTeamId, string submissionId, CancellationToken cancellation,
-        string? requiredTargetSubmissionId = null)
+        string? requiredTargetSubmissionId = null, int? requestedSeed = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellation);
         var team = await MemberTeamAsync(userId, null, cancellation);
@@ -304,8 +305,9 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             x.Status == "pending" && x.ExpiresUtc > now, cancellation);
         if (existing is not null)
         {
-            if (requiredTargetSubmissionId != null && existing.SenderUserId == userId && existing.RecipientUserId == recipient &&
-                existing.FromSubmissionId == submissionId && existing.ToSubmissionId == requiredTargetSubmissionId)
+            if ((requiredTargetSubmissionId != null || requestedSeed != null) && existing.SenderUserId == userId && existing.RecipientUserId == recipient &&
+                existing.FromSubmissionId == submissionId && existing.ToSubmissionId == requiredTargetSubmissionId &&
+                existing.RequestedSeed == requestedSeed)
                 return existing;
             throw new ArgumentException("已向该队发送待回应邀请。");
         }
@@ -313,7 +315,7 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             if (await ActiveInvitations(identifier, now).CountAsync(cancellation) >= PendingInvitationLimit)
                 throw new ArgumentException(identifier == team.Id ? "本队待应答约战邀请已满（上限 5 条）；可撤回已发邀请或处理收到的邀请。" : "对方队伍待应答约战邀请已满，请稍后重试或选择其他队伍。");
         var invitation = new MatchInvitation { FromTeamId = team.Id, ToTeamId = target.Id, FromSubmissionId = submissionId,
-            ToSubmissionId = requiredTargetSubmissionId, SenderUserId = userId, RecipientUserId = recipient };
+            ToSubmissionId = requiredTargetSubmissionId, RequestedSeed = requestedSeed, SenderUserId = userId, RecipientUserId = recipient };
         db.MatchInvitations.Add(invitation);
         await db.SaveChangesAsync(cancellation);
         await transaction.CommitAsync(cancellation);
@@ -340,7 +342,7 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             await AvailableTeamAsync(invitation.FromTeamId, cancellation);
             await ReadySubmissionAsync(invitation.FromSubmissionId, invitation.FromTeamId, cancellation);
             await ReadySubmissionAsync(submissionId ?? "", invitation.ToTeamId, cancellation);
-            var match = await contests.CreateMatchAsync(invitation.FromSubmissionId, submissionId!, null, invitation.Id, "practice", cancellation);
+            var match = await contests.CreateMatchAsync(invitation.FromSubmissionId, submissionId!, invitation.RequestedSeed, invitation.Id, "practice", cancellation);
             invitation.ToSubmissionId = submissionId;
             invitation.MatchId = match.Id;
         }

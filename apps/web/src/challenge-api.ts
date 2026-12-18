@@ -1,5 +1,5 @@
 import { ApiError, validId } from './api'
-export type Item = {id:string; fromTeamName:string; toTeamName:string; fromDisplayName:string; fromVersion:string; status:string; expiresUtc:string; matchId?:string; requiredOwnSubmissionId?:string; canRespond:boolean; canCancel:boolean}
+export type Item = {id:string; fromTeamName:string; toTeamName:string; fromDisplayName:string; fromVersion:string; status:string; expiresUtc:string; matchId?:string; requestedSeed?:number|null; requiredOwnSubmissionId?:string; canRespond:boolean; canCancel:boolean}
 export type Mail = {pendingInvitationCount?:number; pendingInvitationLimit?:number; canPractice:boolean; canQueuePractice:boolean; activePracticeMatchCount:number; practiceQueueLimit:number; incomingPage:number; incomingPages:number; playedPage:number; playedPages:number; incomingPendingCount:number; incoming:Item[]; outgoing:Item[]; legacyIncoming:Item[]; legacyOutgoing:Item[]; played:{id:string; teamAVersionLabel:string; teamBVersionLabel:string; status:string}[]}
 export type Team = {id:string; name:string; captainUsername:string; readySubmissions:{id:string}[]}
 export type Opponent = {id:string; displayName:string; version:string; description:string}

@@ -43,6 +43,7 @@ public sealed class MatchInvitation
     [System.Text.Json.Serialization.JsonIgnore] public string? RecipientUserId { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string? ResponderUserId { get; set; }
     public string? ToSubmissionId { get; set; }
+    public int? RequestedSeed { get; set; }
     public string? MatchId { get; set; }
     public string Status { get; set; } = "pending";
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;

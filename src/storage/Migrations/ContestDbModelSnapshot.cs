@@ -353,6 +353,9 @@ namespace Evaluation.Migrations
                     b.Property<string>("MatchId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("RequestedSeed")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");

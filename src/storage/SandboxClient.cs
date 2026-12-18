@@ -1,5 +1,7 @@
 #nullable enable
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -84,4 +86,33 @@ public sealed class ServerAiJson : IRelayAiJson
     public string Frame(RelayObservation value) => JsonSerializer.Serialize(value, Strict);
     public RelayAiReady Ready(string text) => JsonSerializer.Deserialize<RelayAiReady>(text, Strict)!;
     public RelayCommandBatch Commands(string text) => JsonSerializer.Deserialize<RelayCommandBatch>(text, Strict)!;
+}
+
+public sealed class MaskedSeedAiJson(IRelayAiJson inner) : IRelayAiJson
+{
+    public string Initialization(RelayAiInit value)
+    {
+        var masked = value.config.Copy();
+        masked.seed = DerivePublicSeed(value.config.seed);
+        return inner.Initialization(new RelayAiInit
+        {
+            type = value.type,
+            protocolVersion = value.protocolVersion,
+            side = value.side,
+            config = masked,
+            map = value.map,
+        });
+    }
+
+    public string Frame(RelayObservation value) => inner.Frame(value);
+    public RelayAiReady Ready(string text) => inner.Ready(text);
+    public RelayCommandBatch Commands(string text) => inner.Commands(text);
+
+    public static int DerivePublicSeed(int seed)
+    {
+        string salt = Environment.GetEnvironmentVariable("TSR_AI_SEED_SALT") ?? "tsr-public-ai-seed-v1";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{salt}:{seed}"));
+        int value = BinaryPrimitives.ReadInt32LittleEndian(hash) & 0x7fffffff;
+        return value == 0 ? 1 : value;
+    }
 }

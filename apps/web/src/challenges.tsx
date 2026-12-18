@@ -62,6 +62,7 @@ export function ChallengesPage({session}:{session:Session}) {
   const cards=(items:Item[], incoming:boolean)=>items.length?<ul className="challenge-list">{items.map(i=><li key={i.id}>
     <strong>{(incoming?i.fromTeamName:i.toTeamName)||'队伍名称未记录'}</strong><span>{labels[i.status]??i.status} · 截止 {formatTime(i.expiresUtc)}</span>
     <span>发起版本：{i.fromDisplayName||'旧版本'} {i.fromVersion}</span>
+    {typeof i.requestedSeed==='number'&&<span>锁定原场种子：{i.requestedSeed}（同种子复测）</span>}
     {matchUrl(i.matchId)&&<a className="plain-link" href={matchUrl(i.matchId)}>查看比赛</a>}
     <div className="challenge-actions">
       {incoming&&i.canRespond&&<><Button disabled={busy||!mail.data?.canQueuePractice} onClick={()=>{setQuestion(undefined);setReply(i);setChoice('')}}>选版并接受</Button><Button disabled={busy} onClick={()=>{setReply(undefined);setQuestion({item:i,action:'decline'})}}>拒绝</Button></>}

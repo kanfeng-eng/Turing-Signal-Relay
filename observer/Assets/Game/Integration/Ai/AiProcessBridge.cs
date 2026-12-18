@@ -21,6 +21,8 @@ namespace TuringSignalRelay
         private readonly Task stderrPump;
         private readonly MemoryStream diagnostics = new MemoryStream();
         private bool disposed;
+        private double lastAccountedCpu;
+        private bool hasAccountedCpu;
         private readonly string resourceDirectory;
         private readonly Action stopSandbox;
         public long ObservedPeakBytes { get; private set; }
@@ -50,22 +52,37 @@ namespace TuringSignalRelay
             byte[] payload = Encoding.UTF8.GetBytes(json + "\n");
             if (payload.Length > MaximumFrameBytes) throw new ArgumentException("Input frame too large.");
             var clock = Stopwatch.StartNew();
-            double cpu = CpuMilliseconds();
+            double cpu = hasAccountedCpu && expectedTick >= 0 ? lastAccountedCpu : CpuMilliseconds();
             // A timed-out write/read is retained so late replies can be drained without concurrent pipe reads.
-            if (pendingWrite != null && !await FinishBefore(pendingWrite, clock, wallMilliseconds, cancellation)) return null;
+            if (pendingWrite != null && !await FinishBefore(pendingWrite, clock, wallMilliseconds, cancellation))
+            {
+                lastAccountedCpu = CpuMilliseconds(); hasAccountedCpu = true;
+                return null;
+            }
             pendingWrite = process.StandardInput.BaseStream.WriteAsync(payload, 0, payload.Length, cancellation);
-            if (!await FinishBefore(pendingWrite, clock, wallMilliseconds, cancellation)) return null;
+            if (!await FinishBefore(pendingWrite, clock, wallMilliseconds, cancellation))
+            {
+                lastAccountedCpu = CpuMilliseconds(); hasAccountedCpu = true;
+                return null;
+            }
             pendingWrite = null;
             while (true)
             {
                 if (pendingRead == null) pendingRead = ReadReply();
-                if (!await FinishBefore(pendingRead, clock, wallMilliseconds, cancellation)) return null;
+                if (!await FinishBefore(pendingRead, clock, wallMilliseconds, cancellation))
+                {
+                    lastAccountedCpu = CpuMilliseconds(); hasAccountedCpu = true;
+                    return null;
+                }
                 string reply = await pendingRead;
                 pendingRead = null;
                 int tick = expectedTick < 0 ? expectedTick : replyTick(reply);
                 if (tick > expectedTick) throw new InvalidDataException("AI replied for a future tick.");
                 if (tick < expectedTick) continue;
-                LastCpuMilliseconds = Math.Max(0, CpuMilliseconds() - cpu);
+                double nowCpu = CpuMilliseconds();
+                LastCpuMilliseconds = Math.Max(0, nowCpu - cpu);
+                lastAccountedCpu = nowCpu;
+                hasAccountedCpu = true;
                 process.Refresh();
                 ObservedPeakBytes = Math.Max(ObservedPeakBytes, Math.Max(process.WorkingSet64, process.PeakWorkingSet64));
                 if (resourceDirectory != null) ObservedPeakBytes = long.Parse(File.ReadAllText(Path.Combine(resourceDirectory, "memory.peak")).Trim(), CultureInfo.InvariantCulture);

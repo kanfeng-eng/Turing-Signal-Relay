@@ -75,15 +75,17 @@ export function RematchDialog({
     }
   }, [match, readyVersions, ownId, secondId])
 
-  const canReuseSeed = match ? (match.kind === 'self-test' || match.kind === 'official-ai') && match.seed !== null : false
+  const canReuseSeed = match
+    ? (match.kind === 'self-test' || match.kind === 'official-ai' || match.kind === 'practice') && match.seed !== null
+    : false
   const changedOwn = Boolean(ownId && ownId !== originalOwnId)
 
   const modeHint = !match
     ? ''
     : match.kind === 'practice'
       ? changedOwn
-        ? '你已切换为本队新版本：将向对方队长发送新的普通约战邀请，对方接受时可自由选择版本。'
-        : '保持原场版本：将向对方队长发送原版本重赛邀请，对方仅可用原场版本接受。'
+        ? `你已切换为本队新版本：将向对方发送新的普通约战邀请，对方接受时可自由选择版本；${reuseSeed ? `并在邀请中明示锁定原场种子 ${match.seed}，经对方同意后按同种子复测。` : '接受后由平台生成新的随机种子。'}`
+        : `保持原场版本：将向对方发送原版本重赛邀请，对方仅可用原场版本接受；${reuseSeed ? `并在邀请中明示锁定原场种子 ${match.seed}，经对方同意后按同种子复测。` : '接受后由平台生成新的随机种子。'}`
       : match.kind === 'official-ai'
         ? `${changedOwn ? '已切换本队新版本' : '保持原场本队版本'}挑战同一官方对手；${reuseSeed ? `将复用原场种子 ${match.seed} 进行控制变量对照。` : '将抽取新的随机种子。'}`
         : reuseSeed
@@ -93,7 +95,9 @@ export function RematchDialog({
   const submitLabel = !match
     ? '发起再赛'
     : match.kind === 'practice'
-      ? '发送重赛邀请'
+      ? reuseSeed
+        ? '发送同种子重赛邀请'
+        : '发送重赛邀请'
       : reuseSeed
         ? '同种子复测'
         : '发起再赛'
@@ -193,8 +197,10 @@ export function RematchDialog({
             </label>
             <small className="muted">
               {canReuseSeed
-                ? '勾选后将保持完全相同的平报、密报与广播刷新点，便于控制变量排查分数差异。'
-                : '跨队约战需经对方确认后由平台生成新随机种子，暂不支持锁定原场种子。'}
+                ? match.kind === 'practice'
+                  ? '勾选后将在约战邀请中向对方明示锁定原场种子，对方确认接受后按同一随机种子复测（AI 进程仍仅接收脱敏种子）。'
+                  : '勾选后将保持完全相同的平报、密报与广播刷新点，便于控制变量排查分数差异。'
+                : '当前记录暂无可复用的原场种子，将由平台生成新的随机种子。'}
             </small>
           </div>
 

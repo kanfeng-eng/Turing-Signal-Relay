@@ -111,7 +111,7 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             {
                 foreach (var item in ordered) runs.Add(await sandbox.PrepareAsync(item.Id, directory, deadline.Token));
                 var builder = new ObserverSnapshotBuilder(gameConfig, gameMap);
-                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), new ServerAiJson(), true,
+                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), new MaskedSeedAiJson(new ServerAiJson()), true,
                     deadline.Token, bridgeFactory: side => runs[side].Bridge(), capture: engine => {
                         ContestJson.Write(Path.Combine(directory, "snapshot.json"), new ObserverSnapshotResponse { protocolVersion = 1,
                             tick = engine.Tick, status = engine.Completed ? "completed" : "running", snapshot = builder.Create(engine.GetSnapshot()) });

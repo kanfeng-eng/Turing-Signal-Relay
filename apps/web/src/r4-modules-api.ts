@@ -265,5 +265,6 @@ export type RematchResponse = {
   matchId?: string
   invitationId?: string
   seed?: number
+  requestedSeed?: number | null
   lockedOpponentVersion?: boolean
 }
