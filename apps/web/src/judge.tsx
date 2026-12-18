@@ -86,7 +86,7 @@ export function JudgePage({session}:{session:Session}) {
       channel="赛事管理"
       title="裁判工作台"
       detail="正式排期使用北京时间；提交前核对参赛版本和时段。"
-      right={<Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍档案</Link>}
+      right={<Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍与账号管理</Link>}
     />
     {notice && <p role="status" className="notice">{notice}</p>}
     {action.error && <p role="alert" className="notice notice-error">{partyError(action.error)}</p>}

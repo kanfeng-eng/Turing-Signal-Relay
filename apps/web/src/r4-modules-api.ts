@@ -301,11 +301,43 @@ export type JudgeTeamListItem = {
   name: string
   disqualified: boolean
   isOfficial: boolean
+  captainUsername: string | null
+  inRegistration: boolean | null
   memberCount: number
   submissionCount: number
   readyCount: number
+  latestReadySubmissionId: string | null
+  latestReadyLabel: string | null
   matchCount: number
   latestSubmissionUtc: string | null
+}
+
+export type JudgeTeamListSummary = {
+  totalTeams: number
+  activeTeams: number
+  archivedTeams: number
+  registrationCount: number | null
+  queuedMatches: number
+  runningMatches: number
+  queuedSubmissions: number
+  unassignedUsersCount: number
+}
+
+export type JudgeTeamListResponse = {
+  teams: JudgeTeamListItem[]
+  summary?: JudgeTeamListSummary
+}
+
+export type JudgeUserListItem = {
+  id: string
+  username: string
+  teamId: string | null
+  teamName: string | null
+  teamDisqualified: boolean
+  isCaptain: boolean
+  isLockedOut: boolean
+  lockoutEndUtc: string | null
+  accessFailedCount: number
 }
 
 export type JudgeTeamKindBucket = {
@@ -322,6 +354,7 @@ export type JudgeTeamOverview = {
     name: string
     disqualified: boolean
     isOfficial: boolean
+    inRegistration: boolean | null
     captainUserId: string | null
     captainUsername: string | null
   }
@@ -329,6 +362,9 @@ export type JudgeTeamOverview = {
     id: string
     username: string
     isCaptain: boolean
+    isLockedOut: boolean
+    lockoutEndUtc: string | null
+    accessFailedCount: number
     submissionCount: number
     readyCount: number
   }>

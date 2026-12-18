@@ -2,8 +2,12 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using TuringSignalRelay.Evaluation;
 
 namespace TuringSignalRelay.Platform;
@@ -47,6 +51,23 @@ internal static class JudgeTeamApi
                 })
                 .ToDictionaryAsync(x => x.TeamId, ct);
 
+            var captainIds = teams.Where(x => x.CaptainUserId != null).Select(x => x.CaptainUserId!).Distinct().ToArray();
+            var captainNames = captainIds.Length == 0
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : await db.Users.AsNoTracking()
+                    .Where(x => captainIds.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, x => x.UserName ?? x.Id[..Math.Min(8, x.Id.Length)], ct);
+
+            var latestReadyByTeam = (await db.Submissions.AsNoTracking()
+                .Where(s => s.Status == "ready" && s.ArchivedUtc == null)
+                .OrderByDescending(s => s.CreatedUtc).ThenByDescending(s => s.Id)
+                .Select(s => new { s.TeamId, s.Id, s.DisplayName, s.Version })
+                .ToListAsync(ct))
+                .GroupBy(s => s.TeamId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            var regNames = await LoadRegisteredTeamNamesAsync(ct);
+
             var matchAsA = await db.Matches.AsNoTracking()
                 .GroupBy(x => x.TeamAId)
                 .Select(g => new { TeamId = g.Key, Count = g.Count() })
@@ -58,28 +79,73 @@ internal static class JudgeTeamApi
                 .Select(g => new { TeamId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.TeamId, x => x.Count, ct);
 
+            int queuedMatches = await db.Matches.AsNoTracking().CountAsync(x => x.Status == "queued", ct);
+            int runningMatches = await db.Matches.AsNoTracking().CountAsync(x => x.Status == "running", ct);
+            int queuedSubmissions = await db.Submissions.AsNoTracking().CountAsync(x => x.Status == "queued" || x.Status == "compiling", ct);
+
+            var judgeRoleId = await db.Roles.AsNoTracking()
+                .Where(r => r.Name == "Judge")
+                .Select(r => r.Id)
+                .SingleOrDefaultAsync(ct);
+            var judgeUserIds = judgeRoleId == null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : (await db.UserRoles.AsNoTracking().Where(ur => ur.RoleId == judgeRoleId).Select(ur => ur.UserId).ToListAsync(ct))
+                    .ToHashSet(StringComparer.Ordinal);
+            int unassignedUsersCount = (await db.Users.AsNoTracking()
+                .Where(u => u.TeamId == null)
+                .Select(u => u.Id)
+                .ToListAsync(ct))
+                .Count(id => !judgeUserIds.Contains(id));
+
             var rows = teams.Select(t =>
             {
                 submissionStats.TryGetValue(t.Id, out var ss);
+                latestReadyByTeam.TryGetValue(t.Id, out var lr);
                 int matchCount = matchAsA.GetValueOrDefault(t.Id) + matchAsB.GetValueOrDefault(t.Id);
+                string trimmed = t.Name.Trim();
+                bool? inRegistration = regNames == null ? null : regNames.Contains(trimmed);
+                string? latestReadyLabel = lr == null
+                    ? null
+                    : string.IsNullOrWhiteSpace(lr.Version)
+                        ? (string.IsNullOrWhiteSpace(lr.DisplayName) ? lr.Id[..Math.Min(8, lr.Id.Length)] : lr.DisplayName)
+                        : $"{(string.IsNullOrWhiteSpace(lr.DisplayName) ? "AI" : lr.DisplayName)} {lr.Version}";
                 return new
                 {
                     id = t.Id,
                     name = t.Name,
                     disqualified = t.Disqualified,
                     isOfficial = t.Id == OfficialAiOperations.TeamId,
+                    captainUsername = t.CaptainUserId != null ? captainNames.GetValueOrDefault(t.CaptainUserId) : null,
+                    inRegistration,
                     memberCount = memberCounts.GetValueOrDefault(t.Id),
                     submissionCount = ss?.Total ?? 0,
                     readyCount = ss?.Ready ?? 0,
+                    latestReadySubmissionId = lr?.Id,
+                    latestReadyLabel,
                     matchCount,
                     latestSubmissionUtc = ss != null ? DateTime.SpecifyKind(ss.LatestUtc, DateTimeKind.Utc) : (DateTime?)null
                 };
             }).OrderBy(x => x.isOfficial ? 1 : 0)
+              .ThenBy(x => x.disqualified ? 1 : 0)
               .ThenByDescending(x => x.latestSubmissionUtc ?? DateTime.MinValue)
               .ThenBy(x => x.name, StringComparer.OrdinalIgnoreCase)
               .ToArray();
 
-            return Results.Ok(new { teams = rows });
+            return Results.Ok(new
+            {
+                teams = rows,
+                summary = new
+                {
+                    totalTeams = rows.Length,
+                    activeTeams = rows.Count(x => !x.disqualified && !x.isOfficial),
+                    archivedTeams = rows.Count(x => x.disqualified && !x.isOfficial),
+                    registrationCount = regNames?.Count,
+                    queuedMatches,
+                    runningMatches,
+                    queuedSubmissions,
+                    unassignedUsersCount
+                }
+            });
         });
 
         judge.MapGet("/teams/{teamId}/overview", async (string teamId, HttpContext http, ContestDb db,
@@ -97,7 +163,7 @@ internal static class JudgeTeamApi
                 .Where(x => x.TeamId == teamId)
                 .OrderBy(x => x.Id == team.CaptainUserId ? 0 : 1)
                 .ThenBy(x => x.UserName)
-                .Select(x => new { x.Id, x.UserName })
+                .Select(x => new { x.Id, x.UserName, x.LockoutEnd, x.AccessFailedCount })
                 .ToListAsync(ct);
 
             var uploaderCounts = await db.Submissions.AsNoTracking()
@@ -111,19 +177,27 @@ internal static class JudgeTeamApi
                 })
                 .ToDictionaryAsync(x => x.UserId, ct);
 
+            var nowUtcOffset = DateTimeOffset.UtcNow;
             var memberNameMap = membersRaw.ToDictionary(x => x.Id, x => x.UserName ?? x.Id[..Math.Min(8, x.Id.Length)], StringComparer.Ordinal);
             var members = membersRaw.Select(m =>
             {
                 uploaderCounts.TryGetValue(m.Id, out var uc);
+                bool lockedOut = m.LockoutEnd.HasValue && m.LockoutEnd.Value > nowUtcOffset;
                 return new
                 {
                     id = m.Id,
                     username = m.UserName ?? m.Id[..Math.Min(8, m.Id.Length)],
                     isCaptain = m.Id == team.CaptainUserId,
+                    isLockedOut = lockedOut,
+                    lockoutEndUtc = lockedOut ? m.LockoutEnd!.Value.UtcDateTime : (DateTime?)null,
+                    accessFailedCount = m.AccessFailedCount,
                     submissionCount = uc?.Total ?? 0,
                     readyCount = uc?.Ready ?? 0
                 };
             }).ToArray();
+
+            var regNames = await LoadRegisteredTeamNamesAsync(ct);
+            bool? teamInRegistration = regNames == null ? null : regNames.Contains(team.Name.Trim());
 
             // Member invitations
             var memberInvsRaw = await db.TeamMemberInvitations.AsNoTracking()
@@ -515,6 +589,7 @@ internal static class JudgeTeamApi
                     name = team.Name,
                     disqualified = team.Disqualified,
                     isOfficial = team.Id == OfficialAiOperations.TeamId,
+                    inRegistration = teamInRegistration,
                     captainUserId = team.CaptainUserId,
                     captainUsername = team.CaptainUserId != null
                         ? memberNameMap.GetValueOrDefault(team.CaptainUserId, team.CaptainUserId[..Math.Min(8, team.CaptainUserId.Length)])
@@ -557,6 +632,451 @@ internal static class JudgeTeamApi
                 activity
             });
         });
+
+        judge.MapPost("/teams/{teamId}/archive", async (string teamId, ArchiveTeamRequest req,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            if (string.IsNullOrWhiteSpace(teamId) || teamId.Length > 128)
+                return Results.BadRequest(new { error = "无效的队伍编号。" });
+            if (teamId == OfficialAiOperations.TeamId && req.Archived)
+                return Results.BadRequest(new { error = "官方陪练队不可归档。" });
+
+            var team = await db.Teams.SingleOrDefaultAsync(x => x.Id == teamId, ct);
+            if (team is null) return Results.NotFound(new { error = "未找到该队伍。" });
+
+            team.Disqualified = req.Archived;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { id = team.Id, name = team.Name, disqualified = team.Disqualified });
+        });
+
+        judge.MapPost("/teams/bulk-archive", async (BulkArchiveTeamsRequest req,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            var ids = (req.TeamIds ?? [])
+                .Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= 128 && !(req.Archived && x == OfficialAiOperations.TeamId))
+                .Distinct(StringComparer.Ordinal)
+                .Take(200)
+                .ToArray();
+            if (ids.Length == 0)
+                return Results.BadRequest(new { error = "未选择可操作的队伍。" });
+
+            var targets = await db.Teams.Where(x => ids.Contains(x.Id)).ToListAsync(ct);
+            int changed = 0;
+            foreach (var t in targets)
+            {
+                if (t.Disqualified != req.Archived)
+                {
+                    t.Disqualified = req.Archived;
+                    changed++;
+                }
+            }
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { updatedCount = changed, matchedCount = targets.Count, archived = req.Archived });
+        });
+
+        judge.MapPost("/teams/{teamId}/rename", async (string teamId, RenameTeamRequest req,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            if (teamId == OfficialAiOperations.TeamId)
+                return Results.BadRequest(new { error = "官方陪练队不可改名。" });
+            string newName = (req.Name ?? "").Trim();
+            if (newName.Length is < 1 or > 80)
+                return Results.BadRequest(new { error = "队名须为 1–80 个字符。" });
+
+            var team = await db.Teams.SingleOrDefaultAsync(x => x.Id == teamId, ct);
+            if (team is null) return Results.NotFound(new { error = "未找到该队伍。" });
+
+            bool duplicate = await db.Teams.MatchingName(newName).AnyAsync(x => x.Id != teamId, ct);
+            if (duplicate)
+                return Results.Conflict(new { error = "已有其他队伍使用该队名，请先核对。" });
+
+            team.Name = newName;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException err) when (ContestProvider.IsUniqueViolation(err))
+            {
+                return Results.Conflict(new { error = "已有其他队伍使用该队名。" });
+            }
+            return Results.Ok(new { id = team.Id, name = team.Name });
+        });
+
+        judge.MapPost("/teams/{teamId}/captain", async (string teamId, SetCaptainRequest req,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            var team = await db.Teams.SingleOrDefaultAsync(x => x.Id == teamId, ct);
+            if (team is null) return Results.NotFound(new { error = "未找到该队伍。" });
+            var member = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == req.UserId && x.TeamId == teamId, ct);
+            if (member is null) return Results.BadRequest(new { error = "该账号不是此队伍成员。" });
+
+            team.CaptainUserId = member.Id;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { teamId = team.Id, captainUserId = member.Id, captainUsername = member.UserName });
+        });
+
+        judge.MapPost("/teams/{teamId}/members/add", async (string teamId, AddTeamMemberRequest req,
+            HttpContext http, ContestDb db, UserManager<ContestUser> userManager, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            if (teamId == OfficialAiOperations.TeamId)
+                return Results.BadRequest(new { error = "不可向官方陪练队添加成员。" });
+            string username = (req.Username ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(username))
+                return Results.BadRequest(new { error = "请输入要加入队伍的用户名。" });
+
+            var team = await db.Teams.SingleOrDefaultAsync(x => x.Id == teamId, ct);
+            if (team is null) return Results.NotFound(new { error = "未找到该队伍。" });
+
+            var user = await userManager.FindByNameAsync(username);
+            if (user is null) return Results.NotFound(new { error = $"未找到账号「{username}」。" });
+            if (await userManager.IsInRoleAsync(user, "Judge"))
+                return Results.BadRequest(new { error = "不可将裁判账号加入参赛队伍。" });
+            if (!string.IsNullOrEmpty(user.TeamId))
+                return Results.Conflict(new { error = "该账号已属于其他队伍，请先将其从原队伍移出。" });
+
+            var trackedUser = await db.Users.SingleAsync(x => x.Id == user.Id, ct);
+            trackedUser.TeamId = team.Id;
+            if (string.IsNullOrEmpty(team.CaptainUserId))
+                team.CaptainUserId = trackedUser.Id;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { teamId = team.Id, userId = trackedUser.Id, username = trackedUser.UserName });
+        });
+
+        judge.MapPost("/teams/{teamId}/members/{userId}/remove", async (string teamId, string userId,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            var team = await db.Teams.SingleOrDefaultAsync(x => x.Id == teamId, ct);
+            if (team is null) return Results.NotFound(new { error = "未找到该队伍。" });
+            var member = await db.Users.SingleOrDefaultAsync(x => x.Id == userId && x.TeamId == teamId, ct);
+            if (member is null) return Results.NotFound(new { error = "该账号不在当前队伍中。" });
+
+            member.TeamId = null;
+            if (team.CaptainUserId == member.Id)
+            {
+                var nextCaptain = await db.Users.AsNoTracking()
+                    .Where(x => x.TeamId == teamId && x.Id != member.Id)
+                    .OrderBy(x => x.UserName)
+                    .Select(x => x.Id)
+                    .FirstOrDefaultAsync(ct);
+                team.CaptainUserId = nextCaptain;
+            }
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { teamId = team.Id, removedUserId = userId, captainUserId = team.CaptainUserId });
+        });
+
+        judge.MapGet("/users", async (string? q, string? filter, HttpContext http, ContestDb db) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            var ct = http.RequestAborted;
+            var judgeRoleId = await db.Roles.AsNoTracking()
+                .Where(r => r.Name == "Judge")
+                .Select(r => r.Id)
+                .SingleOrDefaultAsync(ct);
+            var judgeIds = judgeRoleId == null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : (await db.UserRoles.AsNoTracking().Where(ur => ur.RoleId == judgeRoleId).Select(ur => ur.UserId).ToListAsync(ct))
+                    .ToHashSet(StringComparer.Ordinal);
+
+            var allUsers = await db.Users.AsNoTracking()
+                .OrderBy(x => x.UserName)
+                .Select(x => new { x.Id, x.UserName, x.TeamId, x.LockoutEnd, x.AccessFailedCount })
+                .ToListAsync(ct);
+
+            var teamMap = await db.Teams.AsNoTracking()
+                .ToDictionaryAsync(x => x.Id, x => new { x.Name, x.CaptainUserId, x.Disqualified }, ct);
+
+            var nowUtcOffset = DateTimeOffset.UtcNow;
+            string term = (q ?? "").Trim();
+            string mode = (filter ?? "all").Trim().ToLowerInvariant();
+
+            var matched = allUsers
+                .Where(u => !judgeIds.Contains(u.Id))
+                .Select(u =>
+                {
+                    bool hasTeam = u.TeamId != null && teamMap.TryGetValue(u.TeamId, out _);
+                    var teamInfo = hasTeam ? teamMap[u.TeamId!] : null;
+                    bool lockedOut = u.LockoutEnd.HasValue && u.LockoutEnd.Value > nowUtcOffset;
+                    return new
+                    {
+                        id = u.Id,
+                        username = u.UserName ?? u.Id[..Math.Min(8, u.Id.Length)],
+                        teamId = u.TeamId,
+                        teamName = teamInfo?.Name,
+                        teamDisqualified = teamInfo?.Disqualified ?? false,
+                        isCaptain = teamInfo?.CaptainUserId == u.Id,
+                        isLockedOut = lockedOut,
+                        lockoutEndUtc = lockedOut ? u.LockoutEnd!.Value.UtcDateTime : (DateTime?)null,
+                        accessFailedCount = u.AccessFailedCount
+                    };
+                })
+                .Where(u => mode switch
+                {
+                    "unassigned" => u.teamId == null,
+                    "locked" => u.isLockedOut || u.accessFailedCount > 0,
+                    _ => true
+                })
+                .Where(u => term.Length == 0 ||
+                            u.username.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                            (u.teamName != null && u.teamName.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                            u.id.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            return Results.Ok(new
+            {
+                total = matched.Count,
+                users = matched.Take(200).ToArray()
+            });
+        });
+
+        judge.MapPost("/users/{userId}/reset-password", async (string userId, ResetPasswordRequest? req,
+            HttpContext http, UserManager<ContestUser> userManager, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+
+            var user = await userManager.FindByIdAsync(userId);
+            if (user is null) return Results.NotFound(new { error = "未找到该账号。" });
+            if (await userManager.IsInRoleAsync(user, "Judge"))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+            string custom = (req?.Password ?? "").Trim();
+            string newPassword = custom.Length > 0 ? custom : GenerateStrongTemporaryPassword();
+
+            var token = await userManager.GeneratePasswordResetTokenAsync(user);
+            var reset = await userManager.ResetPasswordAsync(user, token, newPassword);
+            if (!reset.Succeeded)
+            {
+                string detail = string.Join("；", reset.Errors.Select(e => e.Description));
+                return Results.BadRequest(new { error = string.IsNullOrWhiteSpace(detail) ? "密码不符合强度要求（至少 12 位，含大小写字母、数字与符号）。" : detail });
+            }
+
+            await userManager.SetLockoutEndDateAsync(user, null);
+            await userManager.ResetAccessFailedCountAsync(user);
+            return Results.Ok(new
+            {
+                userId = user.Id,
+                username = user.UserName ?? user.Id,
+                temporaryPassword = newPassword
+            });
+        });
+
+        judge.MapPost("/users/{userId}/unlock", async (string userId,
+            HttpContext http, UserManager<ContestUser> userManager, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+
+            var user = await userManager.FindByIdAsync(userId);
+            if (user is null) return Results.NotFound(new { error = "未找到该账号。" });
+            if (await userManager.IsInRoleAsync(user, "Judge"))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+            await userManager.SetLockoutEndDateAsync(user, null);
+            await userManager.ResetAccessFailedCountAsync(user);
+            return Results.Ok(new { userId = user.Id, username = user.UserName ?? user.Id, unlocked = true });
+        });
+
+        judge.MapPost("/matches/{matchId}/requeue", async (string matchId,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            var match = await db.Matches.SingleOrDefaultAsync(x => x.Id == matchId, ct);
+            if (match is null) return Results.NotFound(new { error = "未找到该比赛。" });
+            if (!string.Equals(match.Status, "failed", StringComparison.Ordinal))
+                return Results.BadRequest(new { error = "仅失败状态（failed）的比赛允许重新排队。" });
+
+            match.Status = "queued";
+            match.Attempts = 0;
+            match.Diagnostic = "";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { matchId = match.Id, status = match.Status });
+        });
+
+        judge.MapPost("/submissions/{submissionId}/requeue", async (string submissionId,
+            HttpContext http, ContestDb db, IAntiforgery antiforgery) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!await ValidateCsrfAsync(http, antiforgery))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            var ct = http.RequestAborted;
+            var sub = await db.Submissions.SingleOrDefaultAsync(x => x.Id == submissionId, ct);
+            if (sub is null) return Results.NotFound(new { error = "未找到该提交。" });
+            if (!string.Equals(sub.Status, "failed", StringComparison.Ordinal))
+                return Results.BadRequest(new { error = "仅编译失败（failed）的提交允许重新排队编译。" });
+
+            sub.Status = "queued";
+            sub.Attempts = 0;
+            sub.Diagnostic = "";
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { submissionId = sub.Id, status = sub.Status });
+        });
+
+        judge.MapGet("/teams/export.csv", async (string? scope, HttpContext http, ContestDb db) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            var ct = http.RequestAborted;
+            bool includeArchived = string.Equals(scope, "all", StringComparison.OrdinalIgnoreCase);
+            var teams = await db.Teams.AsNoTracking()
+                .Where(t => t.Id != OfficialAiOperations.TeamId && (includeArchived || !t.Disqualified))
+                .OrderBy(t => t.Disqualified ? 1 : 0)
+                .ThenBy(t => t.Name)
+                .ToListAsync(ct);
+
+            var usersByTeam = (await db.Users.AsNoTracking()
+                .Where(u => u.TeamId != null)
+                .Select(u => new { u.Id, u.UserName, u.TeamId })
+                .ToListAsync(ct))
+                .GroupBy(u => u.TeamId!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+            var readySubs = (await db.Submissions.AsNoTracking()
+                .Where(s => s.Status == "ready" && s.ArchivedUtc == null)
+                .OrderByDescending(s => s.CreatedUtc).ThenByDescending(s => s.Id)
+                .Select(s => new { s.TeamId, s.Id, s.DisplayName, s.Version, s.CreatedUtc })
+                .ToListAsync(ct))
+                .GroupBy(s => s.TeamId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+            var regNames = await LoadRegisteredTeamNamesAsync(ct);
+
+            var sb = new StringBuilder();
+            sb.Append('\uFEFF'); // UTF-8 BOM for Excel
+            sb.AppendLine("队名,队伍ID,状态,报名表匹配,队长,成员数,成员列表,可用版本数,最新可用版本,最新可用版本ID");
+            foreach (var t in teams)
+            {
+                usersByTeam.TryGetValue(t.Id, out var mems);
+                readySubs.TryGetValue(t.Id, out var subs);
+                string captain = mems?.FirstOrDefault(m => m.Id == t.CaptainUserId)?.UserName ?? "";
+                string memberList = mems == null ? "" : string.Join(" / ", mems.Select(m => m.UserName ?? m.Id));
+                var latest = subs?.FirstOrDefault();
+                string latestLabel = latest == null ? "" : $"{latest.DisplayName} {latest.Version}".Trim();
+                string regText = regNames == null ? "未知" : (regNames.Contains(t.Name.Trim()) ? "已匹配" : "未在表");
+                sb.AppendLine(string.Join(",",
+                    CsvEscape(t.Name),
+                    CsvEscape(t.Id),
+                    CsvEscape(t.Disqualified ? "已归档" : "活跃"),
+                    CsvEscape(regText),
+                    CsvEscape(captain),
+                    (mems?.Count ?? 0).ToString(CultureInfo.InvariantCulture),
+                    CsvEscape(memberList),
+                    (subs?.Count ?? 0).ToString(CultureInfo.InvariantCulture),
+                    CsvEscape(latestLabel),
+                    CsvEscape(latest?.Id ?? "")));
+            }
+            string fileName = includeArchived ? "teams-all.csv" : "teams-active.csv";
+            return Results.File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv; charset=utf-8", fileName);
+        });
+    }
+
+    private sealed record ArchiveTeamRequest(bool Archived);
+    private sealed record BulkArchiveTeamsRequest(string[]? TeamIds, bool Archived);
+    private sealed record RenameTeamRequest(string? Name);
+    private sealed record SetCaptainRequest(string? UserId);
+    private sealed record AddTeamMemberRequest(string? Username);
+    private sealed record ResetPasswordRequest(string? Password);
+
+    private static async Task<bool> ValidateCsrfAsync(HttpContext http, IAntiforgery antiforgery)
+    {
+        try
+        {
+            await antiforgery.ValidateRequestAsync(http);
+            return true;
+        }
+        catch (AntiforgeryValidationException)
+        {
+            return false;
+        }
+    }
+
+    private static string GenerateStrongTemporaryPassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghijkmnopqrstuvwxyz";
+        const string digits = "23456789";
+        const string symbols = "@#$%&*?!";
+        const string all = upper + lower + digits + symbols;
+
+        Span<char> chars = stackalloc char[14];
+        chars[0] = upper[RandomNumberGenerator.GetInt32(upper.Length)];
+        chars[1] = upper[RandomNumberGenerator.GetInt32(upper.Length)];
+        chars[2] = lower[RandomNumberGenerator.GetInt32(lower.Length)];
+        chars[3] = lower[RandomNumberGenerator.GetInt32(lower.Length)];
+        chars[4] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
+        chars[5] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
+        chars[6] = symbols[RandomNumberGenerator.GetInt32(symbols.Length)];
+        chars[7] = symbols[RandomNumberGenerator.GetInt32(symbols.Length)];
+        for (int i = 8; i < chars.Length; i++)
+            chars[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
+        for (int i = chars.Length - 1; i > 0; i--)
+        {
+            int j = RandomNumberGenerator.GetInt32(i + 1);
+            (chars[i], chars[j]) = (chars[j], chars[i]);
+        }
+        return new string(chars);
+    }
+
+    private static async Task<HashSet<string>?> LoadRegisteredTeamNamesAsync(CancellationToken ct)
+    {
+        if (!ContestProvider.UsePostgres) return null;
+        try
+        {
+            string regDb = Environment.GetEnvironmentVariable("TSR_REGISTRATION_DB") is { Length: > 0 } configured
+                ? configured : "registration";
+            var csb = new NpgsqlConnectionStringBuilder(ContestProvider.PostgresConnection()) { Database = regDb };
+            await using var conn = new NpgsqlConnection(csb.ConnectionString);
+            await conn.OpenAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                "SELECT DISTINCT btrim(team_name) FROM public.registrations WHERE team_name IS NOT NULL AND btrim(team_name) <> ''", conn);
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (!reader.IsDBNull(0)) set.Add(reader.GetString(0));
+            }
+            return set;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string CsvEscape(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        if (s.IndexOfAny([',', '"', '\r', '\n']) >= 0)
+            return "\"" + s.Replace("\"", "\"\"") + "\"";
+        return s;
     }
 
     private sealed class TrialAccumulator(string opponentName, string opponentVersion, string opponentSubmissionId)
