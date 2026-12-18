@@ -40,7 +40,7 @@ export function PracticePage({session}:{session:Session}) {
     }catch(e){setError(e)}
     finally{await Promise.all([mail.refetch(),client.invalidateQueries({queryKey:[...base,'challenge']})]);lock.current=false;setBusy(false)}
   }
-  return <div className="challenge-page"><header><h1>练习比赛</h1><p>队内自测和官方 AI 练习不计正式排名。</p></header>
+  return <div className="challenge-page practice-page"><header><h1>练习比赛</h1><p>队内自测和官方 AI 练习不计正式排名。</p></header>
   {!enabled?<Empty title="该账号不能发起练习">请使用已入队的参赛账号。</Empty>:<>
     {mail.isPending&&<Pending/>}{mail.error&&<ErrorNotice error={mail.error} retry={()=>void mail.refetch()}/>}
     {error&&<ErrorNotice error={error}/>}
