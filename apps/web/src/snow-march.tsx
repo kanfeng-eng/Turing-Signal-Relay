@@ -138,8 +138,16 @@ export function SnowMarch() {
       slope.addColorStop(0, '#cfdee5')
       slope.addColorStop(.44, '#aec3ce')
       slope.addColorStop(1, '#8fa8b9')
-      shape([...ridge, [width * .82, height * .84], [width, height * .78],
-        [width, height], [0, height]], slope)
+      const [ridgeEndX, ridgeEndY] = ridge.at(-1)!
+      ctx.beginPath()
+      ridge.forEach(([x, y], index) => index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y))
+      ctx.bezierCurveTo(ridgeEndX + width * .04, ridgeEndY - climb * .13,
+        width * .80, height * .85, width, height * .78)
+      ctx.lineTo(width, height)
+      ctx.lineTo(0, height)
+      ctx.closePath()
+      ctx.fillStyle = slope
+      ctx.fill()
 
       // Wind-packed snow rounds off into the slope with diffuse light and shade.
       ctx.save()

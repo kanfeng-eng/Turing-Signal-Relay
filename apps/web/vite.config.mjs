@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
 
@@ -14,6 +15,12 @@ const proxy = Object.fromEntries(
 )
 export default defineConfig({
   plugins: [react(), tailwind()],
-  server: { host: '127.0.0.1', port, strictPort: true, proxy },
+  server: {
+    host: '127.0.0.1', port, strictPort: true, proxy,
+    fs: { allow: [
+      searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),
+      fileURLToPath(new URL('../api/wwwroot/images/snow-mountains.webp', import.meta.url)),
+    ] },
+  },
   preview: { host: '127.0.0.1', port, strictPort: true, proxy }
 })
