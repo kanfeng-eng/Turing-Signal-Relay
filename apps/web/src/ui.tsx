@@ -95,6 +95,40 @@ function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) 
   </nav>
 }
 
+function SnowDensity() {
+  const [density, setDensity] = useState(() => {
+    try {
+      const saved = localStorage.getItem('tsr-snow-density')
+      const value = saved === null ? 50 : Number(saved)
+      return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 50
+    } catch {
+      return 50
+    }
+  })
+
+  useEffect(() => {
+    const style = document.body.style
+    const scale = density === 0 ? 1 : Math.sqrt(50 / density)
+    style.setProperty('--snow-tile-width', `${176 * scale}px`)
+    style.setProperty('--snow-tile-height', `${112 * scale}px`)
+    style.setProperty('--snow-visibility', density === 0 ? '0' : '1')
+    try { localStorage.setItem('tsr-snow-density', String(density)) } catch { /* Storage is optional. */ }
+    return () => {
+      style.removeProperty('--snow-tile-width')
+      style.removeProperty('--snow-tile-height')
+      style.removeProperty('--snow-visibility')
+    }
+  }, [density])
+
+  return <label className="snow-density">
+    <span>雪量</span>
+    <input type="range" min={0} max={100} value={density}
+      aria-valuetext={density === 0 ? '关闭' : `${density}%`}
+      onChange={event => setDensity(event.currentTarget.valueAsNumber)}/>
+    <span aria-hidden="true">{density === 0 ? '关闭' : `${density}%`}</span>
+  </label>
+}
+
 export function Shell({ session, children, onLogout }: { session: Session; children: ReactNode; onLogout: () => Promise<void> }) {
   const [rail, setRail] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -144,6 +178,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
         {children}
       </main>
     </div>
+    <SnowDensity/>
   </div>
 }
 

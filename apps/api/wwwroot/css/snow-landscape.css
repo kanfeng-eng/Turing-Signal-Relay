@@ -13,29 +13,30 @@ body, body.auth-app, body.platform-app {
 body::before, body::after {
   content: "";
   position: fixed;
-  inset: -112px -176px -112px;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
+  opacity: var(--snow-visibility, 1);
   background-repeat: repeat;
   animation: landscape-snow 5s linear infinite;
 }
 
 body::before {
   background-image:
-    radial-gradient(ellipse 3px 2px at 12px 18px, #ffffffee 55%, #91adc399 75%, transparent),
-    radial-gradient(ellipse 2px 1.5px at 64px 47px, #ffffffec 55%, #91adc399 75%, transparent),
-    radial-gradient(ellipse 2.3px 1.6px at 109px 84px, #ffffffee 55%, #91adc390 75%, transparent),
-    radial-gradient(ellipse 1.6px 1.3px at 150px 29px, #fff 55%, #91adc390 75%, transparent),
-    radial-gradient(ellipse 2.6px 1.8px at 154px 101px, #ffffffee 55%, #91adc390 75%, transparent);
-  background-size: 176px 112px;
+    radial-gradient(ellipse 3px 2px at 6.8% 16.1%, #ffffffee 55%, #91adc399 75%, transparent),
+    radial-gradient(ellipse 2px 1.5px at 36.4% 42%, #ffffffec 55%, #91adc399 75%, transparent),
+    radial-gradient(ellipse 2.3px 1.6px at 61.9% 75%, #ffffffee 55%, #91adc390 75%, transparent),
+    radial-gradient(ellipse 1.6px 1.3px at 85.2% 25.9%, #fff 55%, #91adc390 75%, transparent),
+    radial-gradient(ellipse 2.6px 1.8px at 87.5% 90.2%, #ffffffee 55%, #91adc390 75%, transparent);
+  background-size: var(--snow-tile-width, 176px) var(--snow-tile-height, 112px);
 }
 
 body::after {
   background-image:
-    radial-gradient(ellipse 5px 2.5px at 32px 68px, #fff 55%, #a4bed099 78%, transparent),
-    radial-gradient(ellipse 3.5px 2px at 101px 15px, #fff 55%, #a4bed099 78%, transparent),
-    radial-gradient(ellipse 4px 2.5px at 143px 91px, #fff 55%, #a4bed099 78%, transparent);
-  background-size: 176px 112px;
+    radial-gradient(ellipse 5px 2.5px at 18.2% 60.7%, #fff 55%, #a4bed099 78%, transparent),
+    radial-gradient(ellipse 3.5px 2px at 57.4% 13.4%, #fff 55%, #a4bed099 78%, transparent),
+    radial-gradient(ellipse 4px 2.5px at 81.2% 81.2%, #fff 55%, #a4bed099 78%, transparent);
+  background-size: var(--snow-tile-width, 176px) var(--snow-tile-height, 112px);
   animation-duration: 2.8s;
   animation-delay: -1.4s;
 }
@@ -47,7 +48,7 @@ body:not(:has(.login), [data-page="/Login"])::after {
 }
 
 @keyframes landscape-snow {
-  to { transform: translate(-176px, 112px) }
+  to { background-position: calc(-1 * var(--snow-tile-width, 176px)) var(--snow-tile-height, 112px) }
 }
 
 @media (prefers-reduced-motion: reduce) {

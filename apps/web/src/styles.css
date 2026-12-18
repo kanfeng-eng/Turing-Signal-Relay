@@ -196,6 +196,15 @@ select { max-width: 100%; padding-inline-end: 26px }
 .rail-small .desktop-rail .side-link[aria-current="page"]::before { left: -10px }
 
 .workspace-body { min-width: 0 }
+.workspace .main { padding-bottom: max(76px, env(safe-area-inset-bottom)) }
+.snow-density {
+  position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 101;
+  display: flex; align-items: center; gap: 10px; padding: 7px 12px;
+  border: 1px solid #587489; border-radius: 12px; background: #21394d; color: #f5faff;
+  font-size: .85rem; box-shadow: 0 5px 16px #152b4255;
+}
+.snow-density input { width: clamp(76px, 20vw, 124px); min-height: 26px; padding: 0; accent-color: #a9d6ff }
+.snow-density span:last-child { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums }
 .utility {
   display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px clamp(16px, 3vw, 34px);
