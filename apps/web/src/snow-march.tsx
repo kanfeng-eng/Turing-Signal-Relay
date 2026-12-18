@@ -12,7 +12,7 @@ export function SnowMarch() {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const started = performance.now()
     const scales = [.55, .62, .58, .65, .57, .61, .54, .6]
-    const flakes = Array.from({ length: 175 }, () => ({
+    const flakes = Array.from({ length: 300 }, () => ({
       x: Math.random(), y: Math.random(), depth: .25 + Math.random() * .75,
     }))
     let frame = 0
@@ -191,8 +191,8 @@ export function SnowMarch() {
         const wind = gust * flake.depth
         const x = ((flake.x * width - wind) % width + width) % width
         const y = (flake.y * height + wind * .37) % height
-        ctx.globalAlpha = .16 + flake.depth * .49
-        line([[x, y], [x + flake.depth * 13, y - flake.depth * 4.8]], '#f2f8ff', .6 + flake.depth * 2)
+        ctx.globalAlpha = .18 + flake.depth * .54
+        line([[x, y], [x + flake.depth * 18, y - flake.depth * 6.7]], '#f2f8ff', .75 + flake.depth * 2.6)
       }
       ctx.globalAlpha = 1
       if (!motion.matches) frame = requestAnimationFrame(draw)

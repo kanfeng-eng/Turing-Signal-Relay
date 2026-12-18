@@ -1,4 +1,5 @@
 body, body.auth-app, body.platform-app {
+  isolation: isolate;
   background: #eef3f6
     linear-gradient(180deg, #f5f8faeb 0%, #edf3f7d6 38%, #e7eff5a6 100%)
     center / cover no-repeat fixed;
@@ -7,6 +8,44 @@ body, body.auth-app, body.platform-app {
     url('../images/snow-mountains.webp');
   background-position: center, center bottom;
   background-size: cover, cover;
+}
+
+body::before, body::after {
+  content: "";
+  position: fixed;
+  inset: -112px -176px -112px;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: repeat;
+  animation: landscape-snow 5s linear infinite;
+}
+
+body::before {
+  background-image:
+    radial-gradient(ellipse 3px 2px at 12px 18px, #ffffffee 55%, #91adc399 75%, transparent),
+    radial-gradient(ellipse 2px 1.5px at 64px 47px, #ffffffec 55%, #91adc399 75%, transparent),
+    radial-gradient(ellipse 2.3px 1.6px at 109px 84px, #ffffffee 55%, #91adc390 75%, transparent),
+    radial-gradient(ellipse 1.6px 1.3px at 150px 29px, #fff 55%, #91adc390 75%, transparent),
+    radial-gradient(ellipse 2.6px 1.8px at 154px 101px, #ffffffee 55%, #91adc390 75%, transparent);
+  background-size: 176px 112px;
+}
+
+body::after {
+  background-image:
+    radial-gradient(ellipse 5px 2.5px at 32px 68px, #fff 55%, #a4bed099 78%, transparent),
+    radial-gradient(ellipse 3.5px 2px at 101px 15px, #fff 55%, #a4bed099 78%, transparent),
+    radial-gradient(ellipse 4px 2.5px at 143px 91px, #fff 55%, #a4bed099 78%, transparent);
+  background-size: 176px 112px;
+  animation-duration: 2.8s;
+  animation-delay: -1.4s;
+}
+
+@keyframes landscape-snow {
+  to { transform: translate(-176px, 112px) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, body::after { animation: none }
 }
 
 @media (max-width: 767px) {
