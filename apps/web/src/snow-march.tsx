@@ -41,7 +41,7 @@ export function SnowMarch() {
     }
 
     function walker(x: number, y: number, size: number, phase: number){
-      const sway=Math.sin(phase), lift=Math.cos(phase)
+      const sway=Math.sin(phase) * .68, lift=Math.cos(phase)
       oval(x,y+2,21*size,4*size,'#45616e44')
       ctx.save()
       ctx.translate(x,y)
@@ -121,13 +121,38 @@ export function SnowMarch() {
       const squadScale = Math.min(3, width / 220, height / 290)
       const distance = width * (width < 700 ? .93 : .63)
       const climb = Math.min(height * .23, distance * .33)
+      const route = Array.from({ length: 41 }, (_, i) => {
+        const progress = i / 40
+        return {
+          x: -48 * squadScale + (distance + 48 * squadScale) * progress,
+          y: height - 14 * squadScale - climb * (.78 * progress ** 1.55 + .22 * progress),
+          bank: (1 - progress) ** 1.5 * 16 * squadScale + 1,
+        }
+      })
+      const nearEdge = route.map(({ x, y, bank }): [number, number] => [x, y + bank])
+      const farEdge = route.map(({ x, y, bank }): [number, number] => [x, y - bank])
+      const trail = ctx.createLinearGradient(0, height, distance, height - climb)
+      trail.addColorStop(0, '#cad9df')
+      trail.addColorStop(.4, '#dfe8ea')
+      trail.addColorStop(.8, '#e1ebec')
+      trail.addColorStop(1, '#e1ebec00')
+      shape([...nearEdge, ...farEdge.reverse()], trail)
+      for (let i = 2; i < route.length - 4; i += 2) {
+        const { x, y, bank } = route[i]!
+        oval(x, y + (i % 4 === 0 ? 1 : -1) * bank * .24,
+          bank * .15, bank * .055, '#526d7f32')
+      }
       for (let i = scales.length - 1; i >= 0; i--) {
         // The leaders disappear into the haze before returning off the left edge.
-        const progress = (elapsed / 20000 + .14 + i * .102) % 1
+        const progress = (elapsed / 42000 + .14 + i * .102) % 1
         const depth = 1 - progress * .78
-        const x = -48 * squadScale + (distance + 48 * squadScale) * progress
-        const y = height - 14 * squadScale - climb * progress ** 1.55
-        const stride = elapsed / 185 + i * 1.37
+        const segment = progress * (route.length - 1)
+        const start = route[Math.floor(segment)]!
+        const end = route[Math.ceil(segment)]!
+        const fraction = segment % 1
+        const x = start.x + (end.x - start.x) * fraction
+        const y = start.y + (end.y - start.y) * fraction
+        const stride = elapsed / 300 + i * 1.37
         ctx.globalAlpha = Math.min(1, (1 - progress) * 9)
         walker(x, y, scales[i]! * squadScale * depth, stride)
       }
