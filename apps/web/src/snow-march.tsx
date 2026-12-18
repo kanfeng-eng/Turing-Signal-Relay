@@ -70,22 +70,55 @@ export function SnowMarch() {
       ctx.restore()
     }
 
+    function drawMountain(width: number, height: number){
+      ctx.save()
+      ctx.scale(width/1000,height/900)
+      const sky=ctx.createLinearGradient(0,0,170,900)
+      sky.addColorStop(0,'#203849')
+      sky.addColorStop(.51,'#657d8d')
+      sky.addColorStop(1,'#d8e3e6')
+      ctx.fillStyle=sky
+      ctx.fillRect(0,0,1000,900)
+      const light=ctx.createRadialGradient(738,274,30,738,274,550)
+      light.addColorStop(0,'#edf2ee90')
+      light.addColorStop(1,'#edf2ee00')
+      ctx.fillStyle=light
+      ctx.fillRect(0,0,1000,900)
+      shape([[0,568],[130,477],[215,522],[359,384],[432,443],[484,388],[555,436],[705,261],[799,381],[838,351],[1000,533],[1000,900],[0,900]],'#879ba9')
+      shape([[440,573],[555,436],[705,261],[763,364],[792,377],[829,428],[761,393],[733,414],[715,353],[688,393],[659,386],[624,452],[595,438],[534,520]],'#e2e9e8')
+      shape([[705,261],[799,381],[838,351],[1000,533],[1000,722],[787,533],[741,452],[769,474],[728,363]],'#697f92')
+      shape([[503,528],[484,388],[432,443],[359,384],[215,522],[343,466],[358,440],[379,471],[420,458]],'#b4c4ce')
+      shape([[0,653],[159,600],[218,637],[362,564],[507,618],[687,510],[816,570],[1000,503],[1000,900],[0,900]],'#607b8d')
+      shape([[362,564],[507,618],[687,510],[816,570],[1000,503],[895,601],[822,613],[731,575],[627,624],[606,600],[523,663]],'#acbec7')
+      const mist=ctx.createLinearGradient(0,535,0,772)
+      mist.addColorStop(0,'#e3edf000');mist.addColorStop(.62,'#e3edf086');mist.addColorStop(1,'#e3edf000')
+      ctx.fillStyle=mist;ctx.fillRect(0,535,1000,240)
+      shape([[0,681],[70,638],[139,584],[190,657],[246,685],[301,767],[367,814],[534,852],[707,877],[1000,882],[1000,900],[0,900]],'#edf2f0')
+      shape([[0,774],[79,671],[139,584],[117,659],[157,699],[121,716],[208,798],[313,860],[409,900],[0,900]],'#a3bac7')
+      shape([[0,843],[79,777],[125,784],[178,809],[241,820],[320,853],[480,881],[668,900],[0,900]],'#d7e3e6')
+      shape([[0,866],[87,839],[173,843],[260,859],[330,879],[521,900],[0,900]],'#f3f5f1')
+      ctx.restore()
+    }
+
     const draw = (time: number) => {
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
-      const width = Math.round(canvas.clientWidth * pixelRatio)
-      const height = Math.round(canvas.clientHeight * pixelRatio)
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width
-        canvas.height = height
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      const pixelWidth = Math.round(width * pixelRatio)
+      const pixelHeight = Math.round(height * pixelRatio)
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth
+        canvas.height = pixelHeight
       }
-      ctx.setTransform(width / 320, 0, 0, height / 132, 0, 0)
-      ctx.clearRect(0, 0, 320, 132)
-      shape([[0, 44], [48, 10], [92, 68], [142, 99], [221, 120], [320, 132], [0, 132]], '#e9f0f5')
-      shape([[0, 77], [48, 10], [36, 57], [63, 72], [45, 87], [100, 119], [173, 132], [0, 132]], '#a9becf')
-      shape([[0, 113], [61, 103], [132, 117], [225, 124], [320, 132], [0, 132]], '#f7faf9')
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      drawMountain(width, height)
 
       const phase = motion.matches ? 0 : (time - started) / 140
-      scales.forEach((scale, i) => walker(26 + i * 41, 118 + i * 2, scale, phase + i * 1.13))
+      const squadScale = Math.min(3, width / 220, height / 290)
+      scales.forEach((scale, i) => {
+        walker((22 + i * 36) * squadScale, height - (19 - i * 3) * squadScale,
+          scale * squadScale, phase + i * 1.13)
+      })
       if (!motion.matches) frame = requestAnimationFrame(draw)
     }
 
