@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { lobby } from './api'
+import { lobby, validId } from './api'
 import type { Session, VersionOption } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime } from './ui'
@@ -77,10 +77,13 @@ export function LobbyPage({ session }: { session: Session }) {
       </Panel>
       <aside className="lobby-aside">
         <Panel title="已选版本" caption="选择仅在当前页面生效，不会提交比赛。">
-          {selection ? <div className="selection" data-testid="selected-version"><Icon name="chip"/>
-            <div><strong>{selection.name}</strong><p className="mono">{selection.version} · {selection.id}</p></div>
-            <Button variant="ghost" onClick={() => select(null)}>清除</Button>
-          </div> : <p className="muted">还没有选择版本。</p>}
+          {selection ? <>
+            <div className="selection" data-testid="selected-version"><Icon name="chip"/>
+              <div><strong>{selection.name}</strong><p className="mono">{selection.version} · {selection.id}</p></div>
+              <Button variant="ghost" onClick={() => select(null)}>清除</Button>
+            </div>
+            {validId(selection.id) && <div className="inline-actions"><a className="button button-secondary" data-testid="download-selected-source" href={'/api/submissions/' + encodeURIComponent(selection.id) + '/source'} download="ai.cpp"><Icon name="download"/>下载源码</a></div>}
+          </> : <p className="muted">还没有选择版本。</p>}
         </Panel>
         <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规与彩蛋对手，以及 poem 5.0.0 / 4.0.0 独立破关净胜分榜。">
           <div className="r4-dim-pills">

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
+import { validId } from './api'
 import type { Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { partyGet, partyPost, partyId, partyError } from './party-api'
 import type { ManagedVersion } from './party-api'
-import { Heading, Panel, Button, Empty, Pending, ErrorNotice, Status, formatTime } from './ui'
+import { Heading, Panel, Button, Empty, Pending, ErrorNotice, Status, Icon, formatTime } from './ui'
 import { ActivityHeatmap } from './heatmap'
 import './party.css'
 
@@ -95,6 +96,7 @@ export function VersionsPage({ session }: { session: Session }) {
                   <p className="muted">{formatTime(v.createdUtc)}{v.legacy ? ' · 上传者未记录' : ''}{personalHidden ? ' · 仅对我隐藏' : ''}</p>
                   {v.note && <p>{v.note}</p>}
                   <div className="party-actions"><Status value={v.status}/>
+                    {validId(v.id) && <a className="button button-secondary" data-testid="download-source" href={'/api/submissions/' + encodeURIComponent(v.id) + '/source'} download="ai.cpp"><Icon name="download"/>下载源码</a>}
                     {v.canArchive && !v.archived && <Button disabled={write.isPending} onClick={() => select({ id: v.id, label: v.name || v.id })}>归档</Button>}
                     {v.canRestore && v.archived && <Button disabled={write.isPending} onClick={() => operate(v, 'restore')}>恢复</Button>}
                     {v.legacy && personalHidden !== undefined && (personalHidden ? (v.canShow ?? true) : (v.canHide ?? !v.archived)) &&

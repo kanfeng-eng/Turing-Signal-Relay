@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { validId } from './api'
 import type { Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { partyError, partyGet, partyPost } from './party-api'
-import { Button, Empty, ErrorNotice, Heading, Panel, Pending, Status } from './ui'
+import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status } from './ui'
 import { cancelPlan, describeBeijing, fromBeijingInput, newRequestKey, savePlan, scheduleRows, teamRows, toBeijingInput } from './judge-api'
 import type { JudgeTeam, Plan, ScheduleItem } from './judge-api'
 import './judge.css'
@@ -166,6 +167,7 @@ function JudgeReviews({session}:{session:Session}) {
           <option value="">请选择</option>
           {options.slice(0,100).map(v=><option key={v.id} value={v.id}>{v.teamName} · {v.name || '历史未命名'} {v.version} · {v.id}</option>)}
         </select></label>
+        {validId(selected) && <div className="party-actions"><a className="button button-secondary" data-testid="judge-download-source" href={'/api/submissions/' + encodeURIComponent(selected) + '/source'} download="ai.cpp"><Icon name="download"/>下载所选源码</a></div>}
         <label>复核结论<select name="decision" defaultValue="approved"><option value="approved">审核通过</option><option value="disqualified">取消队伍参赛资格</option></select></label>
         <label>复核理由<textarea name="reason" required maxLength={2000} rows={3}/></label>
         <Button type="submit" disabled={record.isPending || pending!==null}>核对复核结论</Button>
@@ -178,7 +180,7 @@ function JudgeReviews({session}:{session:Session}) {
       </form>
       <ul className="party-list judge-list" aria-label="最近复核记录">
         {!list.data?.reviews.length && <li>暂无复核记录。</li>}
-        {list.data?.reviews.map(r=><li key={r.id}><strong>{r.decision==='approved'?'审核通过':'取消队伍参赛资格'}</strong><code>{r.submissionId}</code><p>{r.reason}</p><span>{describeBeijing(r.createdUtc)}</span></li>)}
+        {list.data?.reviews.map(r=><li key={r.id}><strong>{r.decision==='approved'?'审核通过':'取消队伍参赛资格'}</strong><code>{r.submissionId}</code><p>{r.reason}</p><div className="party-actions"><span>{describeBeijing(r.createdUtc)}</span>{validId(r.submissionId) && <a className="plain-link" href={'/api/submissions/' + encodeURIComponent(r.submissionId) + '/source'} download="ai.cpp"><Icon name="download"/>下载源码</a>}</div></li>)}
       </ul>
     </div>}
   </Panel>
