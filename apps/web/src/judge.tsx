@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { validId } from './api'
 import type { Session } from './api'
@@ -81,7 +82,12 @@ export function JudgePage({session}:{session:Session}) {
   }
   if(!session.isJudge) return <Empty title="没有裁判权限">此页面仅供裁判使用。</Empty>
   return <>
-    <Heading channel="赛事管理" title="裁判工作台" detail="正式排期使用北京时间；提交前核对参赛版本和时段。"/>
+    <Heading
+      channel="赛事管理"
+      title="裁判工作台"
+      detail="正式排期使用北京时间；提交前核对参赛版本和时段。"
+      right={<Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍档案</Link>}
+    />
     {notice && <p role="status" className="notice">{notice}</p>}
     {action.error && <p role="alert" className="notice notice-error">{partyError(action.error)}</p>}
     {intent && <section ref={confirmation} tabIndex={-1} aria-label="确认赛程变更" className="judge-confirm">

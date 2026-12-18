@@ -170,6 +170,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 ContestApi.Map(app); SessionApi.Map(app); WorkflowApi.Map(app); R4FeatureApi.Map(app);
+JudgeTeamApi.Map(app);
 SubmissionPackageApi.Map(app);
 PlatformUpgradeApi.Map(app);
 app.Run();

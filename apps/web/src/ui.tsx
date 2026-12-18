@@ -90,8 +90,10 @@ function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) 
       data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="mail"/><span>约战信箱</span></Link>
     {!judge && <Link to="/dossier" className="side-link" activeProps={{'aria-current':'page'}} title="结赛登记"
       data-testid={close ? 'mobile-nav-dossier' : 'nav-dossier'} onClick={close}><Icon name="file"/><span>结赛登记</span></Link>}
-    {judge && <Link to="/judge" className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"
+    {judge && <Link to="/judge" activeOptions={{ exact: true }} className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"
       data-testid={close ? 'mobile-nav-judge' : 'nav-judge'} onClick={close}><Icon name="shield"/><span>裁判工作台</span></Link>}
+    {judge && <Link to="/judge/teams" search={{}} className="side-link" activeProps={{'aria-current':'page'}} title="队伍档案"
+      data-testid={close ? 'mobile-nav-judge-teams' : 'nav-judge-teams'} onClick={close}><Icon name="search"/><span>队伍档案</span></Link>}
   </nav>
 }
 

@@ -142,13 +142,30 @@
             const query = picker ? '?teamId=' + idPath(picker.value) : '';
             const result = await api('/api/submissions/activity-heatmap' + query);
             if (generation !== activityGeneration) return;
+            const fz = result.freeze || {};
+            const helpTip = fz.reason
+                ? `${fz.reason}（当日 < ${fz.dailyThreshold ?? 2} 次覆霜；连续 ${fz.emptyRunThreshold ?? 3} 小时空窗覆霜；今日 ≥ ${fz.warmThawThreshold ?? 4} 次起每多 ${fz.warmThawStep ?? 2} 次融化前 ${fz.warmThawLookbackDays ?? 7} 天内 1 个冰封日）`
+                : '';
             const hours = Array.from({length:24},(_,h)=>`<th scope="col">${String(h).padStart(2,'0')}</th>`).join('');
-            const dates = result.days.map(d => `<tr><th scope="row">${escapeHtml(d.date)}</th>` +
-                d.counts.map((n,h) => {
-                    const heat = n === 0 ? '' : n < 3 ? 'bg-blue-lt' : n < 7 ? 'bg-azure-lt' : 'bg-indigo-lt';
-                    return `<td class="text-center ${heat}" title="${String(h).padStart(2,'0')} 时：${n} 次">${n || '·'}</td>`;
-                }).join('') + '</tr>').join('');
-            grid.innerHTML = `<table class="table table-sm table-vcenter text-nowrap"><caption>北京时间每小时提交数；点代表 0 次</caption><thead><tr><th scope="col">日期／时</th>${hours}</tr></thead><tbody>${dates}</tbody></table>`;
+            const dates = result.days.map(d => {
+                const rowFrozen = Boolean(d.frozen);
+                const rowWarm = d.freezeState === 'warm-thawed';
+                const rowClass = d.freezeState === 'frozen' ? 'hm-row-frozen' : d.freezeState === 'frosted' ? 'hm-row-frosted' : rowWarm ? 'hm-row-warm-thawed' : '';
+                const dayBadge = '';
+                const cells = d.counts.map((n,h) => {
+                    const slotIce = Array.isArray(d.frozenHours) && d.frozenHours[h];
+                    const baseHeat = n === 0 ? '' : n < 3 ? 'bg-blue-lt' : n < 7 ? 'bg-azure-lt' : 'bg-indigo-lt';
+                    const cls = n === 0
+                        ? (slotIce ? 'hm-slot-frozen' : '')
+                        : (rowFrozen ? `${baseHeat} hm-slot-frosted-hit` : baseHeat);
+                    const tip = n === 0
+                        ? `${String(h).padStart(2,'0')} 时：0 次${slotIce ? ' · 覆霜' : ''}`
+                        : `${String(h).padStart(2,'0')} 时：${n} 次${rowFrozen ? ' · 薄霜' : ''}`;
+                    return `<td class="text-center ${cls}" title="${escapeHtml(tip)}">${n || '·'}</td>`;
+                }).join('');
+                return `<tr class="${rowClass}"><th scope="row">${escapeHtml(d.date)}${dayBadge}</th>${cells}</tr>`;
+            }).join('');
+            grid.innerHTML = `<table class="table table-sm table-vcenter text-nowrap"><caption>北京时间每小时提交数${helpTip ? ` <span class="hm-help-badge" tabindex="0" title="${escapeHtml(helpTip)}" aria-label="${escapeHtml(helpTip)}">?</span>` : ''}</caption><thead><tr><th scope="col">日期／时</th>${hours}</tr></thead><tbody>${dates}</tbody></table>`;
             info.textContent = `提交 ${result.total} 次，当前通过 ${result.ready} 次。`;
         } catch {
             if (generation === activityGeneration) info.textContent = '暂时无法读取热力图；请确认已加入队伍或刷新重试。';

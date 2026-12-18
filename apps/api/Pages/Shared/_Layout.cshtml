@@ -38,6 +38,7 @@
         @if (User.IsInRole("Judge")) {
         <div class="sidebar-caption">赛事管理</div>
         <a asp-page="/Judge" aria-current="@(pageName == "/Judge" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#shield" /></svg>裁判管理</a>
+        <a asp-page="/JudgeTeam" aria-current="@(pageName == "/JudgeTeam" ? "page" : null)"><svg aria-hidden="true"><use href="/images/relay-icons.svg#search" /></svg>队伍全景</a>
         }
     </nav>
     <div class="sidebar-bottom"><span class="signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>以代码决策，以协作取胜<small>图灵杯 AI 策略竞赛</small></span></div>

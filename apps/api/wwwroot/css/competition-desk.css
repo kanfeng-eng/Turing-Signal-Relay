@@ -188,3 +188,94 @@
 @media (prefers-reduced-motion: no-preference) {
   .auth-app .login-registration .registration-link { transition: background-color 150ms var(--desk-ease), border-color 150ms var(--desk-ease); }
 }
+
+
+/* Judge Team Overview (/JudgeTeam) */
+.platform-app .jt-picker-card { margin-bottom: 16px; }
+.platform-app .jt-picker-grid {
+  display: grid; grid-template-columns: minmax(200px, 1fr) minmax(280px, 2fr) auto;
+  gap: 12px 16px; align-items: end;
+}
+.platform-app .jt-picker-actions { display: flex; align-items: center; }
+.platform-app .jt-banner { margin-bottom: 16px; }
+.platform-app .jt-banner-inner {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px;
+}
+.platform-app .jt-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.platform-app .jt-team-name { margin: 0; font-size: 1.35rem; font-weight: 700; color: var(--desk-ink); }
+.platform-app .jt-meta-line { margin: 4px 0 0; font-size: var(--desk-meta-size); }
+.platform-app .jt-kind-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.platform-app .jt-kind-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  border: 1px solid var(--desk-line); border-radius: 999px; background: var(--desk-ground);
+  font-size: var(--desk-meta-size); color: var(--desk-ink);
+}
+.platform-app .jt-tabs {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 14px;
+  border-bottom: 1px solid var(--desk-line); padding-bottom: 8px;
+}
+.platform-app .jt-tab {
+  appearance: none; border: 1px solid var(--desk-line); background: var(--desk-surface);
+  color: var(--desk-muted); padding: 7px 14px; border-radius: 7px; font-size: var(--desk-ui-size);
+  font-weight: 600; cursor: pointer;
+}
+.platform-app .jt-tab[aria-selected="true"] {
+  background: var(--desk-amber); border-color: var(--desk-amber); color: #fff;
+}
+.platform-app .jt-tab:hover:not([aria-selected="true"]) { background: var(--desk-wash); color: var(--desk-ink); }
+.platform-app .jt-panel > .card, .platform-app .jt-panel > .content-grid { margin-bottom: 16px; }
+.platform-app .jt-filter-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.platform-app .jt-filter-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.platform-app .jt-filter-controls .form-select { width: auto; min-width: 140px; }
+.platform-app .jt-divider-top { border-top: 1px solid var(--desk-line); }
+.platform-app .jt-subhead { font-size: var(--desk-ui-size); font-weight: 650; margin: 0 0 8px; color: var(--desk-ink); }
+.platform-app .jt-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: var(--desk-ui-size); }
+.platform-app .jt-kv dt { color: var(--desk-muted); font-weight: 500; }
+.platform-app .jt-kv dd { margin: 0; color: var(--desk-ink); word-break: break-word; }
+.platform-app .jt-mini-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 0; border-bottom: 1px solid var(--desk-line); font-size: var(--desk-ui-size);
+}
+.platform-app .jt-mini-row:last-child { border-bottom: 0; }
+.platform-app .jt-block-sub { display: block; margin-top: 2px; }
+.platform-app .jt-diag-details { margin-top: 4px; font-size: var(--desk-meta-size); }
+.platform-app .jt-score-cell { margin-top: 3px; font-size: var(--desk-meta-size); }
+.platform-app .jt-pos { color: #0f766e; font-weight: 650; }
+.platform-app .jt-neg { color: #b91c1c; font-weight: 650; }
+.platform-app .jt-heatmap { font-size: 11px; text-align: center; margin-bottom: 0; }
+.platform-app .jt-heatmap th, .platform-app .jt-heatmap td { padding: 3px 4px; border: 1px solid var(--desk-line); }
+.platform-app .jt-hm-cell { min-width: 24px; font-variant-numeric: tabular-nums; }
+.platform-app .jt-hm-0 { background: #fafafa; color: transparent; }
+.platform-app .jt-hm-1 { background: #ffedd5; color: #7c2d12; }
+.platform-app .jt-hm-2 { background: #fdba74; color: #7c2d12; font-weight: 600; }
+.platform-app .jt-hm-3 { background: #ea580c; color: #fff; font-weight: 600; }
+.platform-app .jt-hm-4 { background: #9a3412; color: #fff; font-weight: 700; }
+@media (max-width: 900px) {
+  .platform-app .jt-picker-grid { grid-template-columns: 1fr; }
+}
+
+
+/* Heatmap Freeze / Frost State (History + JudgeTeam) */
+.platform-app .hm-help-badge {
+  display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 4px;
+  border-radius: 999px; border: 1px solid var(--desk-line); background: var(--desk-surface);
+  color: var(--desk-muted); font-size: 11px; font-weight: 700; cursor: help; vertical-align: middle;
+}
+.platform-app .hm-help-badge:hover, .platform-app .hm-help-badge:focus {
+  border-color: var(--desk-amber); color: var(--desk-amber); outline: none;
+}
+.platform-app .hm-day-ice { margin-left: 4px; color: #0284c7; font-size: 11px; }
+.platform-app .hm-day-warm { margin-left: 4px; color: #ea580c; font-size: 11px; }
+.platform-app tr.hm-row-frozen > th { background: #e0f2fe; color: #075985; }
+.platform-app tr.hm-row-frosted > th { background: #f0f9ff; color: #0369a1; }
+.platform-app tr.hm-row-warm-thawed > th { background: #fff7ed; color: #9a3412; }
+.platform-app .hm-slot-frozen {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(224, 242, 254, 0.34) 100%);
+  box-shadow: inset 0 0 0 1px rgba(186, 230, 253, 0.62);
+  color: rgba(56, 152, 218, 0.52);
+  font-size: 10px;
+}
+.platform-app .hm-slot-frosted-hit {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(235, 247, 255, 0.22) 55%, rgba(255, 255, 255, 0.44) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), inset 0 0 4px rgba(186, 230, 253, 0.65);
+}

@@ -10,18 +10,18 @@ import './r4-modules.css'
 const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 type TeamOption = { id: string; name: string }
 
-export function ActivityHeatmap({ session }: { session: Session }) {
+export function ActivityHeatmap({ session, forcedTeamId }: { session: Session; forcedTeamId?: string }) {
   const [view, setView] = useState<'calendar' | 'hourly'>('calendar')
   const [selectedTeam, setSelectedTeam] = useState('')
-  const [calendarTip, setCalendarTip] = useState('悬停或聚焦任意日期方块查看当日提交与编译通过详情。')
-  const [hourlyTip, setHourlyTip] = useState('悬停或聚焦任意时段柱条查看该小时累计提交与通过次数。')
+  const [calendarTip, setCalendarTip] = useState('')
+  const [hourlyTip, setHourlyTip] = useState('')
 
   const teamsQuery = useQuery({
     queryKey: [...scope(session), 'heatmap-teams'],
     queryFn: ({ signal }) => apiGet<TeamOption[]>('/api/teams', signal),
-    enabled: session.isJudge,
+    enabled: session.isJudge && !forcedTeamId,
   })
-  const activeTeamId = session.isJudge ? (selectedTeam || teamsQuery.data?.[0]?.id || '') : (session.teamId ?? '')
+  const activeTeamId = forcedTeamId || (session.isJudge ? (selectedTeam || teamsQuery.data?.[0]?.id || '') : (session.teamId ?? ''))
 
   const heatmap = useQuery({
     queryKey: [...scope(session), 'activity-heatmap', activeTeamId],
@@ -64,10 +64,10 @@ export function ActivityHeatmap({ session }: { session: Session }) {
   return (
     <Panel
       title="提交活跃热力图"
-      caption="北京时间 · 仅统计提交时间与编译通过状态，支持切换 26 周日历网格与 24 小时作息分布。"
+      caption="北京时间 · 近 26 周"
       action={
         <div className="r4-hm-actions">
-          {session.isJudge && (
+          {session.isJudge && !forcedTeamId && (
             <select
               aria-label="选择查看热力图的队伍"
               className="r4-hm-team-select"
@@ -140,14 +140,35 @@ export function ActivityHeatmap({ session }: { session: Session }) {
                   <div className="r4-hm-weekdays" aria-hidden="true">
                     <span>一</span><span /><span>三</span><span /><span>五</span><span /><span>日</span>
                   </div>
-                  <div className="r4-hm-grid" role="region" aria-label="近 26 周每日提交活跃日历">
+                  <div
+                    className={`r4-hm-grid${heatmap.data.freeze?.isFrozen ? ' is-grid-frozen' : ''}`}
+                    role="region"
+                    aria-label="近 26 周每日提交活跃日历"
+                    onMouseLeave={() => setCalendarTip('')}
+                  >
                     {heatmap.data.calendar.map(day => {
-                      const tip = `${day.date}（${WEEKDAYS[day.weekday] ?? ''}）· 提交 ${day.total} 次 · 编译通过 ${day.ready} 次`
+                      const fState = day.freezeState
+                      const stateNote = fState === 'frozen'
+                        ? ' · 覆霜'
+                        : fState === 'frosted'
+                          ? ' · 薄霜'
+                          : fState === 'warm-thawed'
+                            ? ' · 已随今日活跃融冰'
+                            : ''
+                      const tip = `${day.date} ${WEEKDAYS[day.weekday] ?? ''} · ${day.total} 次提交，${day.ready} 次通过${stateNote}`
+                      const frostCls = fState === 'frozen'
+                        ? ' is-frost-heavy'
+                        : fState === 'frosted'
+                          ? ' is-frost-light'
+                          : fState === 'warm-thawed'
+                            ? ' is-warm-thawed'
+                            : ''
+                      const cellCls = `r4-hm-cell r4-hm-l${day.level}${frostCls}`
                       return (
                         <button
                           key={day.date}
                           type="button"
-                          className={`r4-hm-cell r4-hm-l${day.level}`}
+                          className={cellCls}
                           title={tip}
                           aria-label={tip}
                           onMouseEnter={() => setCalendarTip(tip)}
@@ -160,7 +181,9 @@ export function ActivityHeatmap({ session }: { session: Session }) {
                 </div>
               </div>
               <div className="r4-hm-footer">
-                <div className="r4-hm-readout" data-testid="heatmap-readout" role="status" aria-live="polite">{calendarTip}</div>
+                <div className="r4-hm-readout" data-testid="heatmap-readout" role="status" aria-live="polite">
+                  {calendarTip || `${heatmap.data.stats.rangeStart} 至 ${heatmap.data.stats.rangeEnd}`}
+                </div>
                 <div className="r4-hm-legend" aria-label="提交密度图例">
                   <span>少</span>
                   <i className="r4-hm-swatch r4-hm-l0" aria-hidden="true" />
@@ -169,18 +192,45 @@ export function ActivityHeatmap({ session }: { session: Session }) {
                   <i className="r4-hm-swatch r4-hm-l3" aria-hidden="true" />
                   <i className="r4-hm-swatch r4-hm-l4" aria-hidden="true" />
                   <span>多</span>
+                  {heatmap.data.freeze && (
+                    <span className="r4-hm-help" data-testid="heatmap-freeze-help">
+                      <button type="button" className="r4-hm-help-btn" aria-label="霜冻与解冻说明">?</button>
+                      <span className="r4-hm-help-pop" role="tooltip">
+                        <span className="r4-hm-help-head">
+                          <strong>
+                            {heatmap.data.freeze.isFrozen
+                              ? '覆霜中'
+                              : (heatmap.data.freeze.warmThawedDaysCount ?? 0) > 0
+                                ? `已解冻 · 融冰 ${heatmap.data.freeze.warmThawedDaysCount} 日`
+                                : '已解冻'}
+                          </strong>
+                          <em>{heatmap.data.freeze.reason}</em>
+                        </span>
+                        <span className="r4-hm-help-rules">
+                          <span>当日不足 {heatmap.data.freeze.dailyThreshold} 次或连续 {heatmap.data.freeze.emptyRunThreshold} 小时无提交时，对应格子覆一层薄霜</span>
+                          <span>当日达 {heatmap.data.freeze.warmThawThreshold ?? 4} 次起，每多 {heatmap.data.freeze.warmThawStep ?? 2} 次回溯融化近 {heatmap.data.freeze.warmThawLookbackDays ?? 7} 天内 1 日</span>
+                        </span>
+                      </span>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
           ) : (
             <div data-testid="heatmap-hourly-panel">
-              <div className="r4-hm-bars" role="region" aria-label="24 小时提交分布图">
+              <div
+                className="r4-hm-bars"
+                role="region"
+                aria-label="24 小时提交分布图"
+                onMouseLeave={() => setHourlyTip('')}
+              >
                 {heatmap.data.hours.map(h => {
                   const pct = h.total === 0 ? 0 : Math.max(5, Math.min(100, Math.round((h.total / maxHourCount) * 20) * 5))
                   const hh = String(h.hour).padStart(2, '0')
                   const isPeak = h.hour === heatmap.data.stats.peakHour && heatmap.data.stats.peakHourCount > 0
-                  const cls = h.total === 0 ? 'is-zero' : isPeak ? 'is-peak' : h.hour <= 4 ? 'is-night' : ''
-                  const tip = `${hh}:00–${hh}:59（北京时间）· 累计提交 ${h.total} 次 · 编译通过 ${h.ready} 次`
+                  const isFrozenSlot = h.total === 0 || Boolean(h.frozen)
+                  const cls = isFrozenSlot ? 'is-zero is-frozen-slot' : isPeak ? 'is-peak' : h.hour <= 4 ? 'is-night' : ''
+                  const tip = `${hh}:00–${hh}:59 · ${h.total} 次提交，${h.ready} 次通过${isFrozenSlot ? ' · 覆霜' : ''}`
                   return (
                     <button
                       key={h.hour}
@@ -201,11 +251,36 @@ export function ActivityHeatmap({ session }: { session: Session }) {
                 })}
               </div>
               <div className="r4-hm-footer">
-                <div className="r4-hm-readout" data-testid="heatmap-hourly-readout" role="status" aria-live="polite">{hourlyTip}</div>
+                <div className="r4-hm-readout" data-testid="heatmap-hourly-readout" role="status" aria-live="polite">
+                  {hourlyTip || '北京时间 · 00:00–23:59'}
+                </div>
                 <div className="r4-hm-legend">
-                  <span>浅色：常规时段</span>
+                  <i className="r4-hm-swatch r4-hm-l0 is-frost-heavy" aria-hidden="true" />
+                  <span>无提交</span>
+                  <i className="r4-hm-swatch r4-hm-l2" aria-hidden="true" />
+                  <span>常规</span>
                   <i className="r4-hm-swatch r4-hm-l4" aria-hidden="true" />
-                  <span>深青绿：最高峰时段</span>
+                  <span>高峰</span>
+                  {heatmap.data.freeze && (
+                    <span className="r4-hm-help" data-testid="heatmap-hourly-freeze-help">
+                      <button type="button" className="r4-hm-help-btn" aria-label="霜冻与解冻说明">?</button>
+                      <span className="r4-hm-help-pop" role="tooltip">
+                        <span className="r4-hm-help-head">
+                          <strong>
+                            {heatmap.data.freeze.isFrozen
+                              ? '覆霜中'
+                              : (heatmap.data.freeze.warmThawedDaysCount ?? 0) > 0
+                                ? `已解冻 · 融冰 ${heatmap.data.freeze.warmThawedDaysCount} 日`
+                                : '已解冻'}
+                          </strong>
+                          <em>{heatmap.data.freeze.reason}</em>
+                        </span>
+                        <span className="r4-hm-help-rules">
+                          <span>无提交时段自动覆上一层薄霜，有新提交后恢复</span>
+                        </span>
+                      </span>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

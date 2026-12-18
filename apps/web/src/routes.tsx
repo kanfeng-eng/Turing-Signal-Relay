@@ -12,6 +12,7 @@ import { PracticePage } from './practice'
 import { TrialsPage } from './trials'
 import { DossierPage } from './dossier'
 import { JudgePage } from './judge'
+import { JudgeTeamPage } from './judge-team'
 import { asKind, MatchList } from './history'
 import type { Kind } from './history'
 import { ResultsPage } from './results'
@@ -21,10 +22,11 @@ import { Button, Empty, ErrorNotice, Icon, Pending, Shell } from './ui'
 type ListSearch = { kind?: Kind }
 type ViewSearch = { game: Game; from?: Kind }
 type LoginSearch = { next?: string }
+type JudgeTeamSearch = { teamId?: string }
 function safeReturn(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || raw.includes('#') || raw.includes('\\')) return undefined
   const path = raw.split('?')[0] ?? ''
-  if (!/^\/(?:lobby|team|versions|challenges|practice|trials|dossier|judge|matches(?:\/[A-Za-z0-9_-]{1,80})?)$/.test(path) || raw.length > 200) return undefined
+  if (!/^\/(?:lobby|team|versions|challenges|practice|trials|dossier|judge(?:\/teams)?|matches(?:\/[A-Za-z0-9_-]{1,80})?)$/.test(path) || raw.length > 200) return undefined
   return raw
 }
 function listSearch(raw: Record<string, unknown>): ListSearch {
@@ -142,6 +144,31 @@ const dossierRoute = createRoute({getParentRoute:() => rootRoute,path:'/dossier'
 const judgeRoute = createRoute({getParentRoute:() => rootRoute,path:'/judge',
   component:() => <Protected render={session => session.isJudge ? <JudgePage session={session}/> :
     <Empty title="无裁判权限"><Link to="/lobby">返回对战大厅</Link></Empty>}/>})
+const judgeTeamsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/judge/teams',
+  validateSearch: (raw: Record<string, unknown>): JudgeTeamSearch =>
+    validId(raw.teamId) ? { teamId: String(raw.teamId) } : {},
+  component: function JudgeTeamsView() {
+    const { teamId } = judgeTeamsRoute.useSearch()
+    const nav = judgeTeamsRoute.useNavigate()
+    return (
+      <Protected
+        render={session =>
+          session.isJudge ? (
+            <JudgeTeamPage
+              session={session}
+              teamId={teamId}
+              onSelectTeam={id => void nav({ search: id ? { teamId: id } : {}, replace: true })}
+            />
+          ) : (
+            <Empty title="无裁判权限"><Link to="/lobby">返回对战大厅</Link></Empty>
+          )
+        }
+      />
+    )
+  },
+})
 const matchesRoute = createRoute({ getParentRoute: () => rootRoute, path:'/matches', validateSearch:listSearch,
   component: function MatchHistory() {
     const {kind} = matchesRoute.useSearch()
@@ -168,7 +195,7 @@ const legacy = createRoute({
   },
 })
 export const routes = createRouter({
-  routeTree: rootRoute.addChildren([home,loginRoute,lobbyRoute,teamRoute,versionsRoute,challengeRoute,practiceRoute,trialsRoute,dossierRoute,judgeRoute,matchesRoute,detailRoute,legacy]),
+  routeTree: rootRoute.addChildren([home,loginRoute,lobbyRoute,teamRoute,versionsRoute,challengeRoute,practiceRoute,trialsRoute,dossierRoute,judgeRoute,judgeTeamsRoute,matchesRoute,detailRoute,legacy]),
   // Reuse the same primitive URL encoding for links, bookmark redirects, and login returns.
   parseSearch: s => Object.fromEntries(new URLSearchParams(s)),
   stringifySearch: values => {

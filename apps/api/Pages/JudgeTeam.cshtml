@@ -1,0 +1,211 @@
+@page
+@model JudgeTeamModel
+@{ ViewData["Title"] = "队伍档案"; }
+<div class="page-heading">
+    <div>
+        <h1>队伍档案</h1>
+        <p>按队伍查看成员、版本、对局、试炼与提交记录。</p>
+    </div>
+    <div class="button-group">
+        <a asp-page="/Judge" class="btn btn-outline-secondary">返回裁判管理</a>
+        <button type="button" id="jt-refresh" class="btn btn-outline-primary"><svg aria-hidden="true"><use href="/images/relay-icons.svg#refresh" /></svg>刷新数据</button>
+    </div>
+</div>
+
+<div id="jt-error" class="alert alert-danger" role="alert" hidden></div>
+
+<section class="card jt-picker-card">
+    <div class="card-body jt-picker-grid">
+        <div>
+            <label for="jt-search" class="form-label">快速检索队伍（队名或 ID）</label>
+            <input id="jt-search" class="form-control" type="search" placeholder="输入关键词过滤下拉列表…" autocomplete="off">
+        </div>
+        <div>
+            <label for="jt-select" class="form-label">选择要查看的队伍</label>
+            <select id="jt-select" class="form-select" data-initial-team="@(Model.TeamId ?? "")">
+                <option value="">正在加载队伍列表…</option>
+            </select>
+        </div>
+        <div class="jt-picker-actions">
+            <a id="jt-manage-link" class="btn btn-outline-secondary" href="/Team" hidden>前往成员管理 →</a>
+        </div>
+    </div>
+</section>
+
+<div id="jt-empty" class="empty-state">
+    <svg aria-hidden="true"><use href="/images/relay-icons.svg#team" /></svg>
+    <h3>请选择一支队伍</h3>
+    <p>在上方下拉框中选中任意队伍，即可加载该队的完整参赛档案与全量对局情况。</p>
+</div>
+
+<div id="jt-loading" class="card" hidden>
+    <div class="card-body"><p class="loading-copy">正在汇总该队伍的全部情况…</p></div>
+</div>
+
+<div id="jt-body" hidden>
+    <section class="jt-banner card">
+        <div class="card-body jt-banner-inner">
+            <div>
+                <div class="jt-title-row">
+                    <h2 id="jt-team-name" class="jt-team-name">—</h2>
+                    <span id="jt-team-status" class="status-chip">—</span>
+                    <span id="jt-team-official" class="status-chip" hidden>官方陪练队</span>
+                </div>
+                <p id="jt-team-meta" class="muted-text jt-meta-line">—</p>
+            </div>
+            <div id="jt-kind-pills" class="jt-kind-pills"></div>
+        </div>
+    </section>
+
+    <section class="summary-grid" aria-label="队伍关键指标">
+        <article class="summary-card">
+            <span class="summary-icon"><svg aria-hidden="true"><use href="/images/relay-icons.svg#code" /></svg></span>
+            <div><span>可用 AI 版本</span><strong id="jt-stat-ready">—</strong><small id="jt-stat-subs">—</small></div>
+        </article>
+        <article class="summary-card">
+            <span class="summary-icon teal"><svg aria-hidden="true"><use href="/images/relay-icons.svg#swords" /></svg></span>
+            <div><span>已完成比赛 / 胜负</span><strong id="jt-stat-record">—</strong><small id="jt-stat-matches">—</small></div>
+        </article>
+        <article class="summary-card">
+            <span class="summary-icon amber"><svg aria-hidden="true"><use href="/images/relay-icons.svg#signal" /></svg></span>
+            <div><span>官方总关主最佳</span><strong id="jt-stat-boss">—</strong><small id="jt-stat-boss-sub">—</small></div>
+        </article>
+        <article class="summary-card">
+            <span class="summary-icon muted"><svg aria-hidden="true"><use href="/images/relay-icons.svg#shield" /></svg></span>
+            <div><span>成员 / 复核记录</span><strong id="jt-stat-members">—</strong><small id="jt-stat-reviews">—</small></div>
+        </article>
+    </section>
+
+    <nav class="jt-tabs" role="tablist" aria-label="队伍信息分区">
+        <button type="button" class="jt-tab" role="tab" aria-selected="true" data-jt-tab="overview">总览与官方试炼</button>
+        <button type="button" class="jt-tab" role="tab" aria-selected="false" data-jt-tab="submissions">AI 版本 (<span id="jt-tab-sub-count">0</span>)</button>
+        <button type="button" class="jt-tab" role="tab" aria-selected="false" data-jt-tab="matches">全部比赛 (<span id="jt-tab-match-count">0</span>)</button>
+        <button type="button" class="jt-tab" role="tab" aria-selected="false" data-jt-tab="audit">约战与复核 (<span id="jt-tab-audit-count">0</span>)</button>
+    </nav>
+
+    <section class="jt-panel" data-jt-panel="overview">
+        <div class="content-grid">
+            <article class="card">
+                <div class="card-header"><div><h3 class="card-title">队伍成员</h3><p class="card-subtitle">含队长标记与各成员个人提交统计。</p></div></div>
+                <div class="table-responsive">
+                    <table class="table table-vcenter relay-table">
+                        <thead><tr><th>账号</th><th>角色</th><th>提交总数</th><th>可用版本</th></tr></thead>
+                        <tbody id="jt-members-list"></tbody>
+                    </table>
+                </div>
+                <p id="jt-members-empty" class="card-body muted-text" hidden>暂无成员。</p>
+            </article>
+
+            <article class="card">
+                <div class="card-header"><div><h3 class="card-title">档案登记与成员邀请</h3><p class="card-subtitle">邮箱仅显示脱敏摘要，不暴露明文。</p></div></div>
+                <div id="jt-dossier-box" class="card-body"></div>
+                <div class="card-body jt-divider-top">
+                    <h4 class="jt-subhead">成员邀请记录</h4>
+                    <div id="jt-member-invs"></div>
+                </div>
+            </article>
+        </div>
+
+        <article class="card">
+            <div class="card-header"><div><h3 class="card-title">官方试炼与 Boss 破关明细</h3><p class="card-subtitle">按官方对手聚合展示最佳净分、最新净分与胜负次数，点击可直达对局详情与回放。</p></div></div>
+            <div class="table-responsive">
+                <table class="table table-vcenter relay-table">
+                    <thead><tr><th>官方对手</th><th>交手次数</th><th>胜 / 负 / 平</th><th>最佳比分（净分）</th><th>最新净分</th><th>跳转</th></tr></thead>
+                    <tbody id="jt-trials-list"></tbody>
+                </table>
+            </div>
+            <p id="jt-trials-empty" class="card-body muted-text" hidden>该队伍暂未完成任何官方试炼对局。</p>
+        </article>
+
+        <article class="card">
+            <div class="card-header"><div><h3 class="card-title">提交活跃度与近 14 天热力图</h3><p id="jt-activity-summary" class="card-subtitle">北京时间按日期与小时统计。</p></div></div>
+            <div class="card-body">
+                <div id="jt-activity-grid" class="table-responsive"></div>
+            </div>
+        </article>
+    </section>
+
+    <section class="jt-panel" data-jt-panel="submissions" hidden>
+        <article class="card">
+            <div class="card-header jt-filter-header">
+                <div><h3 class="card-title">全部 AI 提交版本</h3><p id="jt-subs-caption" class="card-subtitle">最近 200 条记录。</p></div>
+                <div class="jt-filter-controls">
+                    <select id="jt-sub-filter" class="form-select form-select-sm" aria-label="按版本状态筛选">
+                        <option value="all">全部状态</option>
+                        <option value="active-ready">可用（未归档）</option>
+                        <option value="failed">编译失败</option>
+                        <option value="archived">已归档</option>
+                        <option value="pending">排队/编译中</option>
+                    </select>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-vcenter relay-table">
+                    <thead><tr><th>AI 名称 / 版本</th><th>提交者</th><th>时间（北京）</th><th>状态 / 复核</th><th>诊断与操作</th></tr></thead>
+                    <tbody id="jt-subs-list"></tbody>
+                </table>
+            </div>
+            <p id="jt-subs-empty" class="card-body muted-text" hidden>无匹配的提交记录。</p>
+        </article>
+    </section>
+
+    <section class="jt-panel" data-jt-panel="matches" hidden>
+        <article class="card">
+            <div class="card-header jt-filter-header">
+                <div><h3 class="card-title">全部比赛记录</h3><p id="jt-matches-caption" class="card-subtitle">最近 200 场比赛（含正式赛、官方试炼、约战、自测）。</p></div>
+                <div class="jt-filter-controls">
+                    <select id="jt-match-kind" class="form-select form-select-sm" aria-label="按比赛类型筛选">
+                        <option value="all">全部类型</option>
+                        <option value="official">正式赛</option>
+                        <option value="official-ai">官方试炼</option>
+                        <option value="practice">练习约战</option>
+                        <option value="self-test">队内自测</option>
+                    </select>
+                    <select id="jt-match-outcome" class="form-select form-select-sm" aria-label="按胜负筛选">
+                        <option value="all">全部结果</option>
+                        <option value="win">仅看胜场</option>
+                        <option value="loss">仅看负场</option>
+                        <option value="draw">仅看平局</option>
+                        <option value="pending">排队/进行中</option>
+                        <option value="failed">失败</option>
+                    </select>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-vcenter relay-table">
+                    <thead><tr><th>类型 / 赛事</th><th>对手与版本</th><th>结果 / 比分</th><th>种子 / 时间</th><th>详情</th></tr></thead>
+                    <tbody id="jt-matches-list"></tbody>
+                </table>
+            </div>
+            <p id="jt-matches-empty" class="card-body muted-text" hidden>无匹配的比赛记录。</p>
+        </article>
+    </section>
+
+    <section class="jt-panel" data-jt-panel="audit" hidden>
+        <div class="content-grid">
+            <article class="card">
+                <div class="card-header"><div><h3 class="card-title">源码人工复核记录</h3><p class="card-subtitle">该队伍所有版本的历史复核结论。</p></div></div>
+                <div class="table-responsive">
+                    <table class="table table-vcenter relay-table">
+                        <thead><tr><th>提交版本</th><th>结论</th><th>理由</th><th>裁判 / 时间</th></tr></thead>
+                        <tbody id="jt-reviews-list"></tbody>
+                    </table>
+                </div>
+                <p id="jt-reviews-empty" class="card-body muted-text" hidden>该队伍暂无人工复核记录。</p>
+            </article>
+
+            <article class="card">
+                <div class="card-header"><div><h3 class="card-title">约战邀请记录</h3><p class="card-subtitle">最近 50 条发出与收到的跨队约战邀请。</p></div></div>
+                <div class="table-responsive">
+                    <table class="table table-vcenter relay-table">
+                        <thead><tr><th>方向</th><th>对方队伍</th><th>状态</th><th>时间 / 比赛</th></tr></thead>
+                        <tbody id="jt-invs-list"></tbody>
+                    </table>
+                </div>
+                <p id="jt-invs-empty" class="card-body muted-text" hidden>暂无约战邀请记录。</p>
+            </article>
+        </div>
+    </section>
+</div>
+
+<script src="~/js/judge-team.js" asp-append-version="true" defer></script>

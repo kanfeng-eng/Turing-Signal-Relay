@@ -95,12 +95,38 @@ export type ActivityDay = {
   total: number
   ready: number
   level: number
+  frozen?: boolean
+  freezeState?: 'pre' | 'frozen' | 'frosted' | 'thawed' | 'warm-thawed'
+  thawedByToday?: boolean
 }
 
 export type ActivityHour = {
   hour: number
   total: number
   ready: number
+  frozen?: boolean
+}
+
+export type ActivityFreezeState = {
+  isFrozen: boolean
+  todayState: 'frozen' | 'frosted' | 'thawed'
+  todayCount: number
+  dailyThreshold: number
+  emptyRunThreshold: number
+  remainingToThaw: number
+  currentHour: number
+  currentHourCount: number
+  hoursSinceLast: number | null
+  slotFrozen: boolean
+  frozenDaysCount: number
+  frozenSlotsCount: number
+  warmThawThreshold?: number
+  warmThawStep?: number
+  warmThawLookbackDays?: number
+  warmThawBudget?: number
+  warmThawedDaysCount?: number
+  warmThawedDates?: string[]
+  reason: string
 }
 
 export type ActivityHeatmapData = {
@@ -108,6 +134,7 @@ export type ActivityHeatmapData = {
   total: number
   ready: number
   weeks: number
+  freeze?: ActivityFreezeState
   stats: {
     totalSubmissions: number
     readySubmissions: number
@@ -267,4 +294,164 @@ export type RematchResponse = {
   seed?: number
   requestedSeed?: number | null
   lockedOpponentVersion?: boolean
+}
+
+export type JudgeTeamListItem = {
+  id: string
+  name: string
+  disqualified: boolean
+  isOfficial: boolean
+  memberCount: number
+  submissionCount: number
+  readyCount: number
+  matchCount: number
+  latestSubmissionUtc: string | null
+}
+
+export type JudgeTeamKindBucket = {
+  total: number
+  completed: number
+  wins: number
+  losses: number
+  draws: number
+}
+
+export type JudgeTeamOverview = {
+  team: {
+    id: string
+    name: string
+    disqualified: boolean
+    isOfficial: boolean
+    captainUserId: string | null
+    captainUsername: string | null
+  }
+  members: Array<{
+    id: string
+    username: string
+    isCaptain: boolean
+    submissionCount: number
+    readyCount: number
+  }>
+  memberInvitations: Array<{
+    id: string
+    username: string
+    inviterUsername: string
+    status: string
+    createdUtc: string
+    expiresUtc: string
+  }>
+  dossier: {
+    hasRegistration: boolean
+    isExpired: boolean
+    pr: string
+    maskedEmail: string | null
+    allowPublishedName: boolean
+    allowEmailDelivery: boolean
+    updatedUtc: string | null
+    expiresUtc: string | null
+  }
+  summary: {
+    totalSubmissions: number
+    readySubmissions: number
+    activeReadySubmissions: number
+    archivedSubmissions: number
+    failedSubmissions: number
+    pendingSubmissions: number
+    totalMatches: number
+    completedMatches: number
+    queuedOrRunningMatches: number
+    failedMatches: number
+    wins: number
+    losses: number
+    draws: number
+    byKind: {
+      official: JudgeTeamKindBucket
+      officialAi: JudgeTeamKindBucket
+      practice: JudgeTeamKindBucket
+      selfTest: JudgeTeamKindBucket
+    }
+    reviewCount: number
+    approvedReviews: number
+    disqualifiedReviews: number
+  }
+  officialTrials: Array<{
+    opponentName: string
+    opponentVersion: string
+    opponentSubmissionId: string
+    attempts: number
+    wins: number
+    losses: number
+    draws: number
+    bestNetHalfPoints: number
+    bestNetText: string
+    bestScoreText: string
+    bestMatchId: string
+    latestNetHalfPoints: number
+    latestNetText: string
+    latestMatchId: string
+    latestCreatedUtc: string
+  }>
+  submissions: Array<{
+    id: string
+    displayName: string
+    version: string
+    note: string
+    status: string
+    archivedUtc: string | null
+    createdUtc: string
+    compiler: string
+    sourceHash: string
+    diagnostic: string
+    uploaderUsername: string
+    latestReviewDecision: string | null
+    latestReviewReason: string | null
+  }>
+  matches: Array<{
+    id: string
+    kind: string
+    eventName: string
+    roundName: string
+    status: string
+    seed: number
+    createdUtc: string
+    scheduledUtc: string | null
+    isSelfTest: boolean
+    opponentTeamId: string
+    opponentTeamName: string
+    ownSubmissionId: string
+    ownVersionLabel: string
+    opponentSubmissionId: string
+    opponentVersionLabel: string
+    ownScoreHalf: number | null
+    oppScoreHalf: number | null
+    netHalf: number | null
+    scoreText: string | null
+    netText: string | null
+    outcome: string
+    faults: number | null
+  }>
+  matchInvitations: Array<{
+    id: string
+    direction: 'incoming' | 'outgoing'
+    fromTeamId: string
+    fromTeamName: string
+    toTeamId: string
+    toTeamName: string
+    fromVersionLabel: string
+    toVersionLabel: string | null
+    status: string
+    matchId: string | null
+    createdUtc: string
+    expiresUtc: string
+  }>
+  reviews: Array<{
+    id: string
+    submissionId: string
+    submissionLabel: string
+    decision: string
+    reason: string
+    judgeUsername: string
+    createdUtc: string
+  }>
+  activity: ActivityHeatmapData
 }
