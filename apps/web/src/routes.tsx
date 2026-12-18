@@ -15,6 +15,7 @@ import { JudgePage } from './judge'
 import { asKind, MatchList } from './history'
 import type { Kind } from './history'
 import { ResultsPage } from './results'
+import { SnowMarch } from './snow-march'
 import { Button, Empty, ErrorNotice, Icon, Pending, Shell } from './ui'
 
 type ListSearch = { kind?: Kind }
@@ -83,6 +84,7 @@ function LoginPage() {
   }
   return <main className="login">
     <section className="login-cover" aria-labelledby="welcome-title">
+      <SnowMarch/>
       <div className="login-product"><img alt="" src="/relay-mark.svg" width="40" height="40"/><span>图灵杯人工智能程序设计大赛</span></div>
       <div className="login-field"><p className="channel">比赛入口</p><h1 id="welcome-title">电波接力</h1>
         <p>选定 AI 版本，用每一局的结果检验你的策略。</p>

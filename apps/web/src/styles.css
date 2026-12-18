@@ -120,6 +120,14 @@ select { max-width: 100%; padding-inline-end: 26px }
   background-image: linear-gradient(to right, rgba(255, 255, 255, .62) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, .62) 1px, transparent 1px);
   background-size: 32px 32px;
 }
+.login-snow-march {
+  position: absolute;
+  inset: auto auto 0 0;
+  z-index: -1;
+  width: min(42%, 320px);
+  height: clamp(62px, 13vh, 132px);
+  pointer-events: none;
+}
 .login-product { display: flex; align-items: center; gap: 12px; color: #3d4466; font-size: .92rem; font-weight: 680 }
 .login-field { align-self: center; position: relative }
 .login-field .channel { color: #5b7cfa }
@@ -379,6 +387,7 @@ pre { margin-top: 14px; max-height: 19rem; overflow: auto; white-space: pre-wrap
   .account-name { max-width: min(30vw, 16ch) }
   .login { grid-template-columns: minmax(0, 1fr); min-height: 100svh }
   .login-cover { min-height: 240px; gap: 12px; padding: 20px }
+  .login-snow-march { height: 47px }
   .cover-signal { max-height: 70px; margin-inline-start: -20px; width: calc(100% + 40px) }
   .cover-footer { display: none }
   .login-field { padding: 4px 0 }
