@@ -18,16 +18,16 @@ namespace TuringSignalRelay
             readonly List<Color32> c = new List<Color32>(5600);
             readonly List<Vector2> uv = new List<Vector2>(5600);
             readonly List<int> ix = new List<int>(5600);
-            public void Tri(Vector3 a, Vector3 b, Vector3 d, Color ca, Color cb, Color cd, float style=0)
+            public void Tri(Vector3 a, Vector3 b, Vector3 d, Color ca, Color cb, Color cd, float style=0, float edgeA=0, float edgeB=0, float edgeD=0)
             {
                 int i=v.Count;
                 v.Add(a); v.Add(b); v.Add(d); c.Add(ca); c.Add(cb); c.Add(cd);
-                var opt = new Vector2(style,0); uv.Add(opt); uv.Add(opt); uv.Add(opt);
+                uv.Add(new Vector2(style,edgeA)); uv.Add(new Vector2(style,edgeB)); uv.Add(new Vector2(style,edgeD));
                 ix.Add(i); ix.Add(i+1); ix.Add(i+2);
             }
-            public void Quad(Vector3 a,Vector3 b,Vector3 d,Vector3 e,Color low,Color high,float style=0)
+            public void Quad(Vector3 a,Vector3 b,Vector3 d,Vector3 e,Color low,Color high,float style=0,float outerEdge=0)
             {
-                Tri(a,b,d,low,low,high,style); Tri(a,d,e,low,high,high,style);
+                Tri(a,b,d,low,low,high,style,0,0,outerEdge); Tri(a,d,e,low,high,high,style,0,outerEdge,outerEdge);
             }
             public Mesh Mesh(string name)
             {
@@ -116,7 +116,7 @@ namespace TuringSignalRelay
             float x=w*.32f+4*s,z=h*.34f+4*s, y=-1.0f;
             Vector3[] a={P(0,y,0),P(w,y,0),P(w,y,h),P(0,y,h)};
             Vector3[] f={P(-x,y,-z),P(w+x,y,-z),P(w+x,y,h+z),P(-x,y,h+z)};
-            for(int j=0;j<4;j++){int n=(j+1)%4; b.Quad(a[j],a[n],f[n],f[j],Tide,C(105,151,148),1);}
+            for(int j=0;j<4;j++){int n=(j+1)%4; b.Quad(a[j],a[n],f[n],f[j],Tide,C(105,151,148),1,1);}
             // Distinct headlands, not a mountain wall. Foreground vegetation is kept short.
             Islet(b,w*.22f,h+13*s,16*s,8*s,8*s,-.12f,83,19);
             Islet(b,w*.61f,h+6.5f*s,10.5f*s,4.8f*s,2.8f*s,.02f,52,8,true);
