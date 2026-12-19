@@ -6,6 +6,7 @@ import type { Session, VersionOption } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime } from './ui'
 import { FinalEntryPanel } from './final-entry-panel'
+import { DossierInviteBanner } from './dossier-invite'
 import { partyGet } from './party-api'
 import type { TrialsOverviewData } from './r4-modules-api'
 import './r4-modules.css'
@@ -39,6 +40,7 @@ export function LobbyPage({ session }: { session: Session }) {
   return <>
     <Heading channel="比赛准备" title="对战大厅" detail="先选定本队的 AI 版本，再回看比赛中的表现。"
       right={<Link to="/matches" search={{}} className="button button-secondary"><Icon name="history"/>我的比赛</Link>} />
+    <DossierInviteBanner session={session} />
     {myResets.length > 0 && (
       <div role="alert" className="notice notice-error">
         <strong>【总关主榜合规提醒】</strong>

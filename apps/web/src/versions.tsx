@@ -9,6 +9,7 @@ import type { ManagedVersion } from './party-api'
 import { Heading, Panel, Button, Empty, Pending, ErrorNotice, Status, Icon, formatTime } from './ui'
 import { ActivityHeatmap } from './heatmap'
 import { FinalEntryPanel } from './final-entry-panel'
+import { DossierInviteBanner } from './dossier-invite'
 import './party.css'
 
 type Page = { versions: ManagedVersion[]; page: number; more: boolean }
@@ -87,6 +88,7 @@ export function VersionsPage({ session }: { session: Session }) {
       </a>
     </div>
     <ActivityHeatmap session={session} />
+    <DossierInviteBanner session={session} />
     {usable && <FinalEntryPanel session={session} />}
     {!usable ? <Empty title={session.isJudge ? '裁判账号不上传版本' : '你还没有加入队伍'}>请先确认参赛身份和队伍。</Empty> : <>
       {notice && <p role="status" className="notice">{notice}</p>}
