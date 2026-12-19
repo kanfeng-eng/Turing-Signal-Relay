@@ -11,6 +11,7 @@ import { cancelPlan, describeBeijing, fromBeijingInput, newRequestKey, savePlan,
 import type { JudgeTeam, Plan, ScheduleItem } from './judge-api'
 import { JudgeServerStatusPanel } from './judge-server-status'
 import { JudgeFinalEntryPanel } from './judge-final-entry'
+import { JudgeDossiersPanel } from './judge-dossiers'
 import './judge.css'
 import './party.css'
 
@@ -88,10 +89,16 @@ export function JudgePage({session}:{session:Session}) {
       channel="赛事管理"
       title="裁判工作台"
       detail="正式排期使用北京时间；提交前核对参赛版本和时段。"
-      right={<Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍与账号管理</Link>}
+      right={
+        <div className="inline-actions">
+          <a href="#judge-dossiers-panel" className="button button-secondary"><Icon name="file"/>查看结赛登记</a>
+          <Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍与账号管理</Link>
+        </div>
+      }
     />
     <JudgeServerStatusPanel session={session}/>
     <JudgeFinalEntryPanel session={session}/>
+    <JudgeDossiersPanel session={session}/>
     {notice && <p role="status" className="notice">{notice}</p>}
     {action.error && <p role="alert" className="notice notice-error">{partyError(action.error)}</p>}
     {intent && <section ref={confirmation} tabIndex={-1} aria-label="确认赛程变更" className="judge-confirm">

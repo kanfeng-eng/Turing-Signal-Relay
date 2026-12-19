@@ -194,6 +194,95 @@ internal static class R4FeatureApi
             await tx.CommitAsync(ct);
             return Results.Ok(new { status = "erased" });
         });
+
+        api.MapGet("/judge/dossiers", async (HttpContext http, IConfiguration config, ContestDb db, IDataProtectionProvider protection) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!http.User.IsInRole("Judge")) return Results.Forbid();
+            if (!config.GetValue<bool>(DossierFeature)) return Results.NotFound();
+
+            var ct = http.RequestAborted;
+            var entries = await db.TeamDossierContacts.AsNoTracking()
+                .OrderByDescending(x => x.UpdatedUtc)
+                .ToListAsync(ct);
+
+            var allTeams = await db.Teams.AsNoTracking()
+                .Where(t => t.Id != OfficialAiOperations.TeamId)
+                .ToDictionaryAsync(t => t.Id, ct);
+            int totalActiveTeams = allTeams.Values.Count(t => !t.Disqualified);
+
+            var captainIds = allTeams.Values
+                .Select(t => t.CaptainUserId)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Distinct()
+                .ToArray();
+            var captainNames = await db.Users.AsNoTracking()
+                .Where(u => captainIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.UserName ?? u.Id[..Math.Min(8, u.Id.Length)], ct);
+
+            var protector = protection.CreateProtector("TSR.DossierContact.v1");
+            DateTime now = DateTime.UtcNow;
+
+            var rows = new List<object>(entries.Count);
+            int activeValidCount = 0, expiredCount = 0, allowEmailCount = 0, allowNameCount = 0, withPrCount = 0;
+
+            foreach (var e in entries)
+            {
+                bool expired = e.ExpiresUtc <= now;
+                if (expired) expiredCount++;
+                else activeValidCount++;
+
+                bool allowEmail = !expired && e.AllowEmailDelivery;
+                bool allowName = !expired && e.AllowPublishedName;
+                string prText = expired ? "" : (e.GitHubPrNumber?.ToString(CultureInfo.InvariantCulture) ?? "");
+                if (allowEmail) allowEmailCount++;
+                if (allowName) allowNameCount++;
+                if (prText.Length > 0) withPrCount++;
+
+                string? maskedEmail = null;
+                if (allowEmail && e.ProtectedEmail is not null)
+                {
+                    try { maskedEmail = MaskEmail(protector.Unprotect(e.ProtectedEmail)); }
+                    catch (CryptographicException) { maskedEmail = "密文异常"; }
+                }
+
+                allTeams.TryGetValue(e.TeamId, out var team);
+                string teamName = team?.Name ?? e.TeamId[..Math.Min(8, e.TeamId.Length)];
+                string captainName = team is not null && !string.IsNullOrEmpty(team.CaptainUserId)
+                    ? captainNames.GetValueOrDefault(team.CaptainUserId, "—")
+                    : "—";
+
+                rows.Add(new
+                {
+                    teamId = e.TeamId,
+                    teamName,
+                    teamDisqualified = team?.Disqualified ?? false,
+                    captainUsername = captainName,
+                    maskedEmail,
+                    allowEmailDelivery = allowEmail,
+                    allowPublishedName = allowName,
+                    pr = prText,
+                    isExpired = expired,
+                    updatedUtc = DateTime.SpecifyKind(e.UpdatedUtc, DateTimeKind.Utc),
+                    expiresUtc = DateTime.SpecifyKind(e.ExpiresUtc, DateTimeKind.Utc)
+                });
+            }
+
+            return Results.Ok(new
+            {
+                summary = new
+                {
+                    totalActiveTeams,
+                    totalRegistered = entries.Count,
+                    activeValidCount,
+                    expiredCount,
+                    allowEmailCount,
+                    allowNameCount,
+                    withPrCount
+                },
+                entries = rows
+            });
+        });
     }
 
     private static string? UserId(HttpContext context) => context.User.FindFirstValue(ClaimTypes.NameIdentifier);
