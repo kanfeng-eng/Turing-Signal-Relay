@@ -57,6 +57,8 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
     {
         name = (name ?? "").Trim();
         if (name.Length is < 1 or > 80) throw new ArgumentException("队伍名称须为1—80字。");
+        if (name.StartsWith("RUNNER-", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("队伍名称不能使用系统保留前缀 RUNNER-。");
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellation);
         var team = await ManageTeamAsync(userId, judge, teamId, cancellation);
         // Use the same SQLite comparison as registration and team creation. The

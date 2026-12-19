@@ -1379,6 +1379,9 @@ internal static class JudgeTeamApi
     private static string CsvEscape(string s)
     {
         if (string.IsNullOrEmpty(s)) return "";
+        string trimmed = s.TrimStart();
+        if (trimmed.Length > 0 && (trimmed[0] is '=' or '+' or '-' or '@' or '\t' or '\r'))
+            s = "'" + s;
         if (s.IndexOfAny([',', '"', '\r', '\n']) >= 0)
             return "\"" + s.Replace("\"", "\"\"") + "\"";
         return s;

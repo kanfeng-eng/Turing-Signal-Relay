@@ -62,7 +62,7 @@ public static class PlatformUpgradeApi
             !config.GetValue<bool>(OfficialAiOperations.Feature) ? Task.FromResult(Results.NotFound())
             : Judge(context) ? Task.FromResult(Results.Forbid())
             : InvitationWriteAsync(context, antiforgery, scopes, async (_,services) => await services.GetRequiredService<OfficialAiOperations>().ChallengeAsync(UserId(context),
-                request.OwnSubmissionId, request.OpponentId, request.RequestKey, context.RequestAborted, request.Seed)));
+                request.OwnSubmissionId, request.OpponentId, request.RequestKey, context.RequestAborted, null)));
         api.MapPost("/matches/{id}/rematch", (string id, RematchRequest request, HttpContext context,
             IConfiguration config, IAntiforgery antiforgery, PlatformUpgradeOperations operations, OfficialAiOperations officialAi) =>
             !config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature) ? Task.FromResult(Results.NotFound()) :

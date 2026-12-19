@@ -6,6 +6,8 @@ import type { Session, VersionOption } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime } from './ui'
 import { FinalEntryPanel } from './final-entry-panel'
+import { partyGet } from './party-api'
+import type { TrialsOverviewData } from './r4-modules-api'
 import './r4-modules.css'
 
 export function LobbyPage({ session }: { session: Session }) {
@@ -24,12 +26,29 @@ export function LobbyPage({ session }: { session: Session }) {
     queryFn: ({ signal }) => lobby(settled, includeHidden, page, signal),
     enabled: session.teamId !== null && !pendingSearch,
   })
+  const trialsNotice = useQuery({
+    queryKey: [...scope(session), 'lobby-trials-notices'],
+    queryFn: ({ signal }) => partyGet<TrialsOverviewData>('/api/trials/overview', signal),
+    enabled: session.teamId !== null && !session.isJudge,
+    retry: false,
+  })
   useExpireOnUnauthorized(versions.error)
   const pages = versions.data ? Math.max(1, Math.ceil(versions.data.total / versions.data.pageSize)) : 1
   const changeSearch = (value: string) => { setQuery(value); setPage(1) }
+  const myResets = trialsNotice.data?.boardResetNotices ?? []
   return <>
     <Heading channel="比赛准备" title="对战大厅" detail="先选定本队的 AI 版本，再回看比赛中的表现。"
       right={<Link to="/matches" search={{}} className="button button-secondary"><Icon name="history"/>我的比赛</Link>} />
+    {myResets.length > 0 && (
+      <div role="alert" className="notice notice-error">
+        <strong>【总关主榜合规提醒】</strong>
+        {myResets.map((n, i) => (
+          <div key={i}>
+            <strong>{n.bossLabel}</strong>：{n.reason} 请前往 <Link to="/trials">官方 AI 试炼场</Link> 使用系统随机种子重新完成至少 3 场不同种子有效对局以恢复上榜资格。
+          </div>
+        ))}
+      </div>
+    )}
     <div className="lobby-grid">
       <Panel title="本队参赛版本" caption="按名称、版本号或 ID 检索；已归档的版本不会出现在这里。"
         action={<span className="instrument-tag"><Icon name="chip"/>版本选择</span>}>

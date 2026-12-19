@@ -11,6 +11,13 @@ namespace TuringSignalRelay.Platform;
 
 public sealed record TrialPrivacyPreference(bool ShowTeamName = false, bool ShowVersion = false, bool? OptInLeaderboard = null);
 public sealed record TrialPrivacyUpdateRequest(bool ShowTeamName, bool ShowVersion, bool? OptInLeaderboard);
+public sealed record BossBoardResetRecord(
+    string TeamId,
+    string TeamName,
+    string BossKey,
+    string BossLabel,
+    DateTime ResetUtc,
+    string Reason);
 
 public sealed class OfficialTrialArenaService(ContestPaths paths)
 {
@@ -43,6 +50,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
     private string PrivacyDir => paths.File("trials-privacy");
     private string PrefsFile => Path.Combine(PrivacyDir, "leaderboard-prefs.json");
+    private string ResetsFile => Path.Combine(PrivacyDir, "boss-resets.json");
     private string SaltFile => Path.Combine(PrivacyDir, "callsign-salt.bin");
 
     public async Task<object> GetOverviewAsync(ContestDb db, string userId, bool isJudge, CancellationToken ct)
@@ -78,6 +86,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
             foreach (var match in viewerMatches)
             {
+                if (string.Equals(match.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
                 var score = ReadScoreCached(match.Id, match.ResultDirectory);
                 if (score is null) continue;
                 int net = score.OwnHalf - score.OppHalf;
@@ -192,6 +201,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             .Where(x => x.TeamId == OfficialAiOperations.TeamId)
             .ToListAsync(ct);
 
+        var allResets = LoadBoardResets();
         var bossViews = new List<object>();
         var leaderboardViews = new List<object>();
 
@@ -202,8 +212,13 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 .Select(s => s.Id)
                 .ToHashSet(StringComparer.Ordinal);
 
+            var resetsForBoss = allResets
+                .Where(r => string.Equals(r.BossKey, spec.Key, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(r => r.TeamId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Max(x => x.ResetUtc), StringComparer.Ordinal);
+
             var (publicRows, judgeRows, ownBossEntry, ownPrefs) = await BuildBossLeaderboardAsync(
-                db, idsForThisBoss, viewerTeamId, isJudge, ct);
+                db, idsForThisBoss, resetsForBoss, viewerTeamId, isJudge, ct);
 
             (int NetHalf, string MatchId) bossBest = default;
             bool bossHasBest = spec.Sub != null && viewerBestByOpponent.TryGetValue(spec.Sub.Id, out bossBest);
@@ -261,11 +276,26 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             });
         }
 
+        var visibleResets = isJudge
+            ? allResets
+            : viewerTeamId != null
+                ? allResets.Where(r => string.Equals(r.TeamId, viewerTeamId, StringComparison.Ordinal)).ToList()
+                : [];
+
         return new
         {
             isJudge,
             hasTeam = viewerTeamId != null,
             totalOfficialReady = distinctReady.Count + (bossV5 != null && bossV4 != null ? 1 : 0),
+            boardResetNotices = visibleResets.Select(r => new
+            {
+                teamId = r.TeamId,
+                teamName = r.TeamName,
+                bossKey = r.BossKey,
+                bossLabel = r.BossLabel,
+                resetUtc = r.ResetUtc,
+                reason = r.Reason
+            }).ToArray(),
             dimensions = dimensionCards,
             classicAndBoss = new
             {
@@ -319,7 +349,13 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         int? PublicRank);
 
     private async Task<(List<object> PublicRows, List<object> JudgeRows, BossTeamRecent? Own, TrialPrivacyPreference OwnPrefs)>
-        BuildBossLeaderboardAsync(ContestDb db, HashSet<string> bossSubmissionIds, string? viewerTeamId, bool isJudge, CancellationToken ct)
+        BuildBossLeaderboardAsync(
+            ContestDb db,
+            HashSet<string> bossSubmissionIds,
+            Dictionary<string, DateTime> resetCutoffByTeam,
+            string? viewerTeamId,
+            bool isJudge,
+            CancellationToken ct)
     {
         var prefsMap = LoadAllPreferences();
         var ownPrefs = viewerTeamId != null && prefsMap.TryGetValue(viewerTeamId, out var existingPref)
@@ -340,10 +376,24 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
             .ToListAsync(ct);
 
+        // Identify the earliest valid match per (TeamAId, Seed) so repeated/reused seeds can NEVER be farmed.
+        var firstMatchForSeed = new Dictionary<(string TeamId, int Seed), string>();
+        for (int i = matches.Count - 1; i >= 0; i--)
+        {
+            var m = matches[i];
+            if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (resetCutoffByTeam.TryGetValue(m.TeamAId, out var cutoff) && m.CreatedUtc <= cutoff) continue;
+            firstMatchForSeed.TryAdd((m.TeamAId, m.Seed), m.Id);
+        }
+
         var recentByTeam = new Dictionary<string, List<(int NetHalf, int OwnHalf, string SubId, string MatchId)>>(StringComparer.Ordinal);
         foreach (var m in matches)
         {
             if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (resetCutoffByTeam.TryGetValue(m.TeamAId, out var cutoff) && m.CreatedUtc <= cutoff) continue;
+            if (!firstMatchForSeed.TryGetValue((m.TeamAId, m.Seed), out var firstId) || firstId != m.Id) continue;
             if (recentByTeam.TryGetValue(m.TeamAId, out var bucket) && bucket.Count >= BossRollingWindow) continue;
             var score = ReadScoreCached(m.Id, m.ResultDirectory);
             if (score is null) continue;
@@ -482,7 +532,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
     }
 
     private static bool IsPoetBoss(Submission submission) =>
-        submission.DisplayName.Contains("poeT", StringComparison.OrdinalIgnoreCase);
+        string.Equals(submission.DisplayName, "poeT", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAnyBoss(Submission submission) =>
         IsPoetBoss(submission) || IsPoemBoss(submission, requireV4: false);
@@ -567,6 +617,24 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             byte[] created = RandomNumberGenerator.GetBytes(32);
             WriteSecureBytes(SaltFile, created);
             return cachedSalt = created;
+        }
+    }
+
+    private List<BossBoardResetRecord> LoadBoardResets()
+    {
+        lock (prefLock)
+        {
+            try
+            {
+                if (!File.Exists(ResetsFile)) return [];
+                string text = File.ReadAllText(ResetsFile, Encoding.UTF8);
+                return JsonSerializer.Deserialize<List<BossBoardResetRecord>>(text,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+            }
+            catch
+            {
+                return [];
+            }
         }
     }
 

@@ -20,6 +20,8 @@ public sealed class SubmissionReviewService(ContestDb db, ContestPaths paths)
             JudgeId = judgeId, Decision = decision, Reason = reason.Trim(), FindingsJson = JsonSerializer.Serialize(scan, ContestJson.Options) });
         if (decision == "disqualified")
         {
+            if (submission.TeamId == OfficialAiOperations.TeamId)
+                throw new ArgumentException("不能取消官方 AI 专用队伍的参赛资格。");
             var team = await db.Teams.SingleAsync(x => x.Id == submission.TeamId, cancellation);
             team.Disqualified = true;
             await db.Matches.Where(x => x.TeamAId == team.Id || x.TeamBId == team.Id).ExecuteUpdateAsync(update => update

@@ -254,10 +254,20 @@ export type TrialBossLeaderboard = {
   } | null
 }
 
+export type BossBoardResetNotice = {
+  teamId: string
+  teamName: string
+  bossKey: string
+  bossLabel: string
+  resetUtc: string
+  reason: string
+}
+
 export type TrialsOverviewData = {
   isJudge: boolean
   hasTeam: boolean
   totalOfficialReady: number
+  boardResetNotices?: BossBoardResetNotice[]
   dimensions: TrialDimensionCard[]
   classicAndBoss: {
     code: string

@@ -140,6 +140,32 @@ export function TrialsPage({ session }: { session: Session }) {
         <ErrorNotice error={overview.error} retry={() => void overview.refetch()} />
       ) : (
         <>
+          {data.boardResetNotices && data.boardResetNotices.length > 0 && (
+            <div role="alert" className="notice notice-error" data-testid="boss-reset-notices">
+              {session.isJudge ? (
+                <>
+                  <strong>裁判提示：已执行重复种子刷榜成绩清零（共 {data.boardResetNotices.length} 条记录）</strong>
+                  <ul className="r4-reset-list">
+                    {data.boardResetNotices.map((n, i) => (
+                      <li key={i}><strong>{n.teamName}</strong>（{n.bossLabel}）：{n.reason}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <strong>【总关主榜合规提醒】本队部分总关主排行榜成绩已被系统清零</strong>
+                  <ul className="r4-reset-list">
+                    {data.boardResetNotices.map((n, i) => (
+                      <li key={i}>
+                        <strong>{n.bossLabel}</strong>：{n.reason}（历史对局与回放完整保留；请使用系统随机种子重新完成至少 3 场不同种子有效双局以恢复上榜资格，复测同一种子仅限调试、不再计入任何关主榜。）
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+
           {session.isJudge ? (
             <p role="status" className="notice">
               当前为裁判审计视角：可核查 7 张卡片的官方 AI 绑定状态，并分别查看 poeT 1.0.0 与 poeM 5.0.0 / 4.0.0 独立排行榜中全部队伍的真实队名、版本与隐私设置（含负分与未公开条目）。
@@ -321,7 +347,7 @@ export function TrialsPage({ session }: { session: Session }) {
                 <div className="r4-board-head">
                   <div>
                     <h3>{activeBoard.bossLabel} · 动态净胜分排行榜（近 {activeBoard.windowSize ?? 3} 场均分）</h3>
-                    <p className="muted"><small>须对阵 {activeBoard.bossLabel} 完成至少 {activeBoard.windowSize ?? 3} 场完赛双局方可上榜；严格取每队最近 {activeBoard.windowSize ?? 3} 场完赛双局净胜分的滑动均值（防单场随机种子偶发波动，随最新战绩动态更新）；默认除分数外全部匿名，均分 &lt; 0 默认不上榜，可自主切换。</small></p>
+                    <p className="muted"><small>须对阵 {activeBoard.bossLabel} 使用系统随机种子完成至少 {activeBoard.windowSize ?? 3} 场不同种子的完赛双局方可上榜；严格取最近 {activeBoard.windowSize ?? 3} 场有效双局净胜分的滑动均值（复用/重复同一种子复测仅限调试，不计入任何关主榜）；默认除分数外全部匿名，均分 &lt; 0 默认不上榜，可自主切换。</small></p>
                   </div>
                   <div className="r4-board-head-right">
                     {leaderboards.length > 1 && (

@@ -74,7 +74,18 @@ export function VersionsPage({ session }: { session: Session }) {
   }
   return <>
     <Heading channel="参赛准备" title="AI 版本管理" detail="上传程序，查找旧版本，并保留历史比赛所用版本。"/>
-    <p className="muted"><a href="/downloads/submission-template.zip">参赛模板</a> · <a href="/downloads/TuringSignalRelay-sdk.zip">C++ SDK</a> · <a href="/downloads/TuringSignalRelay-frontline-rules.md">比赛规则</a></p>
+    <div className="r4-resource-bar" aria-label="参赛资料下载">
+      <span className="r4-resource-label">必备资料下载：</span>
+      <a className="r4-resource-link is-primary" href="/downloads/submission-template.zip" download>
+        <Icon name="download" />参赛模板（点击下载）
+      </a>
+      <a className="r4-resource-link" href="/downloads/TuringSignalRelay-sdk.zip" download>
+        <Icon name="download" />C++ SDK
+      </a>
+      <a className="r4-resource-link" href="/downloads/TuringSignalRelay-frontline-rules.md" target="_blank" rel="noreferrer">
+        比赛规则说明
+      </a>
+    </div>
     <ActivityHeatmap session={session} />
     {usable && <FinalEntryPanel session={session} />}
     {!usable ? <Empty title={session.isJudge ? '裁判账号不上传版本' : '你还没有加入队伍'}>请先确认参赛身份和队伍。</Empty> : <>

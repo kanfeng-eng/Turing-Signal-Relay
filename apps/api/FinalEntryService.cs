@@ -31,6 +31,7 @@ public sealed class FinalEntryStore
 {
     public DateTime? DeadlineUtc { get; set; }
     public bool IsFrozen { get; set; }
+    public DateTime? FrozenAtUtc { get; set; }
     public bool CaptainOnly { get; set; } = true;
     public string Note { get; set; } = "";
     public Dictionary<string, TeamFinalEntry> Teams { get; set; } = new(StringComparer.Ordinal);
@@ -78,6 +79,10 @@ public sealed class FinalEntryService(ContestPaths paths)
             store.DeadlineUtc = req.DeadlineUtc.HasValue
                 ? DateTime.SpecifyKind(req.DeadlineUtc.Value.ToUniversalTime(), DateTimeKind.Utc)
                 : null;
+            if (req.IsFrozen && !store.IsFrozen)
+                store.FrozenAtUtc = DateTime.UtcNow;
+            else if (!req.IsFrozen)
+                store.FrozenAtUtc = null;
             store.IsFrozen = req.IsFrozen;
             store.CaptainOnly = req.CaptainOnly;
             store.Note = (req.Note ?? "").Trim();
@@ -170,7 +175,10 @@ public sealed class FinalEntryService(ContestPaths paths)
         var lockedSub = entry?.SubmissionId is { Length: > 0 } sid
             ? readySubs.FirstOrDefault(x => x.id == sid)
             : null;
-        var fallbackSub = readySubs.FirstOrDefault();
+        DateTime? freezeCutoff = GetFreezeCutoffUtc(store, nowUtc);
+        var fallbackSub = (!overrideOpen && freezeCutoff.HasValue)
+            ? readySubs.FirstOrDefault(x => x.createdUtc <= freezeCutoff.Value)
+            : readySubs.FirstOrDefault();
 
         return new
         {
@@ -387,13 +395,15 @@ public sealed class FinalEntryService(ContestPaths paths)
                 s.DisplayName,
                 s.Version,
                 s.SourceHash,
-                s.BinaryHash
+                s.BinaryHash,
+                s.CreatedUtc
             })
             .ToListAsync(ct);
 
         var readyByTeam = readySubs.GroupBy(s => s.TeamId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
+        DateTime? freezeCutoff = GetFreezeCutoffUtc(store, nowUtc);
         var rows = new List<JudgeRosterRow>(teams.Count);
         foreach (var t in teams)
         {
@@ -403,7 +413,10 @@ public sealed class FinalEntryService(ContestPaths paths)
             var locked = entry?.SubmissionId is { Length: > 0 } sid
                 ? list.FirstOrDefault(x => x.Id == sid)
                 : null;
-            var fallback = list.FirstOrDefault();
+            bool overrideOpen = entry?.OverrideOpen ?? false;
+            var fallback = (!overrideOpen && freezeCutoff.HasValue)
+                ? list.FirstOrDefault(x => x.CreatedUtc <= freezeCutoff.Value)
+                : list.FirstOrDefault();
             var eff = locked ?? fallback;
             string status = locked != null ? "locked" : fallback != null ? "fallback" : "missing";
             string? capName = t.CaptainUserId != null && captains.TryGetValue(t.CaptainUserId, out var cn) ? cn : null;
@@ -493,8 +506,22 @@ public sealed class FinalEntryService(ContestPaths paths)
         return sb.ToString();
     }
 
+    private static DateTime? GetFreezeCutoffUtc(FinalEntryStore store, DateTime nowUtc)
+    {
+        DateTime? cutoff = null;
+        if (store.DeadlineUtc.HasValue && nowUtc >= store.DeadlineUtc.Value)
+            cutoff = store.DeadlineUtc.Value;
+        if (store.IsFrozen && store.FrozenAtUtc.HasValue)
+            cutoff = cutoff.HasValue && cutoff.Value < store.FrozenAtUtc.Value ? cutoff : store.FrozenAtUtc.Value;
+        return cutoff;
+    }
+
     private static string Csv(string value)
     {
+        if (string.IsNullOrEmpty(value)) return "";
+        string trimmed = value.TrimStart();
+        if (trimmed.Length > 0 && (trimmed[0] is '=' or '+' or '-' or '@' or '\t' or '\r'))
+            value = "'" + value;
         if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         return value;

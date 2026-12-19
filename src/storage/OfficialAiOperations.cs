@@ -51,11 +51,21 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
             throw new UnauthorizedAccessException();
         if (!await db.Submissions.AnyAsync(x => x.Id == ownId && x.TeamId == teamId && x.Status == "ready" && x.ArchivedUtc == null, cancellation))
             throw new ArgumentException("请选择本队已编译通过的 AI。");
-        var opponent = await db.Submissions.AsNoTracking().SingleOrDefaultAsync(x =>
-            x.Id == opponentId && x.TeamId == TeamId && x.Status == "ready" && x.ArchivedUtc == null, cancellation);
-        if (opponent == null) throw new ArgumentException("该官方 AI 尚不可用。");
+        var allReady = await db.Submissions.AsNoTracking()
+            .Where(x => x.TeamId == TeamId && x.Status == "ready" && x.ArchivedUtc == null)
+            .OrderByDescending(x => x.CreatedUtc).ThenBy(x => x.Id)
+            .ToListAsync(cancellation);
+        var activeIds = allReady
+            .GroupBy(x => OfficialGroupKey(x.DisplayName, x.Version), StringComparer.Ordinal)
+            .Select(g => g.First().Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var opponent = allReady.FirstOrDefault(x => x.Id == opponentId);
+        if (opponent == null || !activeIds.Contains(opponent.Id))
+            throw new ArgumentException("该官方 AI 版本已下线或尚不可用，请刷新页面挑战最新官方版本。");
         var match = await matches.CreateMatchAsync(ownId, opponentId, seed, requestKey, Kind, cancellation, userId);
         match.RoundName = opponent.DisplayName + (opponent.Version.Length == 0 ? "" : " · " + opponent.Version);
+        if (seed.HasValue)
+            match.EventName = "seed-retest";
         await db.SaveChangesAsync(cancellation);
         await tx.CommitAsync(cancellation);
         return match;
