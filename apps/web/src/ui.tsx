@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { ApiError, failure } from './api'
 import type { Session } from './api'
 import { apiGet } from './r4-modules-api'
+import { ContestantMessagesBanner } from './contestant-messages'
 
 export type IconName = 'menu' | 'close' | 'search' | 'grid' | 'history' | 'arrow' | 'chip' | 'download' | 'logout' | 'external' | 'back' | 'radio' | 'expand' | 'users' | 'trophy' | 'mail' | 'flame' | 'file' | 'shield' | 'play' | 'sidebar'
 const lines: Record<IconName, string> = {
@@ -199,6 +200,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
       </header>
       <main id="main-content" tabIndex={-1} className="main">
         {logoutError !== null && <ErrorNotice error={logoutError} retry={() => void quit()} />}
+        {!session.isJudge && <ContestantMessagesBanner session={session} />}
         {children}
       </main>
     </div>
