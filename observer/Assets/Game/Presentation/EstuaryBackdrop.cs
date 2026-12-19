@@ -56,11 +56,11 @@ namespace TuringSignalRelay
         // Seamless rectangular annulus with irregular continuous contours. The
         // relief is deepest to the rear, leaving the foreground as an open meadow
         // around the square. All coordinates, including the lowest tier, are offline art.
-        private static readonly float[] RingDistance={0,3,7.5f,15,24,38,56,76};
-        private static readonly float[] Crest={0,.85f,2.1f,6.7f,11.4f,18,14.8f,3.1f};
+        private static readonly float[] RingDistance={0,3,7,12,19,29,45,70};
+        private static readonly float[] Crest={0,.8f,2.4f,10.2f,19.5f,28,20,3.7f};
         private static readonly Color[] RingTint={
-            C(133,151,111),C(142,149,107),C(121,137,99),C(112,129,99),
-            C(105,124,103),C(111,132,116),C(133,153,139),C(158,171,155)
+            C(133,151,111),C(142,149,107),C(121,137,99),C(111,127,95),
+            C(101,121,97),C(111,135,116),C(134,155,142),C(158,171,155)
         };
         private const int ContourSides=64;
         private static Vector3 Contour(int side,float w,float h,float d)
@@ -73,18 +73,24 @@ namespace TuringSignalRelay
                 default:return P(-d,0,Mathf.Lerp(h+d,-d,t));
             }
         }
+        private static float Rear(Vector3 p,float w,float h)
+        {
+            float x=p.x-.5f*w,z=p.z-.5f*h;
+            float bearing=(x*.50f+z*.94f)/Mathf.Max(4,Mathf.Abs(x)+Mathf.Abs(z));
+            return Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.56f,bearing));
+        }
         private static float Height(int ring,Vector3 p,float w,float h,float s)
         {
-            float x=(p.x-.5f*w)/s,z=(p.z-.5f*h)/s;
-            float az=Mathf.Atan2(z,x), rear=Mathf.SmoothStep(0,1,
-                Mathf.InverseLerp(.18f,.73f,(x*.342f+z*.940f)/Mathf.Max(14,Mathf.Abs(x)+Mathf.Abs(z))));
-            float knuckle=.65f+.18f*Mathf.Sin(3*az+.32f*ring)+.11f*Mathf.Sin(7*az-.42f*ring)+
-                .08f*Mathf.Sin(13*az+.72f*ring);
+            float az=Mathf.Atan2(p.z-.5f*h,p.x-.5f*w), rear=Rear(p,w,h);
+            float knuckle=.70f+.23f*Mathf.Sin(3*az+.37f*ring)+.13f*Mathf.Sin(7*az-.36f*ring)+
+                .11f*Mathf.Sin(14*az+.65f*ring);
             // An off-axis saddle breaks the crests where the observer looks into
             // the mountain pass. Clamp projected elevation away from board cells.
             float saddle=1-.66f*Mathf.Exp(-Mathf.Pow((az-1.44f-.026f*ring)/.27f,2));
-            float lift=(.13f+.87f*rear)*Crest[ring]*knuckle*saddle;
-            return -.073f+Mathf.Min(lift,.56f*RingDistance[ring])*s;
+            float lift=(.08f+.92f*rear)*Crest[ring]*knuckle*saddle;
+            // At a 55 degree camera tilt the maximum ground projection of this
+            // relief is < .65 * ring distance, keeping silhouettes off the board.
+            return -.073f+Mathf.Min(lift,.92f*RingDistance[ring])*s;
         }
         private static Color ContourTone(int i,int ring,Vector3 p,float w,float h)
         {
@@ -108,11 +114,18 @@ namespace TuringSignalRelay
                 Vector3 p=Contour(j,w,h,RingDistance[ring]*s); p.y=Height(ring,p,w,h,s);
                 v[ring,j]=p; tint[ring,j]=ContourTone(j,ring,p,w,h);
             }
-            Vector3 sun=new Vector3(-.42f,.86f,.27f).normalized;
+            Vector3 sun=new Vector3(-.49f,.56f,.67f).normalized;
             void Face(Vector3 a,Vector3 b,Vector3 c,Color ca,Color cb,Color cc,float ea,float eb,float ec,int ring) {
                 Vector3 up=Vector3.Cross(b-a,c-a).normalized;
                 if(up.y<0) up=-up;
-                float shade=.88f+.18f*Mathf.Max(0,Vector3.Dot(up,sun));
+                float strength=Rear((a+b+c)/3f,w,h)*Mathf.SmoothStep(0,1,(ring-1)*.68f);
+                float sunward=Mathf.Max(0,Vector3.Dot(up,sun));
+                float shade=Mathf.Lerp(.88f+.18f*sunward,.63f+.51f*sunward,strength);
+                // A muted exposed rock color defines the steeper mountain faces
+                // without outlining or artificially banding the foreground.
+                float rock=strength*Mathf.SmoothStep(0,.44f,(1-up.y)*1.8f)*.77f;
+                Color stone=Color.Lerp(C(89,104,91),C(147,153,134),sunward);
+                ca=Color.Lerp(ca,stone,rock); cb=Color.Lerp(cb,stone,rock); cc=Color.Lerp(cc,stone,rock);
                 // All contours share the same opaque pass. Only the outer rings
                 // approach the exact same screen-space color as the sky.
                 batch.Tri(a,b,c,ca*shade,cb*shade,cc*shade, ring>=5?1:0,ea,eb,ec);
@@ -140,15 +153,26 @@ namespace TuringSignalRelay
             // Actual Kay Lousberg KayKit Medieval Hexagon CC0 source mesh,
             // already present under Art/Relay3D and prepared by Relay3DAssets.
             // Build remains visually complete if the optional prepared model is unavailable.
-            var prefab=Resources.Load<GameObject>("Relay3D/mountain_A_grass");
+            var prefab=Resources.Load<GameObject>("Relay3D/mountain_A_grass_cc0");
             if(prefab==null) return;
             int ordinal=0;
-            var tint=new MaterialPropertyBlock();
+            float Bed(int ring,float x,float z)
+            {
+                float distance=RingDistance[ring]*s;
+                int side=x>w?1:2;
+                float fraction=side==1?(z+distance)/(h+2*distance):(w+distance-x)/(w+2*distance);
+                float placement=(side+Mathf.Clamp(fraction,0,.9999f))*(ContourSides/4);
+                int lower=Mathf.FloorToInt(placement);
+                // Match the exact piecewise-linear contour used by the mesh, so
+                // the FBX base is buried even when its bounding box is uneven.
+                return Mathf.Lerp(Height(ring,Contour(lower,w,h,distance),w,h,s),
+                    Height(ring,Contour(lower+1,w,h,distance),w,h,s),placement-lower);
+            }
             void Hide(GameObject item) {
                 item.SetActive(false);
                 if(Application.isPlaying) Object.Destroy(item); else Object.DestroyImmediate(item);
             }
-            void Place(float x,float z,int ring,float span,float peakHeight,float angle,Color tone)
+            void Place(float x,float z,int ring,float span,float peakHeight,float angle)
             {
                 var item=Object.Instantiate(prefab,parent,false);
                 item.name="KayKit mountain_A_grass #" + (++ordinal);
@@ -164,18 +188,18 @@ namespace TuringSignalRelay
                 var oldScale=item.transform.localScale;
                 item.transform.localScale=new Vector3(oldScale.x*horizontal,oldScale.y*vertical,oldScale.z*horizontal);
                 Vector3 offset=bounds.center-item.transform.position;
-                var p=P(x,0,z); p.y=Height(ring,p,w,h,s)-.33f*peakHeight*s;
+                var p=P(x,Bed(ring,x,z)-.71f*peakHeight*s,z);
                 item.transform.localPosition=p-new Vector3(offset.x*horizontal,
                     (bounds.min.y-item.transform.position.y)*vertical,offset.z*horizontal);
                 foreach(var r in renderers) {
                     r.shadowCastingMode=ShadowCastingMode.Off; r.receiveShadows=false;
-                    r.GetPropertyBlock(tint); tint.SetColor("_Color",tone); r.SetPropertyBlock(tint);
+                    r.lightProbeUsage=LightProbeUsage.Off; r.reflectionProbeUsage=ReflectionProbeUsage.Off;
                 }
             }
-            Place(w*.20f,h+24*s,4,23,10.5f,-19,C(194,205,177));
-            Place(w*.76f,h+24*s,4,26,11.8f,58,C(182,199,178));
-            Place(w+15*s,h*.76f,3,16,6.4f,116,C(193,202,173));
-            Place(w*.91f,h+38*s,5,22,10,32,C(177,197,187));
+            Place(w*.19f,h+19*s,4,18,8.9f,-26);
+            Place(w*.76f,h+19*s,4,19,10.5f,58);
+            Place(w+12*s,h*.74f,3,13,7.3f,116);
+            Place(w*.91f,h+29*s,5,17,8.7f,32);
         }
 
 
