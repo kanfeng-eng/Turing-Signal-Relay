@@ -1,8 +1,10 @@
 import { createElement, useEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ApiError, failure } from './api'
 import type { Session } from './api'
+import { apiGet } from './r4-modules-api'
 
 export type IconName = 'menu' | 'close' | 'search' | 'grid' | 'history' | 'arrow' | 'chip' | 'download' | 'logout' | 'external' | 'back' | 'radio' | 'expand' | 'users' | 'trophy' | 'mail' | 'flame' | 'file' | 'shield' | 'play' | 'sidebar'
 const lines: Record<IconName, string> = {
@@ -88,15 +90,15 @@ function Brand() {
     </div>
   )
 }
-function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) {
+function Nav({ close, judge = false, showPreliminary = false }: { close?: () => void; judge?: boolean; showPreliminary?: boolean }) {
   return <nav className="side-nav" aria-label="赛事导航">
     <span className="group-label">工作台</span>
     <Link to="/lobby" className="side-link" activeProps={{ 'aria-current': 'page' }}
       data-testid={close ? "mobile-nav-lobby" : "nav-lobby"} title="对战大厅" onClick={close}><Icon name="grid"/><span>对战大厅</span></Link>
     <Link to="/matches" search={{}} className="side-link" activeProps={{ 'aria-current': 'page' }}
       data-testid={close ? "mobile-nav-matches" : "nav-matches"} title="我的比赛" onClick={close}><Icon name="trophy"/><span>我的比赛</span></Link>
-    <Link to="/preliminary" className="side-link" activeProps={{ 'aria-current': 'page' }}
-      data-testid={close ? "mobile-nav-preliminary" : "nav-preliminary"} title="初赛观战" onClick={close}><Icon name="radio"/><span>初赛观战</span></Link>
+    {showPreliminary && <Link to="/preliminary" className="side-link" activeProps={{ 'aria-current': 'page' }}
+      data-testid={close ? "mobile-nav-preliminary" : "nav-preliminary"} title="初赛观战" onClick={close}><Icon name="radio"/><span>初赛观战</span></Link>}
     <Link to="/team" className="side-link" activeProps={{'aria-current':'page'}} title="我的队伍"
       data-testid={close ? 'mobile-nav-team' : 'nav-team'} onClick={close}><Icon name="users"/><span>我的队伍</span></Link>
     <Link to="/versions" className="side-link" activeProps={{'aria-current':'page'}} title="AI 版本"
@@ -151,6 +153,13 @@ export function Shell({ session, children, onLogout }: { session: Session; child
   const [logoutError, setLogoutError] = useState<unknown>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const menu = useRef<HTMLButtonElement>(null)
+  const prelimCfg = useQuery({
+    queryKey: ['preliminary-config', session.username, session.isJudge],
+    queryFn: ({ signal }) => apiGet<{ publicEnabled: boolean; canAccess: boolean }>('/api/preliminary/config', signal),
+    staleTime: 60_000,
+    retry: false,
+  })
+  const showPreliminary = prelimCfg.data?.publicEnabled === true
   useEffect(() => {
     if (drawer && dialog.current && !dialog.current.open) dialog.current.showModal()
     if (!drawer && dialog.current?.open) dialog.current.close()
@@ -164,7 +173,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
   return <div className={'workspace' + (rail ? ' rail-small' : '')}>
     <a href="#main-content" className="skip-link">跳到主要内容</a>
     <aside className="desktop-rail">
-      <Brand/><Nav judge={session.isJudge}/>
+      <Brand/><Nav judge={session.isJudge} showPreliminary={showPreliminary}/>
       <Button variant="ghost" className="rail-toggle" onClick={() => setRail(v => !v)} aria-label={rail ? '展开导航' : '收起导航'}>
         <Icon name="sidebar"/><span>{rail ? '展开' : '收起导航'}</span>
       </Button>
@@ -174,7 +183,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
       onCancel={() => setDrawer(false)}>
       <div className="drawer-head"><Brand/>
         {drawer && <Button variant="ghost" aria-label="关闭导航" onClick={() => setDrawer(false)}><Icon name="close"/></Button>}
-      </div>{drawer && <Nav judge={session.isJudge} close={() => setDrawer(false)} />}
+      </div>{drawer && <Nav judge={session.isJudge} showPreliminary={showPreliminary} close={() => setDrawer(false)} />}
     </dialog>
     <div className="workspace-body">
       <header className="utility">

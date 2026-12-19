@@ -14,8 +14,8 @@ public sealed record MatchRequest(string TeamASubmissionId, string TeamBSubmissi
 
 public static class ContestApi
 {
-    private static bool CanView(ClaimsPrincipal user, ContestUser? account, ContestMatch match) =>
-        MatchPrivacy.CanView(user, account?.TeamId, match);
+    private static bool CanView(ClaimsPrincipal user, ContestUser? account, ContestMatch match, bool allowPublicOfficial = false) =>
+        MatchPrivacy.CanView(user, account?.TeamId, match, allowPublicOfficial);
 
     public static void Map(WebApplication app)
     {
@@ -130,10 +130,11 @@ public static class ContestApi
                 : await db.Teams.AsNoTracking().Where(x => teamIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name);
             return Results.Ok(matches.Select(x => MatchReadView(x, labels, teamNames)));
         }).RequireAuthorization();
-        app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, CancellationToken cancellation) => {
+        app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config, CancellationToken cancellation) => {
             var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
             var account = await users.GetUserAsync(user);
-            if (match == null || !CanView(user, account, match)) return Results.NotFound();
+            bool publicOfficial = PreliminaryApi.IsPublicEnabled(config);
+            if (match == null || !CanView(user, account, match, publicOfficial)) return Results.NotFound();
             object? result = null;
             bool hasDecisiveRound = false;
             if (match.Status == "completed")
@@ -173,13 +174,14 @@ public static class ContestApi
             return Results.Ok(new { match = MatchReadView(match, labels, teamNames, redactPrivateMeta: !isParticipantOrJudge), result, rounds });
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/view-replay/{game:int}", async (string id, int game, HttpContext context,
-            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, bool? download) => {
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config, bool? download) => {
                 var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
                 var account = await users.GetUserAsync(context.User);
-                if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
+                bool publicOfficial = PreliminaryApi.IsPublicEnabled(config);
+                if (match == null || !CanView(context.User, account, match, publicOfficial)) return Results.NotFound();
                 if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
                 bool canFull = MatchPrivacy.CanReadFull(context.User, account?.TeamId, match);
-                bool canPublic = MatchPrivacy.CanSpectateOfficial(context.User, match);
+                bool canPublic = MatchPrivacy.CanSpectateOfficial(context.User, match, publicOfficial);
                 int? side = canFull ? null : MatchPrivacy.OwnSide(match, account?.TeamId, game);
                 if (side == null && !canFull && !canPublic) return Results.Forbid();
                 if (download == true && side == null) return Results.Forbid();
@@ -187,12 +189,13 @@ public static class ContestApi
                 return await ViewReplay.ReadAsync(paths, match, game, side, context.RequestAborted, download == true);
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/public-replay/{game:int}", async (string id, int game, HttpContext context,
-            UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config) => {
                 var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
                 var account = await users.GetUserAsync(context.User);
-                if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
+                bool publicOfficial = PreliminaryApi.IsPublicEnabled(config);
+                if (match == null || !CanView(context.User, account, match, publicOfficial)) return Results.NotFound();
                 if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
-                if (!MatchPrivacy.CanReadFull(context.User, account?.TeamId, match) && !MatchPrivacy.CanSpectateOfficial(context.User, match))
+                if (!MatchPrivacy.CanReadFull(context.User, account?.TeamId, match) && !MatchPrivacy.CanSpectateOfficial(context.User, match, publicOfficial))
                     return Results.Forbid();
                 context.Response.Headers.CacheControl = "private, no-store";
                 return await ViewReplay.ReadPublic3dAsync(paths, match, game, context.RequestAborted);

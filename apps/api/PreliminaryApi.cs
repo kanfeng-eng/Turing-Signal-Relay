@@ -35,8 +35,22 @@ internal static class PreliminaryApi
 
     private static readonly ConcurrentDictionary<string, CachedOfficialBo2> ScoreCache = new(StringComparer.Ordinal);
 
+    public const string PublicFeature = "Preliminary:PublicEnabled";
+    public static bool IsPublicEnabled(IConfiguration config) => config.GetValue<bool>(PublicFeature);
+
     public static void Map(WebApplication app)
     {
+        app.MapGet("/api/preliminary/config", (HttpContext http, IConfiguration config) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            bool publicEnabled = IsPublicEnabled(config);
+            return Results.Ok(new
+            {
+                publicEnabled,
+                canAccess = publicEnabled || http.User.IsInRole("Judge")
+            });
+        }).RequireAuthorization();
+
         app.MapGet("/api/preliminary/overview", async (
             string? eventName,
             string? roundName,
@@ -46,10 +60,13 @@ internal static class PreliminaryApi
             int? page,
             int? pageSize,
             HttpContext http,
+            IConfiguration config,
             ContestDb db,
             ContestPaths paths) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
+            if (!http.User.IsInRole("Judge") && !IsPublicEnabled(config))
+                return Results.Forbid();
             var ct = http.RequestAborted;
 
             int size = Math.Clamp(pageSize ?? 30, 10, 100);

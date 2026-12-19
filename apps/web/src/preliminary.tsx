@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ApiError } from './api'
 import type { Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { apiGet } from './r4-modules-api'
@@ -284,6 +285,9 @@ export function PreliminaryPage({ session }: { session: Session }) {
     </div>
 
     {overview.isPending ? <Pending>正在加载初赛积分与比分数据…</Pending>
+      : overview.isError && overview.error instanceof ApiError && overview.error.status === 403 ? (
+        <Empty title="初赛观战尚未开放">初赛正式开始后将开放公开观战与积分公示。</Empty>
+      )
       : overview.isError || !data ? <ErrorNotice error={overview.error} retry={() => void overview.refetch()}/>
         : tab === 'standings' ? (
           <Panel title="初赛积分榜" caption="点击队伍名称可筛选该队所有正式赛每局比分与回放；前 4 名进入胜者组，第 5–8 名进入败者组。">

@@ -92,6 +92,12 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
     queryFn: ({ signal }) => apiGet<FeatureEligibility>('/api/lobby/eligibility', signal),
     enabled: !session.isJudge && session.teamId !== null,
   })
+  const prelimCfg = useQuery({
+    queryKey: ['preliminary-config', session.username, session.isJudge],
+    queryFn: ({ signal }) => apiGet<{ publicEnabled: boolean; canAccess: boolean }>('/api/preliminary/config', signal),
+    staleTime: 60_000,
+    retry: false,
+  })
   useExpireOnUnauthorized(detail.error)
   const rounds = detail.data?.rounds
   const round = rounds?.find(x => x.game === game) ?? rounds?.[0]
@@ -115,7 +121,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
     <nav className="breadcrumb" aria-label="面包屑">{back}<span aria-hidden="true">/</span><span>比赛详情</span></nav>
     <Heading channel={match.eventName === 'evo-hunt' ? '关主主动巡猎 · 不计榜' : kindName(match.kind)} title="比赛详情" detail={'比赛编号 ' + id}
       right={<div className="inline-actions">
-        {match.kind === 'official' && <Link to="/preliminary" className="button button-secondary"><Icon name="trophy"/>初赛观战与积分</Link>}
+        {match.kind === 'official' && prelimCfg.data?.publicEnabled === true && <Link to="/preliminary" className="button button-secondary"><Icon name="trophy"/>初赛观战与积分</Link>}
         {canRematch && <Button variant="primary" data-testid="detail-rematch-btn" onClick={() => setRematchOpen(true)}>再次对战 / 复测</Button>}
         <Status value={match.status}/>
       </div>}/>
