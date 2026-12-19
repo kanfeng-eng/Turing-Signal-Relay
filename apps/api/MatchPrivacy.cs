@@ -11,9 +11,17 @@ internal static class MatchPrivacy
     public static bool IsSelfTest(ContestMatch m) =>
         m.Kind == ContestMatch.SelfTestKind && m.TeamAId.Length > 0 && m.TeamAId == m.TeamBId;
 
-    public static bool CanView(ClaimsPrincipal user, string? team, ContestMatch m) =>
+    public static bool IsOfficialPublicSpectatable(ContestMatch m) =>
+        m.Kind == "official" && m.Status != "disqualified" && m.Status != "cancelled";
+
+    public static bool CanSpectateOfficial(ClaimsPrincipal user, ContestMatch m, bool publicEnabled) =>
+        publicEnabled && user.Identity?.IsAuthenticated == true && IsOfficialPublicSpectatable(m);
+
+    public static bool CanView(ClaimsPrincipal user, string? team, ContestMatch m, bool allowPublicOfficial = false) =>
         user.Identity?.IsAuthenticated == true &&
-        (user.IsInRole("Judge") || (team is { Length: > 0 } && (team == m.TeamAId || team == m.TeamBId)));
+        (user.IsInRole("Judge") ||
+         (allowPublicOfficial && IsOfficialPublicSpectatable(m)) ||
+         (team is { Length: > 0 } && (team == m.TeamAId || team == m.TeamBId)));
 
     public static bool CanReadFull(ClaimsPrincipal user, string? team, ContestMatch m) =>
         CanView(user, team, m) && (user.IsInRole("Judge") || IsSelfTest(m));

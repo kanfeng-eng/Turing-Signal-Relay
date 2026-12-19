@@ -1,4 +1,5 @@
 using TuringSignalRelay.Contest;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text.Json;
@@ -14,8 +15,8 @@ public sealed record MatchRequest(string TeamASubmissionId, string TeamBSubmissi
 
 public static class ContestApi
 {
-    private static bool CanView(ClaimsPrincipal user, ContestUser? account, ContestMatch match) =>
-        MatchPrivacy.CanView(user, account?.TeamId, match);
+    private static bool CanView(ClaimsPrincipal user, ContestUser? account, ContestMatch match, bool allowPublicOfficial = false) =>
+        MatchPrivacy.CanView(user, account?.TeamId, match, allowPublicOfficial);
 
     public static void Map(WebApplication app)
     {
@@ -103,7 +104,7 @@ public static class ContestApi
             catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "请刷新页面后重试。" }); }
             catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
         }).RequireAuthorization(policy => policy.RequireRole("Judge"));
-        app.MapGet("/api/matches", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
+        app.MapGet("/api/matches", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
             var account = await users.GetUserAsync(user);
             bool isJudge = user.IsInRole("Judge");
             string? ownTeamId = account?.TeamId;
@@ -128,12 +129,13 @@ public static class ContestApi
             var teamNames = teamIds.Length == 0
                 ? new Dictionary<string, string>(StringComparer.Ordinal)
                 : await db.Teams.AsNoTracking().Where(x => teamIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name);
-            return Results.Ok(matches.Select(x => MatchReadView(x, labels, teamNames)));
+            return Results.Ok(matches.Select(x => MatchReadView(x, labels, teamNames, outcome: ReadListOutcomeCached(paths, x))));
         }).RequireAuthorization();
-        app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, CancellationToken cancellation) => {
+        app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config, CancellationToken cancellation) => {
             var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
             var account = await users.GetUserAsync(user);
-            if (match == null || !CanView(user, account, match)) return Results.NotFound();
+            bool publicOfficial = PreliminaryApi.IsPublicEnabled(config);
+            if (match == null || !CanView(user, account, match, publicOfficial)) return Results.NotFound();
             object? result = null;
             bool hasDecisiveRound = false;
             if (match.Status == "completed")
@@ -168,20 +170,36 @@ public static class ContestApi
                     ownReplayUrl = downloadRoot == null ? null : $"{downloadRoot}/own-replay/{game}/download"
                 };
             });
-            return Results.Ok(new { match = MatchReadView(match, labels, teamNames), result, rounds });
+            bool isParticipantOrJudge = user.IsInRole("Judge") ||
+                (account?.TeamId is { Length: > 0 } viewerTeam && (viewerTeam == match.TeamAId || viewerTeam == match.TeamBId));
+            return Results.Ok(new { match = MatchReadView(match, labels, teamNames, redactPrivateMeta: !isParticipantOrJudge), result, rounds });
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/view-replay/{game:int}", async (string id, int game, HttpContext context,
-            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, bool? download) => {
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config, bool? download) => {
                 var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
                 var account = await users.GetUserAsync(context.User);
-                if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
+                bool publicOfficial = PreliminaryApi.IsPublicEnabled(config);
+                if (match == null || !CanView(context.User, account, match, publicOfficial)) return Results.NotFound();
                 if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
-                int? side = MatchPrivacy.CanReadFull(context.User, account?.TeamId, match)
-                    ? null : MatchPrivacy.OwnSide(match, account?.TeamId, game);
-                if (side == null && !MatchPrivacy.CanReadFull(context.User, account?.TeamId, match)) return Results.Forbid();
+                bool canFull = MatchPrivacy.CanReadFull(context.User, account?.TeamId, match);
+                bool canPublic = MatchPrivacy.CanSpectateOfficial(context.User, match, publicOfficial);
+                int? side = canFull ? null : MatchPrivacy.OwnSide(match, account?.TeamId, game);
+                if (side == null && !canFull && !canPublic) return Results.Forbid();
                 if (download == true && side == null) return Results.Forbid();
                 context.Response.Headers.CacheControl = "private, no-store";
                 return await ViewReplay.ReadAsync(paths, match, game, side, context.RequestAborted, download == true);
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/public-replay/{game:int}", async (string id, int game, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config) => {
+                var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
+                var account = await users.GetUserAsync(context.User);
+                bool publicOfficial = PreliminaryApi.IsPublicEnabled(config);
+                if (match == null || !CanView(context.User, account, match, publicOfficial)) return Results.NotFound();
+                if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
+                if (!MatchPrivacy.CanReadFull(context.User, account?.TeamId, match) && !MatchPrivacy.CanSpectateOfficial(context.User, match, publicOfficial))
+                    return Results.Forbid();
+                context.Response.Headers.CacheControl = "private, no-store";
+                return await ViewReplay.ReadPublic3dAsync(paths, match, game, context.RequestAborted);
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/own-replay/{game:int}/download", async (string id, int game, HttpContext context,
             UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
@@ -270,9 +288,34 @@ public static class ContestApi
         });
     }
 
+    private sealed record MatchListOutcome(int? WinnerTeam, int[] TotalScoreHalfPoints, string Decision);
+    private static readonly ConcurrentDictionary<string, MatchListOutcome> ListOutcomeCache = new(StringComparer.Ordinal);
+
+    private static MatchListOutcome? ReadListOutcomeCached(ContestPaths paths, ContestMatch match)
+    {
+        if (match.Status != "completed" || string.IsNullOrEmpty(match.ResultDirectory)) return null;
+        string key = match.Id + "|" + match.ResultDirectory;
+        if (ListOutcomeCache.TryGetValue(key, out var cached)) return cached;
+        try
+        {
+            string file = paths.File(match.ResultDirectory, "series.result.json");
+            if (!File.Exists(file)) return null;
+            var raw = ContestJson.Read<TuringSignalRelay.RelaySeriesResult>(file);
+            if (raw?.totalScoreHalfPoints is not { Length: 2 }) return null;
+            int? winner = raw.winnerTeam is 0 or 1 ? raw.winnerTeam : null;
+            var outcome = new MatchListOutcome(winner, raw.totalScoreHalfPoints, raw.decision ?? "");
+            ListOutcomeCache[key] = outcome;
+            return outcome;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException)
+        {
+            return null;
+        }
+    }
+
     // Practice RequestKey is the invitation ID; no reader needs it to show a match.
     private static object MatchReadView(ContestMatch item, IReadOnlyDictionary<string, string> labels,
-        IReadOnlyDictionary<string, string> teamNames) => new
+        IReadOnlyDictionary<string, string> teamNames, bool redactPrivateMeta = false, MatchListOutcome? outcome = null) => new
     {
         item.Id, item.TeamASubmissionId, item.TeamBSubmissionId, item.TeamAId, item.TeamBId, item.Seed,
         teamAName = teamNames.GetValueOrDefault(item.TeamAId, ""),
@@ -280,9 +323,15 @@ public static class ContestApi
         teamAVersionLabel = MatchVersionLabels.Get(labels, item.TeamASubmissionId),
         teamBVersionLabel = MatchVersionLabels.Get(labels, item.TeamBSubmissionId),
         item.SeriesRulesVersion, item.DecisiveAttackerTeam,
-        requestKey = item.Kind == "practice" ? null : item.RequestKey,
-        item.Status, item.Diagnostic, item.ResultDirectory, item.Kind, item.ScheduledUtc,
-        item.EventName, item.RoundName, item.CreatedUtc, item.Attempts
+        requestKey = redactPrivateMeta || item.Kind == "practice" ? null : item.RequestKey,
+        item.Status,
+        diagnostic = redactPrivateMeta ? "" : item.Diagnostic,
+        resultDirectory = redactPrivateMeta ? "" : item.ResultDirectory,
+        item.Kind, item.ScheduledUtc,
+        item.EventName, item.RoundName, item.CreatedUtc, item.Attempts,
+        winnerTeam = outcome?.WinnerTeam,
+        totalScoreHalfPoints = outcome?.TotalScoreHalfPoints,
+        decision = outcome?.Decision
     };
 
     private static async Task<IResult> ReadLogsAsync(string id, int game, int? side, HttpContext context,

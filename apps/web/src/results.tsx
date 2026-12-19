@@ -59,7 +59,9 @@ function RoundLog({ session, id, match, round }: { session: Session; id: string;
         : <pre data-testid="side-log" tabIndex={0} aria-label={fullSide === 0 ? '红方日志' : '蓝方日志'}>{log.data || '本局日志为空。'}</pre>)}
     </> : (session.isJudge || isSelfTest) && match.status !== 'completed'
       ? <p className="muted">比赛完成后可读取双方日志与完整回放。</p>
-      : <p className="muted">本局没有单一的本队阵营，未显示本方下载入口。</p>)
+      : match.kind === 'official'
+        ? <p className="muted">公开观战模式仅展示双方比分与战局回放，不公开参赛队伍日志与私有文件。</p>
+        : <p className="muted">本局没有单一的本队阵营，未显示本方下载入口。</p>)
       : <>
         <p data-testid="own-side" className={'own-side ' + (round.ownSide === 0 ? 'red' : 'blue')}>
           <span className="side-shape" aria-hidden="true"/>{'本队：' + (round.ownSide === 0 ? '红方' : '蓝方')}
@@ -90,11 +92,17 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
     queryFn: ({ signal }) => apiGet<FeatureEligibility>('/api/lobby/eligibility', signal),
     enabled: !session.isJudge && session.teamId !== null,
   })
+  const prelimCfg = useQuery({
+    queryKey: ['preliminary-config', session.username, session.isJudge],
+    queryFn: ({ signal }) => apiGet<{ publicEnabled: boolean; canAccess: boolean }>('/api/preliminary/config', signal),
+    staleTime: 60_000,
+    retry: false,
+  })
   useExpireOnUnauthorized(detail.error)
   const rounds = detail.data?.rounds
   const round = rounds?.find(x => x.game === game) ?? rounds?.[0]
   useEffect(() => { if (round && round.game !== game) select(round.game,true) }, [game,round,select])
-  const back = <Link to="/matches" search={from ? {kind:from} : {}} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
+  const back = <Link to="/matches" search={from ? {kind:from} : {}} resetScroll={false} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
   if (detail.isPending) return <>{back}<Pending>正在读取比赛详情…</Pending></>
   if (detail.isError) return <>{back}<ErrorNotice error={detail.error} retry={() => void detail.refetch()}/></>
   const {match, totals, decision, winnerTeam, bestGame, frontlineCaptures, conditions} = detail.data
@@ -113,6 +121,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
     <nav className="breadcrumb" aria-label="面包屑">{back}<span aria-hidden="true">/</span><span>比赛详情</span></nav>
     <Heading channel={match.eventName === 'evo-hunt' ? '关主主动巡猎 · 不计榜' : kindName(match.kind)} title="比赛详情" detail={'比赛编号 ' + id}
       right={<div className="inline-actions">
+        {match.kind === 'official' && prelimCfg.data?.publicEnabled === true && <Link to="/preliminary" className="button button-secondary"><Icon name="trophy"/>初赛观战与积分</Link>}
         {canRematch && <Button variant="primary" data-testid="detail-rematch-btn" onClick={() => setRematchOpen(true)}>再次对战 / 复测</Button>}
         <Status value={match.status}/>
       </div>}/>
@@ -143,7 +152,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
         </span>
       </div>
       <div className="result-grid" key={id + ':' + round.game + ':' + round.ownSide}>
-        <Viewer matchId={id} round={round} session={session}/>
+        <Viewer matchId={id} round={round} session={session} canPublic3d={match.kind === 'official'}/>
         <div className="result-aside">
           <Panel title={gameLabel(round.game) + ' · 阵营与比分'}>
             <div className="round-scores">

@@ -175,4 +175,5 @@ JudgeTeamApi.Map(app);
 FinalEntryApi.Map(app);
 SubmissionPackageApi.Map(app);
 PlatformUpgradeApi.Map(app);
+PreliminaryApi.Map(app);
 app.Run();
