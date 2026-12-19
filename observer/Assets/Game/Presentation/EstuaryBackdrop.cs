@@ -5,13 +5,10 @@ using UnityEngine.Rendering;
 namespace TuringSignalRelay
 {
     // All geometry here is presentation only, outside the authoritative rectangle.
-    // A single opaque vertex-colour mesh draws the tide, headlands, pines and chart house.
+    // A single opaque vertex-colour mesh connects meadow, foothills and distant ridges.
     internal static class EstuaryBackdrop
     {
         private static Color C(byte r, byte g, byte b) => new Color32(r, g, b, 255);
-        static readonly Color Tide = C(66,121,124), Foam = C(179,205,187), Basalt = C(73,92,89);
-        static readonly Color Strata = C(140,128,105), Lichen = C(159,162,113), Heath = C(116,143,106);
-        static readonly Color Pine = C(55,94,81), PineTip = C(97,128,102);
         internal sealed class Batch
         {
             readonly List<Vector3> v = new List<Vector3>(5600);
@@ -54,81 +51,132 @@ namespace TuringSignalRelay
         internal static Mesh BuildSky(Transform tr, Material palette)
         {
             var b=new Batch(); b.Quad(P(-1,-1,0),P(1,-1,0),P(1,1,0),P(-1,1,0),C(215,211,178),C(112,169,183),2);
-            var mesh=b.Mesh("Estuary | morning inversion"); Mount(tr,mesh,palette); tr.gameObject.layer=31; return mesh;
+            var mesh=b.Mesh("Long March | dawn over the pass"); Mount(tr,mesh,palette); tr.gameObject.layer=31; return mesh;
         }
-        static Vector3 Ellipse(Vector3 p,float x,float z,float angle)
+        // Seamless rectangular annulus with irregular continuous contours. The
+        // relief is deepest to the rear, leaving the foreground as an open meadow
+        // around the square. All coordinates, including the lowest tier, are offline art.
+        private static readonly float[] RingDistance={0,3,7.5f,15,24,38,56,76};
+        private static readonly float[] Crest={0,.85f,2.1f,6.7f,11.4f,18,14.8f,3.1f};
+        private static readonly Color[] RingTint={
+            C(133,151,111),C(142,149,107),C(121,137,99),C(112,129,99),
+            C(105,124,103),C(111,132,116),C(133,153,139),C(158,171,155)
+        };
+        private const int ContourSides=64;
+        private static Vector3 Contour(int side,float w,float h,float d)
         {
-            float co=Mathf.Cos(angle),si=Mathf.Sin(angle); return p+P(x*co-z*si,0,x*si+z*co);
-        }
-        // Faceted layered caps: thin chalk seams, broken bluff edges, flat heath on top.
-        static void Islet(Batch b,float cx,float cz,float rx,float rz,float height,float angle,int seed,int trees,bool hut=false)
-        {
-            const int sides=13; var rim=new Vector3[6,sides];
-            float[] spread={1.14f,1.04f,1f,.91f,.88f,.76f}; float[] level={-.96f,-.72f,-.49f,.36f,.47f,.90f};
-            var center=P(cx,0,cz); Color[] layers={Foam,C(108,153,142),Basalt,Strata,C(188,168,128),Heath};
-            for(int j=0;j<sides;j++)
-            {
-                float a=j*(Mathf.PI*2/sides), noise=.86f+.22f*Hash(seed+j);
-                for(int k=0;k<6;k++){
-                    var p=Ellipse(center,rx*noise*spread[k]*Mathf.Cos(a),rz*noise*spread[k]*Mathf.Sin(a),angle);
-                    p.y=k<3?level[k]:-.48f+height*(level[k]+.10f*Hash(seed+3*j)); rim[k,j]=p;
-                }
-            }
-            for(int j=0;j<sides;j++)
-            {
-                int n=(j+1)%sides; float shade=.85f+.15f*Hash(seed+j*5);
-                for(int k=0;k<5;k++) b.Quad(rim[k,j],rim[k,n],rim[k+1,n],rim[k+1,j],layers[k]*shade,layers[k+1]*shade);
-                b.Tri(rim[5,j],rim[5,n],center+Vector3.up*(height-.43f),Heath*shade,Heath*shade,Color.Lerp(Heath,Lichen,Hash(seed+j)));
-            }
-            for(int j=0;j<trees;j++) {
-                float a=Hash(seed+11*j+8)*6.283185f, r=.65f*Mathf.Sqrt(Hash(seed+19*j+5));
-                var p=Ellipse(center,r*rx*Mathf.Cos(a),r*rz*Mathf.Sin(a),angle);
-                p.y=height*.94f-.46f; Conifer(b,p,(.15f+.13f*Hash(seed+29*j))*Mathf.Min(rx,rz)+.48f,seed+j);
-            }
-            if(hut) Hut(b,center+Vector3.up*(height-.35f),Mathf.Min(rx,rz)*.29f);
-        }
-        static void Conifer(Batch b,Vector3 p,float h,int seed)
-        {
-            // Three overlapping angular boughs, no transparencies or billboards.
-            for(int k=0;k<3;k++)
-            {
-                float r=h*(.28f-.055f*k), y=h*(.08f+.206f*k);
-                for(int j=0;j<5;j++) {
-                    float a=(j+.22f*k)*1.256637f+Hash(seed)*2f, d=a+1.256637f;
-                    var u=p+P(r*Mathf.Cos(a),y,r*Mathf.Sin(a)); var v=p+P(r*Mathf.Cos(d),y,r*Mathf.Sin(d));
-                    Color q=Color.Lerp(Pine,PineTip,.12f+.38f*(1f+Mathf.Cos(a+1f))+.07f*k);
-                    b.Tri(u,v,p+Vector3.up*(y+h*(.54f-.03f*k)),q*.91f,q*.91f,q);
-                }
+            int face=side/(ContourSides/4); float t=side%(ContourSides/4)/(ContourSides/4f);
+            switch(face) {
+                case 0:return P(Mathf.Lerp(-d,w+d,t),0,-d);
+                case 1:return P(w+d,0,Mathf.Lerp(-d,h+d,t));
+                case 2:return P(Mathf.Lerp(w+d,-d,t),0,h+d);
+                default:return P(-d,0,Mathf.Lerp(h+d,-d,t));
             }
         }
-        static void Hut(Batch b,Vector3 p,float s)
+        private static float Height(int ring,Vector3 p,float w,float h,float s)
         {
-            Color wall=C(207,178,124),end=C(163,143,109),roof=C(114,92,76);
-            Vector3 a=p+P(-s,0,-s*.65f), d=p+P(s,0,-s*.65f), e=p+P(s,0,s*.65f), f=p+P(-s,0,s*.65f), up=Vector3.up*(s*.91f);
-            b.Quad(a,d,d+up,a+up,end,wall); b.Quad(d,e,e+up,d+up,end,end); b.Quad(e,f,f+up,e+up,end,wall); b.Quad(f,a,a+up,f+up,end,end);
-            Vector3 r=p+P(-s,s*1.43f,0),t=p+P(s,s*1.43f,0);
-            b.Quad(a+up,d+up,t,r,roof,roof*1.12f); b.Quad(e+up,f+up,r,t,roof*.78f,roof); b.Tri(f+up,a+up,r,end,end,wall); b.Tri(d+up,e+up,t,end,end,wall);
+            float x=(p.x-.5f*w)/s,z=(p.z-.5f*h)/s;
+            float az=Mathf.Atan2(z,x), rear=Mathf.SmoothStep(0,1,
+                Mathf.InverseLerp(.18f,.73f,(x*.342f+z*.940f)/Mathf.Max(14,Mathf.Abs(x)+Mathf.Abs(z))));
+            float knuckle=.65f+.18f*Mathf.Sin(3*az+.32f*ring)+.11f*Mathf.Sin(7*az-.42f*ring)+
+                .08f*Mathf.Sin(13*az+.72f*ring);
+            // An off-axis saddle breaks the crests where the observer looks into
+            // the mountain pass. Clamp projected elevation away from board cells.
+            float saddle=1-.66f*Mathf.Exp(-Mathf.Pow((az-1.44f-.026f*ring)/.27f,2));
+            float lift=(.13f+.87f*rear)*Crest[ring]*knuckle*saddle;
+            return -.073f+Mathf.Min(lift,.56f*RingDistance[ring])*s;
+        }
+        private static Color ContourTone(int i,int ring,Vector3 p,float w,float h)
+        {
+            Color pal=RingTint[ring];
+            if(ring<3) {
+                float patch=Mathf.SmoothStep(0,1,.50f+.29f*Mathf.Sin(p.x*.22f+p.z*.095f)+
+                    .20f*Mathf.Sin(p.z*.23f-p.x*.12f));
+                pal=Color.Lerp(pal,C(170,157,116),patch*(.21f+.105f*ring));
+            } else {
+                float mist=Mathf.Clamp01((ring-4)*.17f);
+                pal=Color.Lerp(pal,C(163,179,173),mist);
+            }
+            return pal*(.94f+.095f*Hash(i*33+ring*341));
         }
         internal static Mesh Build(Transform parent,float w,float h,Material palette)
         {
-            var b=new Batch(); float s=Mathf.Min(w,h)/96f;
-            // Quiet tidal shelf around (never on top of) the board.
-            float x=w*.32f+4*s,z=h*.34f+4*s, y=-1.0f;
-            Vector3[] a={P(0,y,0),P(w,y,0),P(w,y,h),P(0,y,h)};
-            Vector3[] f={P(-x,y,-z),P(w+x,y,-z),P(w+x,y,h+z),P(-x,y,h+z)};
-            for(int j=0;j<4;j++){int n=(j+1)%4; b.Quad(a[j],a[n],f[n],f[j],Tide,C(105,151,148),1,1);}
-            // Distinct headlands, not a mountain wall. Foreground vegetation is kept short.
-            Islet(b,w*.22f,h+13*s,16*s,8*s,8*s,-.12f,83,19);
-            Islet(b,w*.61f,h+6.5f*s,10.5f*s,4.8f*s,2.8f*s,.02f,52,8,true);
-            Islet(b,w*.90f,h+17*s,17*s,10*s,9*s,.12f,238,18);
-            Islet(b,w+9.8f*s,h*.82f,6.5f*s,12*s,4.4f*s,.13f,712,12);
-            Islet(b,w+6.8f*s,h*.39f,4.5f*s,8.7f*s,2.5f*s,-.1f,263,7);
-            Islet(b,-11*s,h*.74f,7*s,17*s,3.4f*s,-.04f,125,12);
-            Islet(b,-5.8f*s,h*.29f,3.6f*s,8.5f*s,1.7f*s,.08f,82,6);
-            Islet(b,w*.21f,-7*s,8.5f*s,4.5f*s,1.1f*s,.08f,93,3);
-            Islet(b,w*.77f,-5.4f*s,8*s,3.05f*s,.95f*s,0,138,4);
-            var m=b.Mesh("Estuary | tidewater, layered granite, conifers and chart house"); Mount(parent,m,palette); return m;
+            var batch=new Batch(); float s=Mathf.Clamp(Mathf.Min(w,h)/96f,.28f,1f);
+            int rings=RingDistance.Length; var v=new Vector3[rings,ContourSides]; var tint=new Color[rings,ContourSides];
+            float Edge(int ring) => ring<6?0:ring==6?.38f:1;
+            for(int ring=0;ring<rings;ring++) for(int j=0;j<ContourSides;j++) {
+                Vector3 p=Contour(j,w,h,RingDistance[ring]*s); p.y=Height(ring,p,w,h,s);
+                v[ring,j]=p; tint[ring,j]=ContourTone(j,ring,p,w,h);
+            }
+            Vector3 sun=new Vector3(-.42f,.86f,.27f).normalized;
+            void Face(Vector3 a,Vector3 b,Vector3 c,Color ca,Color cb,Color cc,float ea,float eb,float ec,int ring) {
+                Vector3 up=Vector3.Cross(b-a,c-a).normalized;
+                if(up.y<0) up=-up;
+                float shade=.88f+.18f*Mathf.Max(0,Vector3.Dot(up,sun));
+                // All contours share the same opaque pass. Only the outer rings
+                // approach the exact same screen-space color as the sky.
+                batch.Tri(a,b,c,ca*shade,cb*shade,cc*shade, ring>=5?1:0,ea,eb,ec);
+            }
+            for(int ring=0;ring<rings-1;ring++) for(int j=0;j<ContourSides;j++)
+            {
+                int n=(j+1)%ContourSides;
+                Vector3 a=v[ring,j],b=v[ring,n],c=v[ring+1,n],d=v[ring+1,j];
+                Color ca=tint[ring,j],cb=tint[ring,n],cc=tint[ring+1,n],cd=tint[ring+1,j];
+                float e=Edge(ring),f=Edge(ring+1);
+                if((j+ring)%2==0) {
+                    Face(a,b,c,ca,cb,cc,e,e,f,ring); Face(a,c,d,ca,cc,cd,e,f,f,ring);
+                } else {
+                    Face(a,b,d,ca,cb,cd,e,e,f,ring); Face(b,c,d,cb,cc,cd,e,f,f,ring);
+                }
+            }
+            var mesh=batch.Mesh("Long March | continuous mountain-pass shoulders and ridges");
+            Mount(parent,mesh,palette);
+            AddMountainModels(parent,w,h,s);
+            return mesh;
         }
+
+        private static void AddMountainModels(Transform parent,float w,float h,float s)
+        {
+            // Actual Kay Lousberg KayKit Medieval Hexagon CC0 source mesh,
+            // already present under Art/Relay3D and prepared by Relay3DAssets.
+            // Build remains visually complete if the optional prepared model is unavailable.
+            var prefab=Resources.Load<GameObject>("Relay3D/mountain_A_grass");
+            if(prefab==null) return;
+            var tint=new MaterialPropertyBlock();
+            void Hide(GameObject item) {
+                item.SetActive(false);
+                if(Application.isPlaying) Object.Destroy(item); else Object.DestroyImmediate(item);
+            }
+            void Place(float x,float z,int ring,float span,float peakHeight,float angle,Color tone)
+            {
+                var item=Object.Instantiate(prefab,parent,false);
+                item.name="KayKit CC0 slope outcrop";
+                item.transform.localRotation=Quaternion.Euler(0,angle,0);
+                var renderers=item.GetComponentsInChildren<Renderer>();
+                if(renderers.Length==0) { Hide(item); return; }
+                foreach(var collider in item.GetComponentsInChildren<Collider>()) collider.enabled=false;
+                Bounds bounds=renderers[0].bounds;
+                foreach(var r in renderers) bounds.Encapsulate(r.bounds);
+                float width=Mathf.Max(bounds.size.x,bounds.size.z), height=bounds.size.y;
+                if(width<=.001f || height<=.001f) { Hide(item); return; }
+                float horizontal=span*s/width, vertical=peakHeight*s/height;
+                var oldScale=item.transform.localScale;
+                item.transform.localScale=new Vector3(oldScale.x*horizontal,oldScale.y*vertical,oldScale.z*horizontal);
+                Vector3 offset=bounds.center-item.transform.position;
+                var p=P(x,0,z); p.y=Height(ring,p,w,h,s)-.33f*peakHeight*s;
+                item.transform.localPosition=p-new Vector3(offset.x*horizontal,
+                    (bounds.min.y-item.transform.position.y)*vertical,offset.z*horizontal);
+                foreach(var r in renderers) {
+                    r.shadowCastingMode=ShadowCastingMode.Off; r.receiveShadows=false;
+                    r.GetPropertyBlock(tint); tint.SetColor("_Color",tone); r.SetPropertyBlock(tint);
+                }
+            }
+            Place(w*.20f,h+24*s,4,23,10.5f,-19,C(194,205,177));
+            Place(w*.76f,h+24*s,4,26,11.8f,58,C(182,199,178));
+            Place(w+15*s,h*.76f,3,16,6.4f,116,C(193,202,173));
+            Place(w*.91f,h+38*s,5,22,10,32,C(177,197,187));
+        }
+
 
         // Four small, seamless GPU-mipmapped swatches, generated once per observer.
         internal static Texture2D Swatch(int kind)

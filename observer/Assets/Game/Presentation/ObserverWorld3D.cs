@@ -60,7 +60,7 @@ namespace TuringSignalRelay
             sceneCamera.farClipPlane = 250;
             SetTarget(1536, 1536);
             sceneCamera.aspect = 1f;
-            var light = new GameObject("Estuary | low morning key").AddComponent<Light>();
+            var light = new GameObject("Long March | warm morning key").AddComponent<Light>();
             light.transform.SetParent(sceneRoot.transform, false);
             light.transform.localRotation = Quaternion.Euler(43, -43, 0);
             light.type = LightType.Directional;
@@ -84,7 +84,7 @@ namespace TuringSignalRelay
             var palette=Resources.Load<Shader>("EstuaryPalette");
             if(palette!=null && palette.isSupported) {
                 estuaryPalette=new Material(palette); materials.Add(estuaryPalette);
-                skyPlate=new GameObject("Estuary | distant morning sky").transform;
+                skyPlate=new GameObject("Long March | distant mountain sky").transform;
                 skyPlate.SetParent(sceneCamera.transform,false);
                 skyPlate.localPosition=Vector3.forward*244;
                 skyMesh=EstuaryBackdrop.BuildSky(skyPlate,estuaryPalette);
