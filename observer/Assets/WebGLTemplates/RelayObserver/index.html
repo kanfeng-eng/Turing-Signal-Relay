@@ -2,22 +2,42 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="same-origin">
-  <title>电波接力 · 3D 比赛回放</title>
-  <link rel="stylesheet" href="observer.css">
-  <script src="observer.js" defer></script>
+  <title>电波接力 · 回放监控台</title>
+  <link rel="stylesheet" href="monitor-20261219.css">
+  <script src="monitor-20261219.js" defer></script>
 </head>
 <body>
-  <main id="observer-shell" data-state="loading">
-    <canvas id="unity-canvas" width="1280" height="800" tabindex="0" aria-label="3D 比赛回放。使用画面底部的时间轴、播放和暂停按钮操作。"></canvas>
-    <section id="loading" role="status" aria-live="polite">
-      <strong>电波接力 · 3D 回放</strong>
-      <p id="loading-message">正在准备比赛回放…</p>
-      <progress id="loading-progress" max="1" value="0"></progress>
-      <p id="loading-help">首次打开需下载 3D 场景，请稍候。</p>
-    </section>
-    <button id="fullscreen" type="button" title="全屏观看">全屏</button>
+  <main id="observer-shell" data-state="loading" data-fullscreen="off" tabindex="-1" aria-label="电波接力回放监控台">
+    <header class="monitor-head">
+      <div class="monitor-channel"><span class="channel-mark" aria-hidden="true"></span>
+        <div><span class="monitor-caption">电波接力 · 回放监控台</span><h1>3D 战场</h1></div>
+      </div>
+      <div class="monitor-meta">
+        <span id="scope-label" class="monitor-tag">回放</span>
+        <span id="mode-state" class="state-tag" role="status">正在加载</span>
+      </div>
+      <button id="fullscreen" type="button" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg>
+        <span id="fullscreen-label">全屏</span><kbd class="escape-key" aria-hidden="true">Esc</kbd>
+      </button>
+    </header>
+    <div class="monitor-feed">
+      <canvas id="unity-canvas" width="1280" height="800" tabindex="0" aria-label="3D 战场与记分、战术小地图、事件和播放控制。"></canvas>
+      <section id="loading" role="status" aria-live="polite">
+        <strong>正在建立回放画面</strong>
+        <p id="loading-message">正在准备比赛回放…</p>
+        <progress id="loading-progress" max="1" value="0" aria-label="回放加载进度"></progress>
+        <p id="loading-help">首次打开需下载 3D 场景，请稍候。</p>
+      </section>
+    </div>
+    <footer class="monitor-foot">
+      <span class="monitor-foot-label">回放进度</span>
+      <progress id="session-progress" max="1" value="0" aria-label="回放进度"></progress>
+      <output id="session-clock" for="session-progress" aria-label="回放时间" aria-live="off">--:-- / --:--</output>
+      <span class="exit-hint">按 Esc 退出</span>
+    </footer>
   </main>
 </body>
 </html>

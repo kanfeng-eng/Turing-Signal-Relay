@@ -434,3 +434,22 @@ pre { margin-top: 14px; max-height: 19rem; overflow: auto; white-space: pre-wrap
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important }
 }
+
+/* Replay monitoring: named feed, one viewport, and persistent fullscreen controls. */
+.viewer-monitor { min-width: 0; overflow: hidden; border-radius: 10px; background: #0b141d }
+.viewer .viewer-monitor iframe { border: 0; border-radius: 0; height: clamp(410px, 55vw, 780px) }
+.viewer-focus-3d,.viewer:has(.flat-replay[data-fullscreen=focus]) { position: fixed; inset: 0; z-index: 9999; display: grid; background: #0b141d; border: none; border-radius: 0; padding: 0; backdrop-filter: none }
+.viewer-focus-3d > .viewer-head,.viewer:has(.flat-replay[data-fullscreen=focus]) > .viewer-head { display: none }
+.viewer-focus-3d .viewer-body,.viewer:has(.flat-replay[data-fullscreen=focus]) .viewer-body { min-height: 0; padding: 0 }
+.viewer-focus-3d .viewer-monitor { display: grid; grid-template-rows: auto minmax(0,1fr); height: 100%; border-radius: 0 }
+.viewer-focus-3d .viewer-monitor iframe { height: 100%; min-height: 0 }
+.viewer-focus-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: max(5px, env(safe-area-inset-top)) max(9px, env(safe-area-inset-right)) 5px max(9px, env(safe-area-inset-left)); background: #12212d; color: #f1fbfc; min-height: 36px; font-size: .86rem }
+.monitor-expand { border: 1px solid #608591; border-radius: 5px; padding: 5px 9px; min-height: 34px; background: #203743; color: #f2fbfd; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer }
+.monitor-expand:hover { background: #2b4c56 }
+.monitor-expand:focus-visible { outline: 2px solid #8de6cb; outline-offset: -2px }
+.flat-replay:is(:fullscreen,[data-fullscreen=focus]) { width: 100%; height: 100%; min-height: 0; border: none; border-radius: 0; grid-template-rows: auto minmax(0,1fr) auto auto; color-scheme: dark }
+.flat-replay:is(:fullscreen,[data-fullscreen=focus]) .flat-title { padding-top: max(8px, env(safe-area-inset-top)) }
+.flat-replay:is(:fullscreen,[data-fullscreen=focus]) .flat-canvas-wrap { padding: 4px; min-height: 0; min-width: 0; overflow: hidden; container-type: size }
+.flat-replay:is(:fullscreen,[data-fullscreen=focus]) canvas { width: min(100cqw,100cqh); height: auto; aspect-ratio: 1 }
+.flat-title { background: #12212d }
+.flat-controls { padding-bottom: max(8px, env(safe-area-inset-bottom)) }

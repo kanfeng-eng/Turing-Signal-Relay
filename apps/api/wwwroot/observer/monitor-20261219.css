@@ -1,0 +1,43 @@
+:root{color-scheme:dark;font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;background:#0b141d;color:#edf7fa;--chrome:#12212d;--line:#304654;--muted:#b8cbd4;--signal:#8de6cb}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden}
+#observer-shell{width:100%;height:100%;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#0b141d;outline:none}
+#observer-shell:fullscreen{width:100%;height:100%;max-width:none;max-height:none}
+#observer-shell[data-fullscreen=focus]{position:fixed;inset:0;z-index:9999}
+.monitor-head{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;min-width:0;background:var(--chrome);border-bottom:1px solid var(--line);padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
+#observer-shell[data-fullscreen]:not([data-fullscreen=off]) .monitor-head{padding-top:max(8px,env(safe-area-inset-top))}
+.monitor-channel{display:flex;gap:9px;align-items:center;min-width:0}
+.channel-mark{width:4px;height:28px;background:var(--signal);border-radius:2px;flex:none}
+.monitor-caption{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.035em}
+.monitor-head h1{margin:1px 0 0;font-size:1rem;line-height:1.25;font-weight:700;color:#f3fbfb}
+.monitor-meta{display:flex;justify-content:flex-start;align-items:center;gap:6px;min-width:0}
+.monitor-tag,.state-tag{display:flex;align-items:center;gap:5px;border:1px solid #385160;border-radius:4px;padding:3px 7px;color:var(--muted);font-size:.74rem;white-space:nowrap}
+.state-tag::before{content:"";width:6px;height:6px;flex:none;border-radius:100%;background:#8cabb9}
+#observer-shell[data-state=loaded] .state-tag{color:#d4f7ed}
+#observer-shell[data-state=loaded] .state-tag::before{background:var(--signal)}
+#observer-shell[data-state=error] .state-tag{color:#ffd0c5}
+#observer-shell[data-state=error] .state-tag::before{background:#ff9f8d}
+#fullscreen{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:1px solid #5c8591;border-radius:5px;padding:5px 9px;background:#203743;color:#f0fafb;font:inherit;font-size:.84rem;font-weight:700;white-space:nowrap;cursor:pointer}
+#fullscreen:hover{background:#2b4c56}
+#fullscreen:focus-visible,#unity-canvas:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+#fullscreen svg{width:16px;height:16px;flex:none}
+.escape-key,.exit-hint{display:none}
+#observer-shell[data-fullscreen]:not([data-fullscreen=off]) .escape-key{display:block;border:1px solid #6b8791;border-radius:3px;padding:0 4px;font-size:.68rem}
+.monitor-feed{min-height:0;min-width:0;position:relative;background:#101e2c}
+#unity-canvas{width:100%;height:100%;display:block;outline:none;background:#101e2c}
+#loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;background:#101e2cf5;overflow:auto}
+#loading[hidden]{display:none}
+#loading strong{font-size:1.15rem}
+#loading p{margin:0;max-width:34rem;line-height:1.55}
+#loading-help{font-size:.79rem;color:var(--muted)}
+#loading progress{width:min(350px,80vw);height:9px;accent-color:var(--signal)}
+#observer-shell[data-state=error] #loading-message{color:#ffd0c5}
+.monitor-foot{display:grid;grid-template-columns:auto minmax(24px,1fr) auto auto;align-items:center;gap:9px;padding:4px max(12px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));min-height:26px;border-top:1px solid var(--line);background:var(--chrome);color:var(--muted);font-size:.72rem}
+.monitor-foot progress{width:100%;height:7px;accent-color:var(--signal)}
+#session-clock{color:#ecfaf8;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650}
+@media(min-width:520px){#observer-shell[data-fullscreen]:not([data-fullscreen=off]) .exit-hint{display:inline}}
+@media(max-width:500px){.monitor-head{gap:7px;padding-inline:7px}.monitor-caption{font-size:.65rem}.monitor-tag{display:none}#fullscreen{padding-inline:7px}.escape-key{display:none!important}.monitor-foot{gap:6px;padding-inline:7px}}
+@media(max-width:360px){.state-tag{display:none}.monitor-head{grid-template-columns:minmax(0,1fr) auto}.monitor-meta{display:none}}
+@media(prefers-reduced-motion:no-preference){#fullscreen{transition:background-color .15s ease}}
+
+.monitor-tag{border-color:#796646;color:#f0d397}
