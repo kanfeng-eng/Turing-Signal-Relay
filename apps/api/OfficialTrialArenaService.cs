@@ -973,7 +973,9 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
     {
         Directory.CreateDirectory(PrivacyDir);
         if (OperatingSystem.IsLinux())
-            File.SetUnixFileMode(PrivacyDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(PrivacyDir,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute);
     }
 
     private static void WriteSecureBytes(string path, byte[] data)

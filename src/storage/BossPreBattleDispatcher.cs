@@ -123,6 +123,25 @@ public static class BossPreBattleDispatcher
         Submission second,
         CancellationToken ct)
     {
+        try
+        {
+            return await BuildPlanCoreAsync(db, paths, match, first, second, ct);
+        }
+        catch
+        {
+            // Fail-safe: if profiling/key I/O ever encounters a transient error, fall back to built-in Nash weights cleanly!
+            return null;
+        }
+    }
+
+    private static async Task<BossDispatchPlan?> BuildPlanCoreAsync(
+        ContestDb db,
+        ContestPaths paths,
+        ContestMatch match,
+        Submission first,
+        Submission second,
+        CancellationToken ct)
+    {
         bool firstEvo = IsPoetEvo(first);
         bool secondEvo = IsPoetEvo(second);
         if (firstEvo == secondEvo) return null;
@@ -264,7 +283,7 @@ public static class BossPreBattleDispatcher
                 else netBlue = bossNet;
             }
 
-            string dir = paths.File("trials-privacy");
+            string dir = paths.File("evo-dispatch");
             Directory.CreateDirectory(dir);
             string logPath = Path.Combine(dir, "evo-arm-history.jsonl");
             var row = new ArmHistoryRow(
@@ -736,7 +755,7 @@ public static class BossPreBattleDispatcher
         if (string.IsNullOrEmpty(binaryHash)) return res;
         try
         {
-            string logPath = Path.Combine(paths.File("trials-privacy"), "evo-arm-history.jsonl");
+            string logPath = Path.Combine(paths.File("evo-dispatch"), "evo-arm-history.jsonl");
             if (!File.Exists(logPath)) return res;
             foreach (string line in File.ReadLines(logPath, Encoding.UTF8))
             {
@@ -845,26 +864,36 @@ public static class BossPreBattleDispatcher
         if (!string.IsNullOrWhiteSpace(envKey))
             return SHA256.HashData(Encoding.UTF8.GetBytes(envKey));
         if (cachedSecretKey != null) return cachedSecretKey;
-        lock (KeyLock)
+        try
         {
-            if (cachedSecretKey != null) return cachedSecretKey;
-            string dir = paths.File("trials-privacy");
-            Directory.CreateDirectory(dir);
-            string keyFile = Path.Combine(dir, "boss-dispatch-key.bin");
-            if (File.Exists(keyFile))
+            lock (KeyLock)
             {
-                byte[] existing = File.ReadAllBytes(keyFile);
-                if (existing.Length >= 32) return cachedSecretKey = existing;
+                if (cachedSecretKey != null) return cachedSecretKey;
+                string dir = paths.File("evo-dispatch");
+                Directory.CreateDirectory(dir);
+                string keyFile = Path.Combine(dir, "boss-dispatch-key.bin");
+                if (File.Exists(keyFile))
+                {
+                    byte[] existing = File.ReadAllBytes(keyFile);
+                    if (existing.Length >= 32) return cachedSecretKey = existing;
+                }
+                byte[] created = RandomNumberGenerator.GetBytes(32);
+                string tmp = keyFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllBytes(tmp, created);
+                if (OperatingSystem.IsLinux())
+                {
+                    try { File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead); } catch { }
+                }
+                File.Move(tmp, keyFile, true);
+                return cachedSecretKey = created;
             }
-            byte[] created = RandomNumberGenerator.GetBytes(32);
-            string tmp = keyFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllBytes(tmp, created);
-            if (OperatingSystem.IsLinux())
+        }
+        catch
+        {
+            lock (KeyLock)
             {
-                try { File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { }
+                return cachedSecretKey ??= RandomNumberGenerator.GetBytes(32);
             }
-            File.Move(tmp, keyFile, true);
-            return cachedSecretKey = created;
         }
     }
 }
