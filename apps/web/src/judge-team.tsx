@@ -341,7 +341,7 @@ export function JudgeTeamPage({
 
   const selectableFiltered = filteredTeams.filter(t => !t.isOfficial)
   const bossTrial = data
-    ? data.officialTrials.find(t => /poem|poeT/i.test(t.opponentName)) ?? data.officialTrials[0]
+    ? data.officialTrials.find(t => /poeT/i.test(t.opponentName)) ?? data.officialTrials.find(t => /poem/i.test(t.opponentName)) ?? data.officialTrials[0]
     : undefined
   const decided = data ? data.summary.wins + data.summary.losses + data.summary.draws : 0
   const winRate = decided > 0 && data ? Math.round((data.summary.wins * 1000) / decided) / 10 : 0

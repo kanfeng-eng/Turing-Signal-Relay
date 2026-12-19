@@ -11,7 +11,7 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
     public const string TeamName = "官方 AI 练习对手";
     public const string Kind = "official-ai";
     public const string Feature = "OfficialAi:Enabled";
-    private static readonly string[] DisplayOrder = ["乐色", "NPC", "人上人", "顶级", "夯爆了"];
+    private static readonly string[] DisplayOrder = ["poeT", "poeM", "poem", "乐色", "NPC", "人上人", "顶级", "夯爆了"];
     private static int Rank(string name) => Array.IndexOf(DisplayOrder, name) is var i && i >= 0 ? i : int.MaxValue;
 
     public async Task<object> ListAsync(string userId, CancellationToken cancellation)
@@ -33,7 +33,9 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
 
     private static string OfficialGroupKey(string displayName, string version)
     {
-        if (!displayName.Contains("poem", StringComparison.OrdinalIgnoreCase)) return displayName;
+        bool isBoss = displayName.Contains("poem", StringComparison.OrdinalIgnoreCase)
+                   || displayName.Contains("poeT", StringComparison.OrdinalIgnoreCase);
+        if (!isBoss) return displayName;
         int dot = version.IndexOf('.');
         string major = dot > 0 ? version[..dot] : version;
         return $"{displayName}::{major}";

@@ -260,7 +260,7 @@
         $('jt-stat-record').textContent = `${summary.wins}W / ${summary.losses}L / ${summary.draws}D`;
         $('jt-stat-matches').textContent = `已完成 ${summary.completedMatches}/${summary.totalMatches} 场（胜率 ${wr}%）· 队列 ${summary.queuedOrRunningMatches}`;
 
-        const bossTrial = (officialTrials || []).find(t => /poem|poeT/i.test(t.opponentName)) || (officialTrials || [])[0];
+        const bossTrial = (officialTrials || []).find(t => /poeT/i.test(t.opponentName)) || (officialTrials || []).find(t => /poem/i.test(t.opponentName)) || (officialTrials || [])[0];
         if (bossTrial) {
             $('jt-stat-boss').textContent = bossTrial.bestNetText;
             $('jt-stat-boss-sub').textContent = `${bossTrial.opponentName} ${bossTrial.opponentVersion}（${bossTrial.wins}胜/${bossTrial.attempts}场）`;

@@ -121,7 +121,7 @@ export function TrialsPage({ session }: { session: Session }) {
       <Heading
         channel="官方试炼"
         title="官方 AI 试炼场"
-        detail="六大战术维度三阶正交考官、常规梯度与反套路彩蛋对手，以及 poem 5.0.0 / poem 4.0.0 双赛季总关主近 3 场动态净胜分榜。"
+        detail="六大战术维度三阶正交考官、常规梯度与反套路彩蛋对手，以及 poeT 1.0.0 / poeM 5.0.0 / 4.0.0 总关主近 3 场动态净胜分榜。"
         right={
           <div className="inline-actions">
             <Link to="/practice" className="button button-secondary">常规练习页</Link>
@@ -142,7 +142,7 @@ export function TrialsPage({ session }: { session: Session }) {
         <>
           {session.isJudge ? (
             <p role="status" className="notice">
-              当前为裁判审计视角：可核查 7 张卡片的官方 AI 绑定状态，并分别查看 poem 5.0.0 与 poem 4.0.0 两个独立排行榜中全部队伍的真实队名、版本与隐私设置（含负分与未公开条目）。
+              当前为裁判审计视角：可核查 7 张卡片的官方 AI 绑定状态，并分别查看 poeT 1.0.0 与 poeM 5.0.0 / 4.0.0 独立排行榜中全部队伍的真实队名、版本与隐私设置（含负分与未公开条目）。
             </p>
           ) : (
             <Panel title="本队出战配置" caption="统一选定一个已编译通过的本队版本，点击下方任意维度档位或关主即可直接进入练习队列。">
@@ -225,8 +225,8 @@ export function TrialsPage({ session }: { session: Session }) {
           </section>
 
           <Panel
-            title="卡片 7 · 常规基准、彩蛋 AI 与赛季双关主"
-            caption="左侧为常规三档官方梯度与反套路干扰彩蛋对手，右侧为 poem 5.0.0 与 poem 4.0.0 双总关主，下方各自维护近 3 场动态滑动均分破关榜。"
+            title="卡片 7 · 常规基准、彩蛋 AI 与赛季总关主"
+            caption="左侧为常规三档官方梯度与反套路干扰彩蛋对手，右侧为次世代总关主 poeT 1.0.0 与经典关主 poeM 5.0.0 / 4.0.0，下方各自维护近 3 场动态滑动均分破关榜。"
             action={<span className="r4-code-chip">CARD 07</span>}
           >
             <div className="r4-card7-split">
@@ -271,7 +271,7 @@ export function TrialsPage({ session }: { session: Session }) {
                     <div key={bossKey} className={`r4-boss-box ${idx > 0 ? 'is-legacy' : ''}`} data-testid={`boss-card-${bossKey}`}>
                       <div>
                         <div className="r4-boss-top">
-                          <span className="r4-boss-badge">{bossItem.badge ?? (idx === 0 ? 'SEASON 3 BOSS' : 'SEASON 2 BOSS')}</span>
+                          <span className="r4-boss-badge">{bossItem.badge ?? (idx === 0 ? 'NEXT-GEN BOSS' : 'LEGACY BOSS')}</span>
                           {leaderboards.length > 1 && (
                             <button
                               type="button"

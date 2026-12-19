@@ -1426,14 +1426,15 @@ internal static class JudgeTeamApi
 
     private static int TrialSortPriority(string name, string version)
     {
-        bool isPoem = name.Contains("poem", StringComparison.OrdinalIgnoreCase) || name.Contains("poeT", StringComparison.OrdinalIgnoreCase);
-        if (isPoem && version.StartsWith("5.", StringComparison.Ordinal)) return 0;
-        if (isPoem && version.StartsWith("4.", StringComparison.Ordinal)) return 1;
-        if (isPoem) return 2;
-        if (name.Contains("宗师", StringComparison.Ordinal)) return 3;
-        if (name.Contains("精锐", StringComparison.Ordinal)) return 4;
-        if (name.Contains("砥砺", StringComparison.Ordinal)) return 5;
-        return 6;
+        if (name.Contains("poeT", StringComparison.OrdinalIgnoreCase)) return 0;
+        bool isPoem = name.Contains("poem", StringComparison.OrdinalIgnoreCase);
+        if (isPoem && version.StartsWith("5.", StringComparison.Ordinal)) return 1;
+        if (isPoem && version.StartsWith("4.", StringComparison.Ordinal)) return 2;
+        if (isPoem) return 3;
+        if (name.Contains("宗师", StringComparison.Ordinal)) return 4;
+        if (name.Contains("精锐", StringComparison.Ordinal)) return 5;
+        if (name.Contains("砥砺", StringComparison.Ordinal)) return 6;
+        return 7;
     }
 
     private static string FormatHalf(int half) =>

@@ -123,9 +123,22 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             };
         }).ToArray();
 
+        var bossPoet = officialReady.FirstOrDefault(IsPoetBoss);
         var bossV5 = officialReady.FirstOrDefault(s => IsPoemMajor(s, 5));
         var bossV4 = officialReady.FirstOrDefault(s => IsPoemMajor(s, 4));
-        var bossSpecs = new List<(string Key, string Badge, string Tagline, string FallbackVersion, string DefaultSummary, Submission? Sub, int Major)>();
+        var bossSpecs = new List<(string Key, string Badge, string Tagline, string FallbackVersion, string DefaultSummary, Submission? Sub, int Major, bool IsPoet)>();
+        if (bossPoet != null)
+        {
+            bossSpecs.Add((
+                "poet-1",
+                "NEXT-GEN BOSS",
+                "次世代终极总关主",
+                "1.0.0",
+                "河道隐身双轨、四中继鸽巢免疫、动态防断根与在线 Colonel Blotto 博弈，全面进化的次世代终极试炼。",
+                bossPoet,
+                1,
+                true));
+        }
         if (bossV5 != null)
         {
             bossSpecs.Add((
@@ -133,9 +146,10 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 "SEASON 3 BOSS",
                 "第三赛季均衡总关主",
                 "5.0.0",
-                "防雷暴双链梯形骨干、错峰反压与波次间高速协同调度，全面升级后的终极综合试炼。",
+                "防雷暴双链梯形骨干、错峰反压与波次间高速协同调度，全面升级后的均衡综合试炼。",
                 bossV5,
-                5));
+                5,
+                false));
         }
         if (bossV4 != null || bossSpecs.Count == 0)
         {
@@ -146,14 +160,15 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 "4.0.0",
                 "六维均衡压制与全图节奏统筹基准，保留经典版本独立破关榜，便于跨版本横向对照。",
                 bossV4 ?? distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: false)),
-                4));
+                4,
+                false));
         }
 
         foreach (var b in bossSpecs)
             if (b.Sub != null) claimedIds.Add(b.Sub.Id);
 
         var classics = distinctReady
-            .Where(s => !claimedIds.Contains(s.Id) && !IsPoemBoss(s, requireV4: false))
+            .Where(s => !claimedIds.Contains(s.Id) && !IsAnyBoss(s))
             .OrderBy(s => ClassicRank(s.DisplayName))
             .ThenBy(s => s.DisplayName, StringComparer.Ordinal)
             .Select(s =>
@@ -183,7 +198,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         foreach (var spec in bossSpecs)
         {
             var idsForThisBoss = allOfficialSubs
-                .Where(s => IsPoemMajor(s, spec.Major) || (spec.Sub != null && s.Id == spec.Sub.Id))
+                .Where(s => (spec.IsPoet ? IsPoetBoss(s) : IsPoemMajor(s, spec.Major)) || (spec.Sub != null && s.Id == spec.Sub.Id))
                 .Select(s => s.Id)
                 .ToHashSet(StringComparer.Ordinal);
 
@@ -192,7 +207,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
             (int NetHalf, string MatchId) bossBest = default;
             bool bossHasBest = spec.Sub != null && viewerBestByOpponent.TryGetValue(spec.Sub.Id, out bossBest);
-            string displayName = spec.Sub?.DisplayName ?? "poem";
+            string displayName = spec.Sub?.DisplayName ?? (spec.IsPoet ? "poeT" : "poeM");
             string version = spec.Sub?.Version is { Length: > 0 } ver ? ver : spec.FallbackVersion;
             string bossLabel = $"{displayName} {version}";
 
@@ -255,9 +270,9 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             classicAndBoss = new
             {
                 code = "CARD 07",
-                name = "常规基准与赛季双关主",
-                tagline = "常规梯度 / 彩蛋 AI · poem 5.0.0 & 4.0.0 动态破关榜",
-                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底与抗干扰压测；赛季总关主 poem 5.0.0 与经典关主 poem 4.0.0 各自独立维护近 3 场动态滑动均分破关榜，防单场偶发波动且互不混算。",
+                name = "常规基准与赛季总关主",
+                tagline = "常规梯度 / 彩蛋 AI · poeT 1.0.0 & poeM 5.0.0 / 4.0.0 动态破关榜",
+                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底与抗干扰压测；次世代总关主 poeT 1.0.0 与经典关主 poeM 5.0.0 / 4.0.0 各自独立维护近 3 场动态滑动均分破关榜，防单场偶发波动且互不混算。",
                 classics,
                 boss = bossViews[0],
                 bosses = bossViews
@@ -463,6 +478,12 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                submission.DisplayName.Contains(tier.RankTag, StringComparison.Ordinal) ||
                text.Contains($"T{tier.Tier}", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsPoetBoss(Submission submission) =>
+        submission.DisplayName.Contains("poeT", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAnyBoss(Submission submission) =>
+        IsPoetBoss(submission) || IsPoemBoss(submission, requireV4: false);
 
     private static bool IsPoemBoss(Submission submission, bool requireV4)
     {
