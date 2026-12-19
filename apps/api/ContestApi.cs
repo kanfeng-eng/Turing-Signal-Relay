@@ -168,7 +168,9 @@ public static class ContestApi
                     ownReplayUrl = downloadRoot == null ? null : $"{downloadRoot}/own-replay/{game}/download"
                 };
             });
-            return Results.Ok(new { match = MatchReadView(match, labels, teamNames), result, rounds });
+            bool isParticipantOrJudge = user.IsInRole("Judge") ||
+                (account?.TeamId is { Length: > 0 } viewerTeam && (viewerTeam == match.TeamAId || viewerTeam == match.TeamBId));
+            return Results.Ok(new { match = MatchReadView(match, labels, teamNames, redactPrivateMeta: !isParticipantOrJudge), result, rounds });
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/view-replay/{game:int}", async (string id, int game, HttpContext context,
             UserManager<ContestUser> users, ContestDb db, ContestPaths paths, bool? download) => {
@@ -176,12 +178,24 @@ public static class ContestApi
                 var account = await users.GetUserAsync(context.User);
                 if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
                 if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
-                int? side = MatchPrivacy.CanReadFull(context.User, account?.TeamId, match)
-                    ? null : MatchPrivacy.OwnSide(match, account?.TeamId, game);
-                if (side == null && !MatchPrivacy.CanReadFull(context.User, account?.TeamId, match)) return Results.Forbid();
+                bool canFull = MatchPrivacy.CanReadFull(context.User, account?.TeamId, match);
+                bool canPublic = MatchPrivacy.CanSpectateOfficial(context.User, match);
+                int? side = canFull ? null : MatchPrivacy.OwnSide(match, account?.TeamId, game);
+                if (side == null && !canFull && !canPublic) return Results.Forbid();
                 if (download == true && side == null) return Results.Forbid();
                 context.Response.Headers.CacheControl = "private, no-store";
                 return await ViewReplay.ReadAsync(paths, match, game, side, context.RequestAborted, download == true);
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/public-replay/{game:int}", async (string id, int game, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
+                var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
+                var account = await users.GetUserAsync(context.User);
+                if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
+                if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
+                if (!MatchPrivacy.CanReadFull(context.User, account?.TeamId, match) && !MatchPrivacy.CanSpectateOfficial(context.User, match))
+                    return Results.Forbid();
+                context.Response.Headers.CacheControl = "private, no-store";
+                return await ViewReplay.ReadPublic3dAsync(paths, match, game, context.RequestAborted);
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}/own-replay/{game:int}/download", async (string id, int game, HttpContext context,
             UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
@@ -272,7 +286,7 @@ public static class ContestApi
 
     // Practice RequestKey is the invitation ID; no reader needs it to show a match.
     private static object MatchReadView(ContestMatch item, IReadOnlyDictionary<string, string> labels,
-        IReadOnlyDictionary<string, string> teamNames) => new
+        IReadOnlyDictionary<string, string> teamNames, bool redactPrivateMeta = false) => new
     {
         item.Id, item.TeamASubmissionId, item.TeamBSubmissionId, item.TeamAId, item.TeamBId, item.Seed,
         teamAName = teamNames.GetValueOrDefault(item.TeamAId, ""),
@@ -280,8 +294,11 @@ public static class ContestApi
         teamAVersionLabel = MatchVersionLabels.Get(labels, item.TeamASubmissionId),
         teamBVersionLabel = MatchVersionLabels.Get(labels, item.TeamBSubmissionId),
         item.SeriesRulesVersion, item.DecisiveAttackerTeam,
-        requestKey = item.Kind == "practice" ? null : item.RequestKey,
-        item.Status, item.Diagnostic, item.ResultDirectory, item.Kind, item.ScheduledUtc,
+        requestKey = redactPrivateMeta || item.Kind == "practice" ? null : item.RequestKey,
+        item.Status,
+        diagnostic = redactPrivateMeta ? "" : item.Diagnostic,
+        resultDirectory = redactPrivateMeta ? "" : item.ResultDirectory,
+        item.Kind, item.ScheduledUtc,
         item.EventName, item.RoundName, item.CreatedUtc, item.Attempts
     };
 

@@ -95,6 +95,8 @@ function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) 
       data-testid={close ? "mobile-nav-lobby" : "nav-lobby"} title="对战大厅" onClick={close}><Icon name="grid"/><span>对战大厅</span></Link>
     <Link to="/matches" search={{}} className="side-link" activeProps={{ 'aria-current': 'page' }}
       data-testid={close ? "mobile-nav-matches" : "nav-matches"} title="我的比赛" onClick={close}><Icon name="trophy"/><span>我的比赛</span></Link>
+    <Link to="/preliminary" className="side-link" activeProps={{ 'aria-current': 'page' }}
+      data-testid={close ? "mobile-nav-preliminary" : "nav-preliminary"} title="初赛观战" onClick={close}><Icon name="radio"/><span>初赛观战</span></Link>
     <Link to="/team" className="side-link" activeProps={{'aria-current':'page'}} title="我的队伍"
       data-testid={close ? 'mobile-nav-team' : 'nav-team'} onClick={close}><Icon name="users"/><span>我的队伍</span></Link>
     <Link to="/versions" className="side-link" activeProps={{'aria-current':'page'}} title="AI 版本"

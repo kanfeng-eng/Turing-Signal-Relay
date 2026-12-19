@@ -325,15 +325,16 @@ function FlatPlayback({ data }: { data: ReplayMap }) {
   </div>
 }
 
-export function Viewer({ matchId, round, session }: { matchId: string; round: Round; session: Session }) {
+export function Viewer({ matchId, round, session, canPublic3d = false }: { matchId: string; round: Round; session: Session; canPublic3d?: boolean }) {
   const [mode, setMode] = useState<'initial' | '3d' | '2d'>('initial')
   const [stage, setStage] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const [attempt, setAttempt] = useState(0)
   const frame = useRef<HTMLIFrameElement>(null)
   const allowed = round.viewReplayUrl !== null
-  const canTryUnity = allowed && round.ownSide !== null
+  const canTryUnity = allowed && (round.ownSide !== null || canPublic3d)
+  const observerView = round.ownSide !== null ? 'own' : 'public'
   const config = useQuery({
-    queryKey: [...scope(session), 'observer-config', matchId, round.game, round.ownSide, '3d'],
+    queryKey: [...scope(session), 'observer-config', matchId, round.game, round.ownSide, observerView, '3d'],
     enabled: allowed && canTryUnity && mode === '3d',
     queryFn: ({ signal }) => observerConfigured(true, signal),
   })
@@ -378,7 +379,7 @@ export function Viewer({ matchId, round, session }: { matchId: string; round: Ro
       {mode === '3d' && (!failed && !config.data) && <Pending>正在检查 3D 回放资源…</Pending>}
       {failed && <p className="notice notice-error" role="status" data-testid="replay-3d-unavailable">3D 回放暂不可用。可以重试，或打开「2D 简图」。</p>}
       {show3d && <div><iframe key={attempt} ref={frame} data-testid="observer-frame" title={'第 ' + round.game + ' 局 3D 回放'} allowFullScreen
-        src={'/observer/index.html?' + new URLSearchParams({ view: 'own', match: matchId, game: String(round.game) }).toString()} />
+        src={'/observer/index.html?' + new URLSearchParams({ view: observerView, match: matchId, game: String(round.game) }).toString()} />
         {stage === 'loading' && <Pending>正在加载双方人物和回放记录…</Pending>}</div>}
       {mode === '2d' && (map.isPending ? <Pending>正在加载 2D 简图…</Pending>
         : map.isError ? <ErrorNotice error={map.error} retry={() => void map.refetch()} />
