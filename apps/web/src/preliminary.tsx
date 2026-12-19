@@ -120,25 +120,25 @@ function fmtBo2Half(half: number): string {
 }
 
 function GameScoreCell({ game, label }: { game: GameScore | null; label: string }) {
-  if (!game) return <span className="muted">—</span>
+  if (!game) return null
   if (game.game === 3) {
-    const winnerText = game.winnerSide === 0 ? `${game.redTeamSeat} 方攻胜`
-      : game.winnerSide === 1 ? `${game.blueTeamSeat} 方守胜`
-        : game.forfeit ? '故障判定' : '已完赛'
-    return <div className="prelim-game-score">
-      <span className="seats">{label} · {game.redTeamSeat}攻/{game.blueTeamSeat}守</span>
+    const winnerText = game.winnerSide === 0 ? `${game.redTeamSeat}攻胜`
+      : game.winnerSide === 1 ? `${game.blueTeamSeat}守胜`
+        : game.forfeit ? '故障' : '已完赛'
+    return <span className="prelim-game-chip is-decisive">
+      <span className="seats">{label}</span>
       <strong>{winnerText}</strong>
-    </div>
+    </span>
   }
-  return <div className="prelim-game-score">
-    <span className="seats">{label} · {game.redTeamSeat}红 / {game.blueTeamSeat}蓝</span>
+  return <span className="prelim-game-chip">
+    <span className="seats">{label} {game.redTeamSeat}红/{game.blueTeamSeat}蓝</span>
     <strong>
       <span className={game.winnerSide === 0 ? 'prelim-score-win' : ''}>{fmtHalf(game.redScoreHalfPoints)}</span>
       {' : '}
       <span className={game.winnerSide === 1 ? 'prelim-score-win' : ''}>{fmtHalf(game.blueScoreHalfPoints)}</span>
       {game.forfeit && <small className="muted">（故障）</small>}
     </strong>
-  </div>
+  </span>
 }
 
 export function PreliminaryPage({ session }: { session: Session }) {
@@ -187,7 +187,7 @@ export function PreliminaryPage({ session }: { session: Session }) {
     setTab('matches')
   }
 
-  return <>
+  return <div className="prelim-page">
     <Heading
       channel="正式赛事 · 公开观战"
       title="初赛观战与积分公示"
@@ -338,12 +338,9 @@ export function PreliminaryPage({ session }: { session: Session }) {
                 <table className="prelim-table" data-testid="prelim-matches-table">
                   <thead>
                     <tr>
-                      <th>轮次 / 种子</th>
-                      <th>对阵双方（A vs B）</th>
-                      <th>第一局</th>
-                      <th>第二局</th>
-                      <th>决胜局</th>
-                      <th>系列赛总分</th>
+                      <th>对阵与轮次</th>
+                      <th>每局比分</th>
+                      <th>总分</th>
                       <th>状态</th>
                       <th>观战</th>
                     </tr>
@@ -353,38 +350,37 @@ export function PreliminaryPage({ session }: { session: Session }) {
                       <tr key={m.id}>
                         <td>
                           <div className="prelim-cell-stack">
-                            <strong>{m.roundName || m.eventName || '正式赛'}</strong>
-                            <small>种子 <code>{m.seed}</code> · {formatTime(m.scheduledUtc || m.createdUtc)}</small>
-                          </div>
-                        </td>
-                        <td>
-                          <div className="prelim-cell-stack">
                             <span>
                               <strong className={m.winnerTeam === 0 ? 'prelim-score-win' : ''}>{m.teamAName}</strong>
                               <span className="muted"> vs </span>
                               <strong className={m.winnerTeam === 1 ? 'prelim-score-win' : ''}>{m.teamBName}</strong>
                             </span>
+                            <small>{m.roundName || m.eventName || '正式赛'} · 种子 <code>{m.seed}</code> · {formatTime(m.scheduledUtc || m.createdUtc)}</small>
                             <small>A：{versionLabel(m.teamAVersionLabel)} · B：{versionLabel(m.teamBVersionLabel)}</small>
                           </div>
                         </td>
-                        <td><GameScoreCell game={m.game1} label="第1局" /></td>
-                        <td><GameScoreCell game={m.game2} label="第2局" /></td>
-                        <td><GameScoreCell game={m.decisiveGame} label="决胜" /></td>
                         <td>
+                          {(m.game1 || m.game2 || m.decisiveGame) ? <div className="prelim-games-inline">
+                            <GameScoreCell game={m.game1} label="第1局" />
+                            <GameScoreCell game={m.game2} label="第2局" />
+                            <GameScoreCell game={m.decisiveGame} label="决胜" />
+                          </div> : <span className="muted">—</span>}
+                        </td>
+                        <td className="prelim-nowrap">
                           {m.totalScoreHalfPoints ? <div className="prelim-cell-stack">
                             <strong>{fmtHalf(m.totalScoreHalfPoints[0])} : {fmtHalf(m.totalScoreHalfPoints[1])}</strong>
                             <small>{m.winnerTeam === 0 ? `${m.teamAName} 胜` : m.winnerTeam === 1 ? `${m.teamBName} 胜` : '平局'}</small>
                           </div> : <span className="muted">—</span>}
                         </td>
-                        <td><Status value={m.status} /></td>
-                        <td>
+                        <td className="prelim-nowrap"><Status value={m.status} /></td>
+                        <td className="prelim-nowrap">
                           <Link
                             to="/matches/$matchId"
                             params={{ matchId: m.id }}
                             search={{ game: 1 }}
-                            className={'button ' + (m.canSpectate ? 'button-primary' : 'button-secondary')}
+                            className={'button prelim-watch-btn ' + (m.canSpectate ? 'button-primary' : 'button-secondary')}
                           >
-                            <Icon name="play" />{m.canSpectate ? '在线观战' : '查看赛况'}
+                            <Icon name="play" />{m.canSpectate ? '观战' : '赛况'}
                           </Link>
                         </td>
                       </tr>
@@ -448,5 +444,5 @@ export function PreliminaryPage({ session }: { session: Session }) {
             </>}
           </Panel>
         )}
-  </>
+  </div>
 }

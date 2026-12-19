@@ -1,3 +1,7 @@
+.prelim-page {
+  padding-bottom: 56px;
+}
+
 .prelim-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -116,7 +120,7 @@
 
 .prelim-table th,
 .prelim-table td {
-  padding: 10px 10px;
+  padding: 8px 8px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -201,19 +205,47 @@
   color: var(--muted);
 }
 
-.prelim-game-score {
-  display: grid;
-  gap: 2px;
+.prelim-nowrap {
   white-space: nowrap;
 }
 
-.prelim-game-score .seats {
-  font-size: 0.74rem;
+.prelim-games-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.prelim-game-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: #f6faf8;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.prelim-game-chip.is-decisive {
+  border-color: #c9bdf7;
+  background: #f3efff;
+}
+
+.prelim-game-chip .seats {
+  font-size: 0.72rem;
   color: var(--muted);
 }
 
-.prelim-game-score strong {
-  font-size: 0.9rem;
+.prelim-game-chip strong {
+  font-size: 0.84rem;
+}
+
+.prelim-watch-btn {
+  white-space: nowrap;
+  padding: 5px 10px;
+  min-height: 34px;
+  font-size: 0.84rem;
 }
 
 .prelim-score-win {
