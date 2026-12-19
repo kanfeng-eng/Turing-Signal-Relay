@@ -1,4 +1,5 @@
 #nullable enable
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TuringSignalRelay.Evaluation;
 
@@ -10,6 +11,36 @@ internal static class PracticeQuotaGuard
     private const int NightPracticeLimitPerHour = 20;
     private const int DaySubmitLimitPerHour = 20;
     private const int NightSubmitLimitPerHour = 10;
+
+    private sealed class QuotaOverrideEntry
+    {
+        public int? PracticePerHour { get; set; }
+        public int? SubmitPerHour { get; set; }
+        public DateTime? ExpiresUtc { get; set; }
+    }
+
+    private static QuotaOverrideEntry? ReadOverride(HttpContext http, string teamId, DateTime nowUtc)
+    {
+        try
+        {
+            var paths = http.RequestServices.GetService<ContestPaths>();
+            if (paths is null) return null;
+            string file = paths.File("quota-overrides.json");
+            if (!File.Exists(file)) return null;
+            var map = JsonSerializer.Deserialize<Dictionary<string, QuotaOverrideEntry>>(
+                File.ReadAllText(file),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (map is null || !map.TryGetValue(teamId, out var entry) || entry is null)
+                return null;
+            if (entry.ExpiresUtc.HasValue && DateTime.SpecifyKind(entry.ExpiresUtc.Value.ToUniversalTime(), DateTimeKind.Utc) <= nowUtc)
+                return null;
+            return entry;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     private static bool IsNightWindowCst(DateTime nowUtc)
     {
@@ -34,7 +65,10 @@ internal static class PracticeQuotaGuard
         var nowUtc = DateTime.UtcNow;
         var windowStart = nowUtc.AddHours(-1);
         bool night = IsNightWindowCst(nowUtc);
-        int limit = night ? NightPracticeLimitPerHour : DayPracticeLimitPerHour;
+        var ov = ReadOverride(http, teamId, nowUtc);
+        int limit = ov?.PracticePerHour is > 0 and <= 500
+            ? ov.PracticePerHour.Value
+            : (night ? NightPracticeLimitPerHour : DayPracticeLimitPerHour);
 
         var recent = await db.Matches.AsNoTracking()
             .Where(m => m.TeamAId == teamId
@@ -75,7 +109,10 @@ internal static class PracticeQuotaGuard
         var nowUtc = DateTime.UtcNow;
         var windowStart = nowUtc.AddHours(-1);
         bool night = IsNightWindowCst(nowUtc);
-        int limit = night ? NightSubmitLimitPerHour : DaySubmitLimitPerHour;
+        var ov = ReadOverride(http, teamId, nowUtc);
+        int limit = ov?.SubmitPerHour is > 0 and <= 200
+            ? ov.SubmitPerHour.Value
+            : (night ? NightSubmitLimitPerHour : DaySubmitLimitPerHour);
 
         var recent = await db.Submissions.AsNoTracking()
             .Where(s => s.TeamId == teamId && s.CreatedUtc >= windowStart)
