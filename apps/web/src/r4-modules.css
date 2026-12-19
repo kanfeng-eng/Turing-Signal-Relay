@@ -876,6 +876,75 @@
   border: 1px solid rgba(15, 118, 110, 0.25);
   user-select: all;
 }
+.r4-jt-inline-pwd {
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f0fdfa;
+  color: #115e59;
+  border: 1px solid rgba(15, 118, 110, 0.35);
+  user-select: all;
+}
+.r4-jt-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.r4-jt-modal {
+  width: min(500px, 100%);
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 14px;
+  padding: 22px 24px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  border: 1px solid rgba(15, 118, 110, 0.25);
+}
+.r4-jt-modal h3 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  color: #0f766e;
+}
+.r4-jt-modal-cred {
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f0fdfa;
+  border: 1px solid rgba(15, 118, 110, 0.28);
+}
+.r4-jt-modal-cred > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.r4-jt-modal-cred span {
+  font-size: 0.85rem;
+  color: #134e4a;
+}
+.r4-jt-modal-cred code {
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 118, 110, 0.25);
+  user-select: all;
+}
+.r4-jt-modal-cred code.r4-jt-modal-pwd {
+  font-size: 1.18rem;
+  letter-spacing: 0.04em;
+  color: #b91c1c;
+}
 .r4-jt-row-archived {
   opacity: 0.76;
   background: rgba(148, 163, 184, 0.08);

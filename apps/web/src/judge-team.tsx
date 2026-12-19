@@ -63,7 +63,8 @@ export function JudgeTeamPage({
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const [tempCred, setTempCred] = useState<{ username: string; password: string } | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [credModalOpen, setCredModalOpen] = useState(false)
+  const [copiedMode, setCopiedMode] = useState<'' | 'both' | 'pwd'>('')
 
   const [renaming, setRenaming] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
@@ -216,8 +217,9 @@ export function JudgeTeamPage({
       ),
     onSuccess: async res => {
       setActionError('')
-      setCopied(false)
+      setCopiedMode('')
       setTempCred({ username: res.username, password: res.temporaryPassword })
+      setCredModalOpen(true)
       setNotice(`已重置账号「${res.username}」的密码并清除登录锁定，请立即复制发送给选手。`)
       await refreshAll()
     },
@@ -328,14 +330,41 @@ export function JudgeTeamPage({
     resetPwdMutation.mutate({ userId })
   }
 
-  const copyTempCred = async () => {
-    if (!tempCred) return
-    const text = `账号：${tempCred.username}\n临时密码：${tempCred.password}`
+  const copyTextSafe = async (text: string): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text)
+        return true
+      }
     } catch {
-      setCopied(false)
+      // Fallback below for HTTP or restricted clipboard permissions
+    }
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.left = '-9999px'
+      ta.style.top = '0'
+      document.body.appendChild(ta)
+      ta.focus()
+      ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      return ok
+    } catch {
+      return false
+    }
+  }
+
+  const copyTempCred = async (mode: 'both' | 'pwd' = 'both') => {
+    if (!tempCred) return
+    const text = mode === 'pwd'
+      ? tempCred.password
+      : `账号：${tempCred.username}\n临时密码：${tempCred.password}`
+    const ok = await copyTextSafe(text)
+    setCopiedMode(ok ? mode : '')
+    if (!ok) {
+      window.prompt('浏览器未授予剪贴板权限，请手动全选复制：', text)
     }
   }
 
@@ -412,12 +441,52 @@ export function JudgeTeamPage({
             <span>账号 <code>{tempCred.username}</code> · 新密码 <code>{tempCred.password}</code></span>
           </div>
           <div className="r4-jt-btn-row">
-            <Button variant="primary" className="r4-jt-btn-sm" onClick={() => void copyTempCred()}>
-              {copied ? '已复制 ✓' : '一键复制账号与密码'}
+            <Button variant="primary" className="r4-jt-btn-sm" onClick={() => void copyTempCred('both')}>
+              {copiedMode === 'both' ? '已复制账号与密码 ✓' : '一键复制账号与密码'}
             </Button>
-            <Button className="r4-jt-btn-sm" onClick={() => setTempCred(null)}>关闭</Button>
+            <Button className="r4-jt-btn-sm" onClick={() => void copyTempCred('pwd')}>
+              {copiedMode === 'pwd' ? '已复制密码 ✓' : '仅复制密码'}
+            </Button>
+            <Button className="r4-jt-btn-sm" onClick={() => setCredModalOpen(true)}>放大查看</Button>
+            <Button className="r4-jt-btn-sm" onClick={() => { setCredModalOpen(false); setTempCred(null) }}>清除</Button>
           </div>
         </section>
+      )}
+
+      {tempCred && credModalOpen && (
+        <div
+          className="r4-jt-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="临时密码重置成功"
+          onClick={e => { if (e.target === e.currentTarget) setCredModalOpen(false) }}
+        >
+          <div className="r4-jt-modal">
+            <h3>密码重置成功</h3>
+            <p className="muted">
+              旧登录态已失效并已解除登录锁定。该临时密码仅在本次操作中显示，请立即复制发给选手：
+            </p>
+            <div className="r4-jt-modal-cred">
+              <div>
+                <span>选手账号</span>
+                <code>{tempCred.username}</code>
+              </div>
+              <div>
+                <span>新临时密码</span>
+                <code className="r4-jt-modal-pwd">{tempCred.password}</code>
+              </div>
+            </div>
+            <div className="r4-jt-btn-row" style={{ marginTop: 16 }}>
+              <Button variant="primary" onClick={() => void copyTempCred('both')}>
+                {copiedMode === 'both' ? '已复制账号与密码 ✓' : '一键复制账号与密码'}
+              </Button>
+              <Button onClick={() => void copyTempCred('pwd')}>
+                {copiedMode === 'pwd' ? '已复制密码 ✓' : '仅复制新密码'}
+              </Button>
+              <Button onClick={() => setCredModalOpen(false)}>关闭弹窗（顶部仍保留）</Button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="r4-segmented r4-jt-tabs" role="tablist" aria-label="裁判管理视图">
@@ -774,6 +843,9 @@ export function JudgeTeamPage({
                           >
                             一键重置密码
                           </Button>
+                          {tempCred && tempCred.username === u.username && (
+                            <code className="r4-jt-inline-pwd" title="新临时密码，点击全选">{tempCred.password}</code>
+                          )}
                           {(u.isLockedOut || u.accessFailedCount > 0) && (
                             <Button
                               className="r4-jt-btn-sm"
@@ -990,6 +1062,9 @@ export function JudgeTeamPage({
                                     >
                                       重置密码
                                     </Button>
+                                    {tempCred && tempCred.username === m.username && (
+                                      <code className="r4-jt-inline-pwd" title="新临时密码，点击全选">{tempCred.password}</code>
+                                    )}
                                     {(m.isLockedOut || m.accessFailedCount > 0) && (
                                       <Button
                                         className="r4-jt-btn-sm"
