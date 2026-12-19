@@ -57,22 +57,34 @@ public static class PlatformUpgradeApi
             config.GetValue<bool>(OfficialAiOperations.Feature)
                 ? ReadAsync(() => operations.ListAsync(UserId(context), context.RequestAborted))
                 : Task.FromResult(Results.NotFound()));
-        api.MapPost("/official-ai/challenges", (OfficialAiRequest request, HttpContext context,
-            IConfiguration config, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
-            !config.GetValue<bool>(OfficialAiOperations.Feature) ? Task.FromResult(Results.NotFound())
-            : Judge(context) ? Task.FromResult(Results.Forbid())
-            : InvitationWriteAsync(context, antiforgery, scopes, async (_,services) => await services.GetRequiredService<OfficialAiOperations>().ChallengeAsync(UserId(context),
-                request.OwnSubmissionId, request.OpponentId, request.RequestKey, context.RequestAborted, null)));
-        api.MapPost("/matches/{id}/rematch", (string id, RematchRequest request, HttpContext context,
-            IConfiguration config, IAntiforgery antiforgery, PlatformUpgradeOperations operations, OfficialAiOperations officialAi) =>
-            !config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature) ? Task.FromResult(Results.NotFound()) :
-            Judge(context) ? Task.FromResult(Results.Forbid()) :
-            WriteAsync(context, antiforgery, () => operations.RematchAsync(UserId(context), id, request.RequestKey,
+        api.MapPost("/official-ai/challenges", async (OfficialAiRequest request, HttpContext context,
+            IConfiguration config, IAntiforgery antiforgery, ContestDb db, IServiceScopeFactory scopes) =>
+        {
+            if (!config.GetValue<bool>(OfficialAiOperations.Feature)) return Results.NotFound();
+            if (Judge(context)) return Results.Forbid();
+            if (await PracticeQuotaGuard.CheckPracticeMatchQuotaAsync(context, db, UserId(context), context.RequestAborted) is { } throttled)
+                return throttled;
+            return await InvitationWriteAsync(context, antiforgery, scopes, async (_, services) => await services.GetRequiredService<OfficialAiOperations>().ChallengeAsync(UserId(context),
+                request.OwnSubmissionId, request.OpponentId, request.RequestKey, context.RequestAborted, null));
+        });
+        api.MapPost("/matches/{id}/rematch", async (string id, RematchRequest request, HttpContext context,
+            IConfiguration config, IAntiforgery antiforgery, ContestDb db, PlatformUpgradeOperations operations, OfficialAiOperations officialAi) =>
+        {
+            if (!config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature)) return Results.NotFound();
+            if (Judge(context)) return Results.Forbid();
+            if (await PracticeQuotaGuard.CheckPracticeMatchQuotaAsync(context, db, UserId(context), context.RequestAborted) is { } throttled)
+                return throttled;
+            return await WriteAsync(context, antiforgery, () => operations.RematchAsync(UserId(context), id, request.RequestKey,
                 officialAi, config.GetValue<bool>(OfficialAiOperations.Feature), context.RequestAborted,
-                request.OwnSubmissionId, request.SecondSubmissionId, request.ReuseSeed)));
-        api.MapPost("/self-tests", (SelfTestRequest request, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
-            InvitationWriteAsync(context, antiforgery, scopes, async (operations,_) => await operations.CreateSelfTestAsync(UserId(context), request.FirstSubmissionId,
-                request.SecondSubmissionId, request.RequestKey, context.RequestAborted)));
+                request.OwnSubmissionId, request.SecondSubmissionId, request.ReuseSeed));
+        });
+        api.MapPost("/self-tests", async (SelfTestRequest request, HttpContext context, IAntiforgery antiforgery, ContestDb db, IServiceScopeFactory scopes) =>
+        {
+            if (await PracticeQuotaGuard.CheckPracticeMatchQuotaAsync(context, db, UserId(context), context.RequestAborted) is { } throttled)
+                return throttled;
+            return await InvitationWriteAsync(context, antiforgery, scopes, async (operations, _) => await operations.CreateSelfTestAsync(UserId(context), request.FirstSubmissionId,
+                request.SecondSubmissionId, request.RequestKey, context.RequestAborted));
+        });
         api.MapPost("/invitations", (PracticeInvitationRequest request, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
             InvitationWriteAsync(context, antiforgery, scopes, async (operations,_) => await operations.InviteMatchAsync(UserId(context), request.TargetTeamId, request.SubmissionId, context.RequestAborted)));
         api.MapPost("/invitations/{id}/respond", (string id, InvitationResponse request, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>

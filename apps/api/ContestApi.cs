@@ -60,12 +60,14 @@ public static class ContestApi
             var account = await users.GetUserAsync(user);
             return Results.Ok(await db.Submissions.AsNoTracking().Where(x => user.IsInRole("Judge") || x.TeamId == account!.TeamId).OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync());
         }).RequireAuthorization();
-        app.MapPost("/api/submissions", async (HttpContext context, UserManager<ContestUser> users, IAntiforgery antiforgery, ContestOperations operations) => {
+        app.MapPost("/api/submissions", async (HttpContext context, UserManager<ContestUser> users, IAntiforgery antiforgery, ContestDb db, ContestOperations operations) => {
             try
             {
                 await antiforgery.ValidateRequestAsync(context);
                 var account = await users.GetUserAsync(context.User);
                 if (account?.TeamId == null) return Results.Forbid();
+                if (await PracticeQuotaGuard.CheckSubmissionQuotaAsync(context, db, account.TeamId, context.RequestAborted) is { } throttled)
+                    return throttled;
                 var form = await context.Request.ReadFormAsync(context.RequestAborted);
                 var file = form.Files.GetFile("source");
                 if (form.Files.Count != 1 || file == null || file.FileName != "ai.cpp") return Results.BadRequest(new { error = "请上传一个名为ai.cpp的源文件。" });

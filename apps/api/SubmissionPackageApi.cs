@@ -8,12 +8,14 @@ public static class SubmissionPackageApi
 {
     public static void Map(WebApplication app)
     {
-        app.MapPost("/api/submission-packages", async (HttpContext context, UserManager<ContestUser> users, IAntiforgery antiforgery, ContestOperations operations) => {
+        app.MapPost("/api/submission-packages", async (HttpContext context, UserManager<ContestUser> users, IAntiforgery antiforgery, ContestDb db, ContestOperations operations) => {
             try
             {
                 await antiforgery.ValidateRequestAsync(context);
                 var account = await users.GetUserAsync(context.User);
                 if (account?.TeamId == null) return Results.Forbid();
+                if (await PracticeQuotaGuard.CheckSubmissionQuotaAsync(context, db, account.TeamId, context.RequestAborted) is { } throttled)
+                    return throttled;
                 if (!context.Request.HasFormContentType) return Results.BadRequest(new { error = "请使用文件表单上传 ZIP 参赛包。" });
                 var form = await context.Request.ReadFormAsync(context.RequestAborted);
                 var file = form.Files.GetFile("package");
