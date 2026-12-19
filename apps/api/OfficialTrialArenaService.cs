@@ -134,7 +134,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 "NEXT-GEN BOSS",
                 "次世代终极总关主",
                 "1.0.0",
-                "河道隐身双轨、四中继鸽巢免疫、动态防断根与在线 Colonel Blotto 博弈，全面进化的次世代终极试炼。",
+                "次世代官方终极总关主，全面升级后的高强度全图综合试炼，独立维护近 3 场动态净胜分破关榜。",
                 bossPoet,
                 1,
                 true));
