@@ -15,4 +15,5 @@
 - 原有模型留在其用户供给及权属清单 `observer/Assets/Game/Art/LegacyManifest.json` 对应范围。
 - KayKit 角色和环境资产为 **CC0 1.0**，保留原始许可和逐资产 SHA 来源清单 `observer/Assets/Game/Art/Relay3D/SOURCE.json`。
 - 观战字体源自 Noto Sans SC，按 **SIL OFL 1.1** 发布；许可、版本与加工记录保留在 `observer/Assets/Game/Art/ObserverFonts/`。
+- 长征山地方案在棋盘外缘使用原创连续山地网格，并实际复用 Kay Lousberg [Medieval Hexagon Pack 的山体网格](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/blob/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/fbx%28unity%29/decoration/nature/mountain_A_grass.fbx)，[CC0 1.0 许可](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/blob/84fa4e91af6a88989be7c99e0891cede11f2ca38/LICENSE.txt)。现有 `mountain_A_grass.fbx` 不作修改。构建时把 FBX 原网格和现有图集另存为 `Resources/Relay3D/mountain_A_grass_cc0.prefab`，棋盘外实例仅缩放、旋转和使用哑光石色材质；这个独立资源不被棋盘原有同名的程序化物件覆盖；不依赖下载，也不影响棋盘内的地貌与规则。
 - 原创新无线电站、渡桥、补给箱和自然景物使用 Unity 编辑器原语生成。仓库不附加新的开放许可证。

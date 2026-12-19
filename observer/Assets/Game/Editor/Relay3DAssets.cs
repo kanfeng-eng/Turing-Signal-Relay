@@ -75,6 +75,29 @@ namespace TuringSignalRelay.Editor
                     }
                     string name = character ? "Character" : Path.GetFileNameWithoutExtension(path);
                     PrefabUtility.SaveAsPrefabAsset(instance, Destination + "/" + name + ".prefab");
+                    // RelayArenaArt replaces the legacy board key below. Preserve
+                    // the unmodified imported FBX mesh under a distinct exterior key.
+                    if (name == "mountain_A_grass")
+                    {
+                        const string stonePath = Destination + "/MountainSourceStone.mat";
+                        var stone = AssetDatabase.LoadAssetAtPath<Material>(stonePath);
+                        if (stone == null)
+                        {
+                            stone = new Material(material.shader);
+                            AssetDatabase.CreateAsset(stone, stonePath);
+                        }
+                        stone.mainTexture = material.mainTexture;
+                        stone.color = new Color32(105, 124, 100, 255);
+                        stone.SetFloat("_Glossiness", .035f);
+                        stone.SetFloat("_SpecularHighlights", 0);
+                        stone.SetFloat("_GlossyReflections", 0);
+                        stone.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                        stone.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
+                        EditorUtility.SetDirty(stone);
+                        foreach (var renderer in instance.GetComponentsInChildren<Renderer>())
+                            renderer.sharedMaterials = Enumerable.Repeat(stone, renderer.sharedMaterials.Length).ToArray();
+                        PrefabUtility.SaveAsPrefabAsset(instance, Destination + "/mountain_A_grass_cc0.prefab");
+                    }
                 }
                 finally { UnityEngine.Object.DestroyImmediate(instance); }
             }

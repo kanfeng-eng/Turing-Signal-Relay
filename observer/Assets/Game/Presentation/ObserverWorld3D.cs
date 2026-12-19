@@ -21,7 +21,10 @@ namespace TuringSignalRelay
         private GameObject sceneRoot, arena, scenery, backdropRoot, actorRoot;
         private Camera sceneCamera;
         private RenderTexture image;
-        private Mesh terrain, backdropMesh;
+        private Mesh terrain, backdropMesh, skyMesh, boardRelief;
+        private Transform skyPlate;
+        private Texture2D[] meadowSwatches;
+        private Material estuaryPalette;
         private Rect framing;
         private float viewWidth = 96f, viewHeight = 96f;
         private readonly Dictionary<int, Actor> actors = new Dictionary<int, Actor>();
@@ -30,7 +33,7 @@ namespace TuringSignalRelay
         private readonly List<Material> materials = new List<Material>();
         private GameObject character;
         private Material red, blue, neutral, yellow, signal, linkMaterial;
-        private Material[] terrainMaterials, backdropMaterials; private Material backdropAtlas;
+        private Material[] terrainMaterials;
         private int width, height, mapSourceVersion;
         private int[] terrainCells;
         private static int sceneNumber;
@@ -51,18 +54,19 @@ namespace TuringSignalRelay
             sceneCamera.enabled = false;
             sceneCamera.orthographic = true;
             sceneCamera.clearFlags = CameraClearFlags.SolidColor;
-            sceneCamera.backgroundColor = new Color32(21, 43, 54, 255);
+            sceneCamera.backgroundColor = new Color32(158, 181, 176, 255);
             sceneCamera.cullingMask = 1 << 31;
             sceneCamera.nearClipPlane = .1f;
             sceneCamera.farClipPlane = 250;
             SetTarget(1536, 1536);
             sceneCamera.aspect = 1f;
-            var light = new GameObject("Afternoon sunlight").AddComponent<Light>();
+            var light = new GameObject("Long March | warm morning key").AddComponent<Light>();
             light.transform.SetParent(sceneRoot.transform, false);
-            light.transform.localRotation = Quaternion.Euler(48, -35, 0);
+            light.transform.localRotation = Quaternion.Euler(43, -43, 0);
             light.type = LightType.Directional;
-            light.intensity = 1.04f;
-            light.color = new Color(1, .97f, .89f);
+            light.intensity = 1.12f;
+            light.color = new Color(1, .955f, .855f);
+            light.shadowStrength = .72f;
             light.cullingMask = 1 << 31;
             light.shadows = LightShadows.Soft;
             red = Material(new Color(.86f, .28f, .18f));
@@ -70,12 +74,21 @@ namespace TuringSignalRelay
             neutral = Material(new Color(.43f, .47f, .42f));
             yellow = Material(new Color(.98f, .74f, .28f));
             signal = Material(new Color(.72f, .48f, .94f));
-            terrainMaterials = new[] {
-                Material(new Color(.34f, .50f, .41f)), Material(new Color(.73f, .63f, .47f)),
-                Material(new Color(.15f, .38f, .49f)), Material(new Color(.52f, .57f, .56f)) };
-            backdropMaterials = new[] { Material(new Color(.27f,.39f,.34f)), Material(new Color(.23f,.34f,.30f)), Material(new Color(.21f,.32f,.32f)) };
-            backdropAtlas = Material(new Color(.7f,.76f,.71f));
-            backdropAtlas.mainTexture = Resources.Load<Texture2D>("RelayValley/hexagons_medieval");
+            terrainMaterials = new Material[4];
+            meadowSwatches = new Texture2D[4];
+            for (int i=0; i<4; i++) {
+                terrainMaterials[i]=Material(Color.white);
+                meadowSwatches[i]=EstuaryBackdrop.Swatch(i);
+                terrainMaterials[i].mainTexture=meadowSwatches[i];
+            }
+            var palette=Resources.Load<Shader>("EstuaryPalette");
+            if(palette!=null && palette.isSupported) {
+                estuaryPalette=new Material(palette); materials.Add(estuaryPalette);
+                skyPlate=new GameObject("Long March | distant mountain sky").transform;
+                skyPlate.SetParent(sceneCamera.transform,false);
+                skyPlate.localPosition=Vector3.forward*244;
+                skyMesh=EstuaryBackdrop.BuildSky(skyPlate,estuaryPalette);
+            }
             arena = new GameObject("Arena");
             arena.transform.SetParent(sceneRoot.transform, false);
             actorRoot = new GameObject("Actors");
@@ -117,6 +130,7 @@ namespace TuringSignalRelay
             var focal = new Vector3(framing.center.x,0,framing.center.y);
             sceneCamera.transform.localPosition = focal + sceneCamera.transform.localRotation * Vector3.back * 130;
             sceneCamera.orthographicSize = ObserverValley.Fit(sceneCamera, focal, framing.width, framing.height);
+            if(skyPlate!=null) skyPlate.localScale = new Vector3(sceneCamera.orthographicSize*sceneCamera.aspect*1.005f,sceneCamera.orthographicSize*1.005f,1f);
         }
 
         public void Draw(ObserverFrame frame, ObserverFrame next, int side, float fraction, int sourceVersion, bool animateLive = false, bool hold = false)
@@ -216,6 +230,7 @@ namespace TuringSignalRelay
             }
             previousTick = frame.tick;
             displayTime = time;
+            terrainMaterials[2].mainTextureOffset = new Vector2(time*.0045f,-time*.003f);
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) sceneCamera.Render();
         }
 
@@ -244,13 +259,14 @@ namespace TuringSignalRelay
             ApplyFraming();
             backdropRoot = new GameObject("Backdrop");
             backdropRoot.transform.SetParent(arena.transform, false);
-            backdropMesh = ObserverValley.Build(backdropRoot.transform, width, height,
-                duel, backdropMaterials[0], backdropMaterials[1], backdropMaterials[2]);
-            var adornment = new GameObject("Exterior models");
-            adornment.transform.SetParent(backdropRoot.transform, false);
-            adornment.transform.localPosition = new Vector3(framing.xMin,0,framing.yMin);
-            ObserverValley.AddProps(adornment.transform, framing.width, framing.height, duel, backdropAtlas);
+            // Fallback keeps the original renderable land and every game object if the optional shader is unavailable.
+            if(estuaryPalette!=null)
+                backdropMesh=EstuaryBackdrop.Build(backdropRoot.transform,width,height,estuaryPalette);
+            else
+                backdropMesh=ObserverValley.Build(backdropRoot.transform,width,height,duel,
+                    terrainMaterials[0],terrainMaterials[3],terrainMaterials[0]);
             Primitive("Earth bank", PrimitiveType.Cube, scenery.transform, center + Vector3.down * .9f, new Vector3(width, 1.3f, height), neutral);
+            var retiredTree = EstuaryBoardRelief.RetiredTree(frame);
             var vertices = new List<Vector3>();
             var triangles = new[] { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
@@ -262,17 +278,22 @@ namespace TuringSignalRelay
                 triangles[kind].AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
                 if (kind == 3 && (x * 17 + y * 31) % 37 == 0)
                     Prop("mountain_A_grass", scenery.transform, new Vector3(x + .5f, .13f, y + .5f), 3.2f);
-                else if (kind == 0 && (x * 17 + y * 31) % 139 == 0)
+                else if (kind == 0 && (x * 17 + y * 31) % 139 == 0 && (x != retiredTree.x || y != retiredTree.y))
                     Prop("tree_single_A", scenery.transform, new Vector3(x + .5f, .02f, y + .5f), 2.6f);
             }
             terrain = new Mesh { name = "Authoritative terrain", subMeshCount = 4 };
             terrain.SetVertices(vertices);
+            var textureCoords=new List<Vector2>(vertices.Count);
+            foreach(var v in vertices) textureCoords.Add(new Vector2(v.x*.102f+v.z*.012f,v.z*.093f));
+            terrain.SetUVs(0,textureCoords);
             for (int i = 0; i < 4; i++) terrain.SetTriangles(triangles[i], i);
             terrain.RecalculateNormals(); terrain.RecalculateBounds();
             var ground = new GameObject("Terrain surface", typeof(MeshFilter), typeof(MeshRenderer));
             ground.transform.SetParent(scenery.transform, false);
             ground.GetComponent<MeshFilter>().sharedMesh = terrain;
             ground.GetComponent<MeshRenderer>().sharedMaterials = terrainMaterials;
+            if (estuaryPalette != null)
+                boardRelief = EstuaryBoardRelief.Build(scenery.transform, frame, retiredTree, estuaryPalette);
             Layer(scenery);
             Layer(backdropRoot);
         }
@@ -420,7 +441,8 @@ namespace TuringSignalRelay
             actors.Clear();
             foreach (var link in links) Dispose(link.gameObject);
             links.Clear();
-            Dispose(scenery); Dispose(backdropRoot); Dispose(terrain); Dispose(backdropMesh);
+            Dispose(scenery); Dispose(backdropRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(boardRelief);
+            boardRelief = null;
             previousTick = -1;
         }
 
@@ -435,7 +457,8 @@ namespace TuringSignalRelay
 
         private void OnDestroy()
         {
-            Dispose(sceneRoot); Dispose(terrain); Dispose(backdropMesh);
+            Dispose(sceneRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(skyMesh); Dispose(boardRelief);
+            if(meadowSwatches!=null) foreach(var tex in meadowSwatches) Dispose(tex);
             foreach (var material in materials) Dispose(material);
             if (image != null) { image.Release(); Dispose(image); }
         }
