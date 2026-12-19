@@ -21,7 +21,7 @@ namespace TuringSignalRelay
         private GameObject sceneRoot, arena, scenery, backdropRoot, actorRoot;
         private Camera sceneCamera;
         private RenderTexture image;
-        private Mesh terrain, backdropMesh, skyMesh;
+        private Mesh terrain, backdropMesh, skyMesh, boardRelief;
         private Transform skyPlate;
         private Texture2D[] meadowSwatches;
         private Material estuaryPalette;
@@ -266,6 +266,7 @@ namespace TuringSignalRelay
                 backdropMesh=ObserverValley.Build(backdropRoot.transform,width,height,duel,
                     terrainMaterials[0],terrainMaterials[3],terrainMaterials[0]);
             Primitive("Earth bank", PrimitiveType.Cube, scenery.transform, center + Vector3.down * .9f, new Vector3(width, 1.3f, height), neutral);
+            var retiredTree = EstuaryBoardRelief.RetiredTree(frame);
             var vertices = new List<Vector3>();
             var triangles = new[] { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
             for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
@@ -277,7 +278,7 @@ namespace TuringSignalRelay
                 triangles[kind].AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
                 if (kind == 3 && (x * 17 + y * 31) % 37 == 0)
                     Prop("mountain_A_grass", scenery.transform, new Vector3(x + .5f, .13f, y + .5f), 3.2f);
-                else if (kind == 0 && (x * 17 + y * 31) % 139 == 0)
+                else if (kind == 0 && (x * 17 + y * 31) % 139 == 0 && (x != retiredTree.x || y != retiredTree.y))
                     Prop("tree_single_A", scenery.transform, new Vector3(x + .5f, .02f, y + .5f), 2.6f);
             }
             terrain = new Mesh { name = "Authoritative terrain", subMeshCount = 4 };
@@ -291,6 +292,8 @@ namespace TuringSignalRelay
             ground.transform.SetParent(scenery.transform, false);
             ground.GetComponent<MeshFilter>().sharedMesh = terrain;
             ground.GetComponent<MeshRenderer>().sharedMaterials = terrainMaterials;
+            if (estuaryPalette != null)
+                boardRelief = EstuaryBoardRelief.Build(scenery.transform, frame, retiredTree, estuaryPalette);
             Layer(scenery);
             Layer(backdropRoot);
         }
@@ -438,7 +441,8 @@ namespace TuringSignalRelay
             actors.Clear();
             foreach (var link in links) Dispose(link.gameObject);
             links.Clear();
-            Dispose(scenery); Dispose(backdropRoot); Dispose(terrain); Dispose(backdropMesh);
+            Dispose(scenery); Dispose(backdropRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(boardRelief);
+            boardRelief = null;
             previousTick = -1;
         }
 
@@ -453,7 +457,7 @@ namespace TuringSignalRelay
 
         private void OnDestroy()
         {
-            Dispose(sceneRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(skyMesh);
+            Dispose(sceneRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(skyMesh); Dispose(boardRelief);
             if(meadowSwatches!=null) foreach(var tex in meadowSwatches) Dispose(tex);
             foreach (var material in materials) Dispose(material);
             if (image != null) { image.Release(); Dispose(image); }

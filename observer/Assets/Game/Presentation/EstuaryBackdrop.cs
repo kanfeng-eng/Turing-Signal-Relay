@@ -12,7 +12,7 @@ namespace TuringSignalRelay
         static readonly Color Tide = C(66,121,124), Foam = C(179,205,187), Basalt = C(73,92,89);
         static readonly Color Strata = C(140,128,105), Lichen = C(159,162,113), Heath = C(116,143,106);
         static readonly Color Pine = C(55,94,81), PineTip = C(97,128,102);
-        private sealed class Batch
+        internal sealed class Batch
         {
             readonly List<Vector3> v = new List<Vector3>(5600);
             readonly List<Color32> c = new List<Color32>(5600);
@@ -44,7 +44,7 @@ namespace TuringSignalRelay
             }
         }
         static Vector3 P(float x, float y,float z) => new Vector3(x,y,z);
-        static void Mount(Transform tr,Mesh mesh, Material pal)
+        internal static void Mount(Transform tr,Mesh mesh, Material pal)
         {
             tr.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             var r=tr.gameObject.AddComponent<MeshRenderer>();
