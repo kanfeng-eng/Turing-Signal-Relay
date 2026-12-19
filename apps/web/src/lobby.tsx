@@ -5,6 +5,7 @@ import { lobby, validId } from './api'
 import type { Session, VersionOption } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatTime } from './ui'
+import { FinalEntryPanel } from './final-entry-panel'
 import './r4-modules.css'
 
 export function LobbyPage({ session }: { session: Session }) {
@@ -85,6 +86,7 @@ export function LobbyPage({ session }: { session: Session }) {
             {validId(selection.id) && <div className="inline-actions"><a className="button button-secondary" data-testid="download-selected-source" href={'/api/submissions/' + encodeURIComponent(selection.id) + '/source'} download="ai.cpp"><Icon name="download"/>下载源码</a></div>}
           </> : <p className="muted">还没有选择版本。</p>}
         </Panel>
+        <FinalEntryPanel session={session} compact />
         <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规与彩蛋对手，以及 poeT 1.0.0 / poeM 5.0.0 / 4.0.0 独立破关净胜分榜。">
           <div className="r4-dim-pills">
             <span className="r4-dim-pill">破阵</span>

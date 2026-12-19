@@ -249,7 +249,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                     latestNetScoreText = ownBossEntry != null ? FormatNet(ownBossEntry.LatestNetHalfPoints) : null,
                     versionLabel = ownBossEntry?.VersionLabel,
                     callsign = Callsign(viewerTeamId),
-                    listedPublicly = ownBossEntry != null && IsListed(ownBossEntry.SumNetHalfPoints, ownPrefs),
+                    listedPublicly = ownBossEntry != null && IsListed(ownBossEntry.SampleCount, ownBossEntry.SumNetHalfPoints, ownPrefs),
                     publicRank = ownBossEntry?.PublicRank,
                     preferences = new
                     {
@@ -399,7 +399,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
         foreach (var item in sorted)
         {
-            bool listed = IsListed(item.SumNetHalf, item.Prefs);
+            bool listed = IsListed(item.SampleCount, item.SumNetHalf, item.Prefs);
             int? assignedRank = listed ? ++publicRank : null;
             bool isOwn = viewerTeamId != null && item.TeamId == viewerTeamId;
             string callsign = Callsign(item.TeamId);
@@ -434,7 +434,9 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             if (isJudge)
             {
                 string visibilityTag = !listed
-                    ? (item.SumNetHalf < 0 ? "负分默认未上榜" : "选手隐藏不上榜")
+                    ? (item.SampleCount < BossRollingWindow
+                        ? $"未满 {BossRollingWindow} 场暂不上榜（{item.SampleCount}/{BossRollingWindow}）"
+                        : item.SumNetHalf < 0 ? "负分默认未上榜" : "选手隐藏不上榜")
                     : $"{(item.Prefs.ShowTeamName ? "公开队名" : "匿名代号")} · {(item.Prefs.ShowVersion ? "公开版本" : "隐藏版本")}";
 
                 judgeRows.Add(new
@@ -464,8 +466,8 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         return (publicRows, judgeRows, own, ownPrefs);
     }
 
-    private static bool IsListed(int netHalfPoints, TrialPrivacyPreference prefs) =>
-        prefs.OptInLeaderboard ?? (netHalfPoints >= 0);
+    private static bool IsListed(int sampleCount, int netHalfPoints, TrialPrivacyPreference prefs) =>
+        sampleCount >= BossRollingWindow && (prefs.OptInLeaderboard ?? (netHalfPoints >= 0));
 
     private static bool MatchesDimensionTier(Submission submission, DimensionSpec dim, TierSpec tier)
     {

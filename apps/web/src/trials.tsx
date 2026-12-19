@@ -321,7 +321,7 @@ export function TrialsPage({ session }: { session: Session }) {
                 <div className="r4-board-head">
                   <div>
                     <h3>{activeBoard.bossLabel} · 动态净胜分排行榜（近 {activeBoard.windowSize ?? 3} 场均分）</h3>
-                    <p className="muted"><small>严格取每队对阵 {activeBoard.bossLabel} 最近 {activeBoard.windowSize ?? 3} 场完赛双局净胜分的滑动均值（不足 {activeBoard.windowSize ?? 3} 场按实际场次计算，防单场随机种子偶发波动，随最新战绩动态更新）；默认除分数外全部匿名，均分 &lt; 0 默认不上榜，可自主切换。</small></p>
+                    <p className="muted"><small>须对阵 {activeBoard.bossLabel} 完成至少 {activeBoard.windowSize ?? 3} 场完赛双局方可上榜；严格取每队最近 {activeBoard.windowSize ?? 3} 场完赛双局净胜分的滑动均值（防单场随机种子偶发波动，随最新战绩动态更新）；默认除分数外全部匿名，均分 &lt; 0 默认不上榜，可自主切换。</small></p>
                   </div>
                   <div className="r4-board-head-right">
                     {leaderboards.length > 1 && (
@@ -366,11 +366,13 @@ export function TrialsPage({ session }: { session: Session }) {
                       <span className={`status ${activeBoard.own.listedPublicly ? 'status-completed' : 'status-queued'}`}>
                         {!activeBoard.own.hasPlayed
                           ? `尚未挑战 ${activeBoard.bossLabel}`
-                          : activeBoard.own.listedPublicly
-                            ? `已上榜 · 当前第 #${activeBoard.own.publicRank}`
-                            : (activeBoard.own.netHalfPoints ?? 0) < 0
-                              ? '负分默认未上榜'
-                              : '已设为不上榜'}
+                          : (activeBoard.own.sampleCount ?? 0) < (activeBoard.windowSize ?? 3)
+                            ? `未满 ${activeBoard.windowSize ?? 3} 场暂不上榜（${activeBoard.own.sampleCount ?? 0}/${activeBoard.windowSize ?? 3}）`
+                            : activeBoard.own.listedPublicly
+                              ? `已上榜 · 当前第 #${activeBoard.own.publicRank}`
+                              : (activeBoard.own.netHalfPoints ?? 0) < 0
+                                ? '负分默认未上榜'
+                                : '已设为不上榜'}
                       </span>
                     </div>
                     <form className="r4-privacy-form" onSubmit={e => void handleSavePrivacy(e)}>

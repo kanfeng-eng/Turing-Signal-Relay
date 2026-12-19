@@ -10,6 +10,7 @@ import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status } fro
 import { cancelPlan, describeBeijing, fromBeijingInput, newRequestKey, savePlan, scheduleRows, teamRows, toBeijingInput } from './judge-api'
 import type { JudgeTeam, Plan, ScheduleItem } from './judge-api'
 import { JudgeServerStatusPanel } from './judge-server-status'
+import { JudgeFinalEntryPanel } from './judge-final-entry'
 import './judge.css'
 import './party.css'
 
@@ -90,6 +91,7 @@ export function JudgePage({session}:{session:Session}) {
       right={<Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍与账号管理</Link>}
     />
     <JudgeServerStatusPanel session={session}/>
+    <JudgeFinalEntryPanel session={session}/>
     {notice && <p role="status" className="notice">{notice}</p>}
     {action.error && <p role="alert" className="notice notice-error">{partyError(action.error)}</p>}
     {intent && <section ref={confirmation} tabIndex={-1} aria-label="确认赛程变更" className="judge-confirm">
