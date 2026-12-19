@@ -461,7 +461,8 @@ internal static class JudgeTeamApi
                         }
                         matchScoreMap[m.Id] = (sc, outcome, ownHalf, oppHalf);
 
-                        if (m.Kind == OfficialAiOperations.Kind && !isSelf)
+                        if (m.Kind == OfficialAiOperations.Kind && !isSelf &&
+                            !string.Equals(m.EventName, OfficialAiOperations.EvoHuntEvent, StringComparison.OrdinalIgnoreCase))
                         {
                             string oppSubId = isTeamA ? m.TeamBSubmissionId : m.TeamASubmissionId;
                             var info = officialSubInfo.TryGetValue(oppSubId, out var pair)

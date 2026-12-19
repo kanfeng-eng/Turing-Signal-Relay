@@ -89,7 +89,10 @@ public static class EvaluationWorker
                     ? await new AtomicEvaluation(db, paths, sandbox).ProcessOneAsync(stop.Token)
                     : await new EvaluationProcessor(db, paths, sandbox).ProcessOneAsync(stop.Token);
                 if (!processed)
-                    await Task.Delay(1000, stop.Token);
+                {
+                    bool hunted = await BossPreBattleDispatcher.TryEnqueueProactiveHuntAsync(db, paths, stop.Token);
+                    if (!hunted) await Task.Delay(1000, stop.Token);
+                }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

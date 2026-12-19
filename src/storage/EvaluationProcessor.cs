@@ -54,7 +54,9 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         await using (var claim = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation))
         {
             match = await db.Matches.Where(x => x.Status == "queued" && (x.ScheduledUtc == null || x.ScheduledUtc <= now))
-                .OrderByDescending(x => x.Kind == "official").ThenBy(x => x.ScheduledUtc ?? x.CreatedUtc).ThenBy(x => x.CreatedUtc)
+                .OrderByDescending(x => x.Kind == "official")
+                .ThenBy(x => x.EventName == OfficialAiOperations.EvoHuntEvent)
+                .ThenBy(x => x.ScheduledUtc ?? x.CreatedUtc).ThenBy(x => x.CreatedUtc)
                 .FirstOrDefaultAsync(cancellation);
             if (match == null) return false;
             match.Status = "running"; match.Attempts++;
@@ -93,6 +95,7 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         var compilationA = ContestJson.Read<CompilationResult>(paths.File("submissions", first.Id, "compilation.json"));
         var compilationB = ContestJson.Read<CompilationResult>(paths.File("submissions", second.Id, "compilation.json"));
         if (compilationA.SdkHash != compilationB.SdkHash) throw new InvalidDataException("Submissions use different SDK versions.");
+        var bossDispatchPlan = await BossPreBattleDispatcher.BuildPlanAsync(db, paths, match, first, second, cancellation);
         var config = ContestJson.Read<RelayConfig>(Path.Combine(paths.Repository, "fixtures/protocol/relay-full-config.json"));
         var map = ContestJson.Read<RelayMapData>(Path.Combine(paths.Repository, "fixtures/world/map-v1.json"));
         config.seed = match.Seed;
@@ -111,7 +114,8 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             {
                 foreach (var item in ordered) runs.Add(await sandbox.PrepareAsync(item.Id, directory, deadline.Token));
                 var builder = new ObserverSnapshotBuilder(gameConfig, gameMap);
-                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), new MaskedSeedAiJson(new ServerAiJson()), true,
+                var aiJson = new BossAwareSeedAiJson(new ServerAiJson(), ordered, bossDispatchPlan, number);
+                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), aiJson, true,
                     deadline.Token, bridgeFactory: side => runs[side].Bridge(), capture: engine => {
                         ContestJson.Write(Path.Combine(directory, "snapshot.json"), new ObserverSnapshotResponse { protocolVersion = 1,
                             tick = engine.Tick, status = engine.Completed ? "completed" : "running", snapshot = builder.Create(engine.GetSnapshot()) });
@@ -158,6 +162,7 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             series = RelaySeries.Aggregate(outcomes[0], outcomes[1], match.DecisiveAttackerTeam, decisive);
         }
         ContestJson.Write(Path.Combine(output, "series.result.json"), series);
+        BossPreBattleDispatcher.RecordCompletedSeries(paths, bossDispatchPlan, series);
         var artifacts = new List<MatchArtifact>();
         var outputs = new List<(string, string)> { ("result", "series.result.json"), ("replay-1", "game-1/relay.replay.json"), ("replay-2", "game-2/relay.replay.json") };
         if (series.decisiveGame != null) outputs.Add(("replay-3", "game-3/relay.replay.json"));

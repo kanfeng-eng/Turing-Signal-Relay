@@ -119,7 +119,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
             foreach (var match in viewerMatches)
             {
-                if (string.Equals(match.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+                if (OfficialAiOperations.IsNonLeaderboardEvent(match.EventName)) continue;
                 var score = ReadScoreCached(match.Id, match.ResultDirectory);
                 if (score is null) continue;
                 int net = score.OwnHalf - score.OppHalf;
@@ -176,8 +176,8 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 "poet-evo",
                 "LIVE EVO BOSS",
                 "自主进化活体总关主",
-                "1.0.0",
-                "按固定窗口持续自主进化的活体总关主；每次换代自动清零本期破关榜重赛，上代正净分破关前 3 永久载入历代荣誉殿堂。",
+                "2.0.0",
+                "按固定窗口持续自主进化并具备跨场实战记忆与空闲主动巡猎能力的活体总关主；每次换代自动清零本期破关榜重赛，上代正净分破关前 3 永久载入历代荣誉殿堂。",
                 bossPoetEvo,
                 1,
                 false,
@@ -336,6 +336,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
         var evoHallOfFame = await BuildEvoHallOfFameAsync(db, allOfficialSubs, bossPoetEvo, ct);
         var evoCutover = LoadActiveEvoCutover();
+        var recentHunts = await LoadRecentEvoHuntsAsync(db, viewerTeamId, isJudge, ct);
 
         return new
         {
@@ -349,6 +350,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 behavioralBadge = evoCutover.BehavioralBadge,
                 generation = evoCutover.Generation
             },
+            recentHunts,
             evoHallOfFame = evoHallOfFame.Select(h => new
             {
                 submissionId = h.SubmissionId,
@@ -461,7 +463,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         {
             var m = matches[i];
             if (!teams.ContainsKey(m.TeamAId)) continue;
-            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (OfficialAiOperations.IsNonLeaderboardEvent(m.EventName)) continue;
             if (resetCutoffByTeam.TryGetValue(m.TeamAId, out var cutoff) && m.CreatedUtc <= cutoff) continue;
             firstMatchForSeed.TryAdd((m.TeamAId, m.Seed), m.Id);
         }
@@ -470,7 +472,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         foreach (var m in matches)
         {
             if (!teams.ContainsKey(m.TeamAId)) continue;
-            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (OfficialAiOperations.IsNonLeaderboardEvent(m.EventName)) continue;
             if (resetCutoffByTeam.TryGetValue(m.TeamAId, out var cutoff) && m.CreatedUtc <= cutoff) continue;
             if (!firstMatchForSeed.TryGetValue((m.TeamAId, m.Seed), out var firstId) || firstId != m.Id) continue;
             if (recentByTeam.TryGetValue(m.TeamAId, out var bucket) && bucket.Count >= BossRollingWindow) continue;
@@ -796,7 +798,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         {
             var m = matches[i];
             if (!activeTeams.ContainsKey(m.TeamAId)) continue;
-            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (OfficialAiOperations.IsNonLeaderboardEvent(m.EventName)) continue;
             firstForSeed.TryAdd((m.TeamAId, m.Seed), m.Id);
         }
 
@@ -804,7 +806,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         foreach (var m in matches)
         {
             if (!activeTeams.ContainsKey(m.TeamAId)) continue;
-            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (OfficialAiOperations.IsNonLeaderboardEvent(m.EventName)) continue;
             if (!firstForSeed.TryGetValue((m.TeamAId, m.Seed), out var fid) || fid != m.Id) continue;
             if (recent.TryGetValue(m.TeamAId, out var bucket) && bucket.Count >= BossRollingWindow) continue;
             var sc = ReadScoreCached(m.Id, m.ResultDirectory);
@@ -839,6 +841,37 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             SampleCount: x.Count)).ToList();
 
         return new EvoHallOfFameScoreCache(evoSub.Id, evoSub.Version, evoSub.CreatedUtc, retiredUtc, rows);
+    }
+
+    private async Task<object[]> LoadRecentEvoHuntsAsync(ContestDb db, string? viewerTeamId, bool isJudge, CancellationToken ct)
+    {
+        if (!isJudge && string.IsNullOrEmpty(viewerTeamId)) return [];
+        var q = db.Matches.AsNoTracking()
+            .Where(m => m.Kind == OfficialAiOperations.Kind && m.EventName == OfficialAiOperations.EvoHuntEvent);
+        if (!isJudge) q = q.Where(m => m.TeamAId == viewerTeamId);
+        var list = await q.OrderByDescending(m => m.CreatedUtc).Take(isJudge ? 8 : 5).ToListAsync(ct);
+        if (list.Count == 0) return [];
+
+        var labels = await MatchVersionLabels.LoadAsync(db, list.SelectMany(m => new[] { m.TeamASubmissionId, m.TeamBSubmissionId }), ct);
+        var teamIds = list.Select(m => m.TeamAId).Distinct().ToArray();
+        var teams = await db.Teams.AsNoTracking().Where(t => teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+
+        return list.Select(m =>
+        {
+            var sc = m.Status == "completed" && m.ResultDirectory != "" ? ReadScoreCached(m.Id, m.ResultDirectory) : null;
+            int? netHalf = sc != null ? sc.OwnHalf - sc.OppHalf : null;
+            return (object)new
+            {
+                matchId = m.Id,
+                status = m.Status,
+                teamName = isJudge ? teams.GetValueOrDefault(m.TeamAId, "") : null,
+                ownVersionLabel = MatchVersionLabels.Get(labels, m.TeamASubmissionId),
+                bossVersionLabel = MatchVersionLabels.Get(labels, m.TeamBSubmissionId),
+                netHalfPoints = netHalf,
+                netScoreText = netHalf.HasValue ? FormatNet(netHalf.Value) : null,
+                createdUtc = DateTime.SpecifyKind(m.CreatedUtc, DateTimeKind.Utc)
+            };
+        }).ToArray();
     }
 
     private EvoCutoverBanner? LoadActiveEvoCutover()

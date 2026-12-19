@@ -286,11 +286,23 @@ export type EvoHallOfFameEntry = {
   }>
 }
 
+export type EvoHuntLogItem = {
+  matchId: string
+  status: string
+  teamName: string | null
+  ownVersionLabel: string
+  bossVersionLabel: string
+  netHalfPoints: number | null
+  netScoreText: string | null
+  createdUtc: string
+}
+
 export type TrialsOverviewData = {
   isJudge: boolean
   hasTeam: boolean
   totalOfficialReady: number
   evoCutover?: EvoCutoverInfo | null
+  recentHunts?: EvoHuntLogItem[]
   evoHallOfFame?: EvoHallOfFameEntry[]
   boardResetNotices?: BossBoardResetNotice[]
   dimensions: TrialDimensionCard[]

@@ -12,7 +12,7 @@ export type VersionOption = Wire['LobbyVersion']
 export type Lobby = Wire['LobbyVersionsPage']
 export type MatchRow = Pick<Wire['MatchMetadata'], 'id' | 'kind' | 'status' | 'createdUtc' | 'teamAId' | 'teamBId' |
   'teamAVersionLabel' | 'teamBVersionLabel' | 'roundName'> & {
-  teamAName: string; teamBName: string; seed: number | null; teamASubmissionId: string; teamBSubmissionId: string
+  teamAName: string; teamBName: string; seed: number | null; teamASubmissionId: string; teamBSubmissionId: string; eventName?: string
 }
 export type Round = Wire['MatchRound'] & { scores: readonly [number, number] | null }
 export type MatchDetail = {
@@ -133,7 +133,7 @@ function matchRow(body: unknown): MatchRow {
     id: m.id, status: str(m.status), kind: str(m.kind), createdUtc: str(m.createdUtc),
     teamAId: str(m.teamAId), teamBId: str(m.teamBId), teamAName: str(m.teamAName), teamBName: str(m.teamBName),
     teamAVersionLabel: str(m.teamAVersionLabel), teamBVersionLabel: str(m.teamBVersionLabel),
-    roundName: str(m.roundName),
+    roundName: str(m.roundName), eventName: str(m.eventName),
     seed, teamASubmissionId: str(m.teamASubmissionId), teamBSubmissionId: str(m.teamBSubmissionId),
   }
 }

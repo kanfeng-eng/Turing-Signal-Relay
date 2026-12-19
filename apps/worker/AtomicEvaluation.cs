@@ -91,6 +91,7 @@ internal sealed class AtomicEvaluation(ContestDb db,ContestPaths paths,SandboxCl
         var compilationA = ContestJson.Read<CompilationResult>(paths.File("submissions", first.Id, "compilation.json"));
         var compilationB = ContestJson.Read<CompilationResult>(paths.File("submissions", second.Id, "compilation.json"));
         if (compilationA.SdkHash != compilationB.SdkHash) throw new InvalidDataException("Submissions use different SDK versions.");
+        var bossDispatchPlan = await BossPreBattleDispatcher.BuildPlanAsync(db, paths, match, first, second, cancellation);
         var config = ContestJson.Read<RelayConfig>(Path.Combine(paths.Repository, "fixtures/protocol/relay-full-config.json"));
         var map = ContestJson.Read<RelayMapData>(Path.Combine(paths.Repository, "fixtures/world/map-v1.json"));
         config.seed = match.Seed;
@@ -111,7 +112,8 @@ internal sealed class AtomicEvaluation(ContestDb db,ContestPaths paths,SandboxCl
             {
                 foreach (var item in ordered) runs.Add(await sandbox.PrepareAsync(item.Id, launch, deadline.Token));
                 var builder = new ObserverSnapshotBuilder(gameConfig, gameMap);
-                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), new MaskedSeedAiJson(new ServerAiJson()), true,
+                var aiJson = new BossAwareSeedAiJson(new ServerAiJson(), ordered, bossDispatchPlan, number);
+                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), aiJson, true,
                     deadline.Token, bridgeFactory: side => runs[side].Bridge(), capture: engine => {
                         ContestJson.Write(Path.Combine(directory, "snapshot.json"), new ObserverSnapshotResponse { protocolVersion = 1,
                             tick = engine.Tick, status = engine.Completed ? "completed" : "running", snapshot = builder.Create(engine.GetSnapshot()) });
@@ -158,6 +160,7 @@ internal sealed class AtomicEvaluation(ContestDb db,ContestPaths paths,SandboxCl
             series = RelaySeries.Aggregate(outcomes[0], outcomes[1], match.DecisiveAttackerTeam, decisive);
         }
         ContestJson.Write(Path.Combine(output, "series.result.json"), series);
+        BossPreBattleDispatcher.RecordCompletedSeries(paths, bossDispatchPlan, series);
         return series;
     }
 }

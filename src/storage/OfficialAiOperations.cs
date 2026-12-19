@@ -10,7 +10,11 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
     public const string TeamId = "0000000000000000000000000000a1ff";
     public const string TeamName = "官方 AI 练习对手";
     public const string Kind = "official-ai";
+    public const string EvoHuntEvent = "evo-hunt";
     public const string Feature = "OfficialAi:Enabled";
+    public static bool IsNonLeaderboardEvent(string? eventName) =>
+        string.Equals(eventName, "seed-retest", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(eventName, EvoHuntEvent, StringComparison.OrdinalIgnoreCase);
     private static readonly string[] DisplayOrder = ["poeT-Evo", "poeT", "poeM", "poem", "乐色", "NPC", "人上人", "顶级", "夯爆了"];
     private static int Rank(string name) => Array.IndexOf(DisplayOrder, name) is var i && i >= 0 ? i : int.MaxValue;
 

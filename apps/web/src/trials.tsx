@@ -151,6 +151,32 @@ export function TrialsPage({ session }: { session: Session }) {
             </div>
           )}
 
+          {data.recentHunts && data.recentHunts.length > 0 && (
+            <div role="status" className="notice" data-testid="evo-recent-hunts">
+              <strong>
+                {session.isJudge
+                  ? `🎯 活体关主主动巡猎动态（最近 ${data.recentHunts.length} 场 · 仅空闲时段发起，不占练习名额、不计入排行榜）`
+                  : '🎯 活体关主点名切磋：poeT-Evo 在评测空闲时段主动向本队已公开试炼版本发起了巡猎切磋（不占练习名额、不影响破关榜成绩）'}
+              </strong>
+              <ul className="r4-reset-list">
+                {data.recentHunts.map(h => (
+                  <li key={h.matchId}>
+                    {session.isJudge && h.teamName ? <><strong>{h.teamName}</strong> · </> : null}
+                    <span className="mono">{h.ownVersionLabel}</span> vs <span className="mono">{h.bossVersionLabel}</span>
+                    {' · '}{describeBeijing(h.createdUtc)}{' · '}
+                    {h.netScoreText !== null && h.netHalfPoints !== null
+                      ? <>本队净分 <NetScore text={h.netScoreText} halfPoints={h.netHalfPoints} /></>
+                      : <span className="muted">对局进行中</span>}
+                    {' · '}
+                    <Link to="/matches/$matchId" params={{ matchId: h.matchId }} search={{ game: 1 }} className="plain-link">
+                      查看战报与回放 →
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {data.boardResetNotices && data.boardResetNotices.length > 0 && (
             <div role="alert" className="notice notice-error" data-testid="boss-reset-notices">
               {session.isJudge ? (

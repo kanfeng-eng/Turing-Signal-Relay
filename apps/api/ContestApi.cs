@@ -105,8 +105,24 @@ public static class ContestApi
         }).RequireAuthorization(policy => policy.RequireRole("Judge"));
         app.MapGet("/api/matches", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
             var account = await users.GetUserAsync(user);
-            var matches = await db.Matches.AsNoTracking().Where(x => user.IsInRole("Judge") || x.TeamAId == account!.TeamId || x.TeamBId == account.TeamId)
-                .OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
+            bool isJudge = user.IsInRole("Judge");
+            string? ownTeamId = account?.TeamId;
+            if (!isJudge && string.IsNullOrEmpty(ownTeamId)) return Results.Ok(Array.Empty<object>());
+            var allowed = db.Matches.AsNoTracking().Where(x => isJudge || x.TeamAId == ownTeamId || x.TeamBId == ownTeamId);
+            List<ContestMatch> matches;
+            if (isJudge)
+            {
+                matches = await allowed.OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
+            }
+            else
+            {
+                // Cap autonomous evo-hunt entries at <=10 so user-initiated matches are never evicted from the 100-row list!
+                var userMatches = await allowed.Where(x => x.EventName != OfficialAiOperations.EvoHuntEvent)
+                    .OrderByDescending(x => x.CreatedUtc).Take(90).ToListAsync();
+                var huntMatches = await allowed.Where(x => x.EventName == OfficialAiOperations.EvoHuntEvent)
+                    .OrderByDescending(x => x.CreatedUtc).Take(10).ToListAsync();
+                matches = userMatches.Concat(huntMatches).OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id).Take(100).ToList();
+            }
             var labels = await MatchVersionLabels.LoadAsync(db, matches.SelectMany(x => new[] { x.TeamASubmissionId, x.TeamBSubmissionId }));
             var teamIds = matches.SelectMany(x => new[] { x.TeamAId, x.TeamBId }).Distinct().ToArray();
             var teamNames = teamIds.Length == 0

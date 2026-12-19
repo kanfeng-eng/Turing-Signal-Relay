@@ -26,8 +26,19 @@ public sealed class ResultsModel(ContestDb db, UserManager<ContestUser> users, C
     {
         var account = await users.GetUserAsync(User);
         ViewerTeamId = account?.TeamId;
-        var allowed = db.Matches.AsNoTracking().Where(x => User.IsInRole("Judge") || x.TeamAId == account!.TeamId || x.TeamBId == account.TeamId);
-        Matches = await allowed.OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
+        bool isJudge = User.IsInRole("Judge");
+        if (!isJudge && string.IsNullOrEmpty(ViewerTeamId)) return Page();
+        var allowed = db.Matches.AsNoTracking().Where(x => isJudge || x.TeamAId == ViewerTeamId || x.TeamBId == ViewerTeamId);
+        if (isJudge)
+        {
+            Matches = await allowed.OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
+        }
+        else
+        {
+            var userRows = await allowed.Where(x => x.EventName != OfficialAiOperations.EvoHuntEvent).OrderByDescending(x => x.CreatedUtc).Take(90).ToListAsync();
+            var huntRows = await allowed.Where(x => x.EventName == OfficialAiOperations.EvoHuntEvent).OrderByDescending(x => x.CreatedUtc).Take(10).ToListAsync();
+            Matches = userRows.Concat(huntRows).OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id).Take(100).ToList();
+        }
         Teams = await db.Teams.ToDictionaryAsync(x => x.Id, x => x.Name);
         if (id != null)
         {
@@ -85,6 +96,10 @@ public sealed class ResultsModel(ContestDb db, UserManager<ContestUser> users, C
         return Teams.GetValueOrDefault(seat == 0 ? match.TeamAId : match.TeamBId, "未指定队伍");
     }
 
+    public static string KindLabel(ContestMatch match) =>
+        string.Equals(match.EventName, OfficialAiOperations.EvoHuntEvent, StringComparison.OrdinalIgnoreCase)
+            ? "关主主动巡猎 · 不计榜"
+            : KindLabel(match.Kind);
     public static string KindLabel(string kind) => kind switch { OfficialAiOperations.Kind => "挑战官方 AI", ContestMatch.SelfTestKind => "队内自测", "practice" => "跨队练习", _ => "正式赛" };
     public static string StatusLabel(string status) => status switch { "queued" => "等待评测", "running" => "正在比赛", "completed" => "评测完成", "failed" => "需要裁判处理", "disqualified" => "违规成绩作废", _ => status };
     public static string DecisionLabel(string decision) => decision switch {

@@ -39,7 +39,7 @@ internal sealed class EvaluationQueue(ContestDb db)
     }
 
     static IOrderedQueryable<ContestMatch> Order(IQueryable<ContestMatch> query) =>
-        query.OrderBy(x=>x.ScheduledUtc??x.CreatedUtc).ThenBy(x=>x.CreatedUtc).ThenBy(x=>x.Id);
+        query.OrderBy(x=>x.EventName==OfficialAiOperations.EvoHuntEvent).ThenBy(x=>x.ScheduledUtc??x.CreatedUtc).ThenBy(x=>x.CreatedUtc).ThenBy(x=>x.Id);
 
     IQueryable<ContestMatch> Live(ContestMatch match)=>db.Matches.Where(x=>x.Id==match.Id && x.Status=="running" &&
         x.Attempts==match.Attempts && x.ResultDirectory==match.ResultDirectory);

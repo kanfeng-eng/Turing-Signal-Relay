@@ -264,6 +264,7 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
 
     public IQueryable<ContestMatch> ActivePracticeMatches(params string[] teamIds) =>
         db.Matches.Where(x => (x.Kind == "practice" || x.Kind == ContestMatch.SelfTestKind || x.Kind == OfficialAiOperations.Kind) &&
+            x.EventName != OfficialAiOperations.EvoHuntEvent &&
             (x.Status == "queued" || x.Status == "running") && (teamIds.Contains(x.TeamAId) || teamIds.Contains(x.TeamBId)));
 
     internal async Task<ContestMatch> CreateMatchAsync(string firstId, string secondId, int? seed, string requestKey, string kind, CancellationToken cancellation, string? initiatorUserId = null)
@@ -302,6 +303,7 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
         }
 
         var priorSeries = db.Matches.AsNoTracking().Where(x => x.Kind == kind &&
+            x.EventName != OfficialAiOperations.EvoHuntEvent &&
             (x.SeriesRulesVersion == RelayDuelDefinition.SeriesVersion || x.SeriesRulesVersion == RelayFrontlineDefinition.SeriesVersion));
         var rematches = selfTest
             ? priorSeries.Where(x => (x.TeamASubmissionId == first.Id && x.TeamBSubmissionId == second.Id) ||

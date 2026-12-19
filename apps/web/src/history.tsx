@@ -48,7 +48,10 @@ export function MatchList({ session, kind, setKind }: { session: Session; kind: 
         {m.seed !== null && <span className="r4-seed-note">种子 {m.seed}</span>}
       </div>
     }},
-    { id: 'kind', header: '比赛类型 / 状态', cell: ({row}) => <div className="kind-cell"><span>{kindName(row.original.kind)}</span><Status value={row.original.status}/></div> },
+    { id: 'kind', header: '比赛类型 / 状态', cell: ({row}) => <div className="kind-cell">
+      <span>{row.original.eventName === 'evo-hunt' ? '关主主动巡猎 · 不计榜' : kindName(row.original.kind)}</span>
+      <Status value={row.original.status}/>
+    </div> },
     { id: 'date', header: '创建时间（北京）', cell: ({row}) => <time dateTime={row.original.createdUtc}>{formatTime(row.original.createdUtc)}</time> },
     { id: 'open', header: '操作', cell: ({row}) => <div className="r4-row-actions">
       {canRematch(row.original) && (

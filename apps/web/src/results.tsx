@@ -111,7 +111,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
       || (match.kind === 'official-ai' && Boolean(eligibility.data?.officialAiEnabled)))
   return <>
     <nav className="breadcrumb" aria-label="面包屑">{back}<span aria-hidden="true">/</span><span>比赛详情</span></nav>
-    <Heading channel={kindName(match.kind)} title="比赛详情" detail={'比赛编号 ' + id}
+    <Heading channel={match.eventName === 'evo-hunt' ? '关主主动巡猎 · 不计榜' : kindName(match.kind)} title="比赛详情" detail={'比赛编号 ' + id}
       right={<div className="inline-actions">
         {canRematch && <Button variant="primary" data-testid="detail-rematch-btn" onClick={() => setRematchOpen(true)}>再次对战 / 复测</Button>}
         <Status value={match.status}/>
