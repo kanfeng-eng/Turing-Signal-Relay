@@ -9,6 +9,7 @@ import { OwnVersion } from './challenges'
 import { apiGet, apiPost, featureErrorMessage, newRequestKey } from './r4-modules-api'
 import type { FeatureEligibility, TrialsOverviewData } from './r4-modules-api'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending } from './ui'
+import { describeBeijing } from './judge-api'
 import './r4-modules.css'
 
 function NetScore({ text, halfPoints }: { text: string | null; halfPoints: number | null }) {
@@ -121,7 +122,7 @@ export function TrialsPage({ session }: { session: Session }) {
       <Heading
         channel="官方试炼"
         title="官方 AI 试炼场"
-        detail="六大战术维度三阶正交考官、常规梯度与反套路彩蛋对手，以及 poeT 1.0.0 / poeM 5.0.0 / 4.0.0 总关主近 3 场动态净胜分榜。"
+        detail="六大战术维度三阶正交考官、常规梯度与反套路彩蛋对手，以及活体自主进化总关主 poeT-Evo 与静止关主 poeT 1.0.0 / poeM 5.0.0 / 4.0.0 动态破关榜。"
         right={
           <div className="inline-actions">
             <Link to="/practice" className="button button-secondary">常规练习页</Link>
@@ -140,6 +141,16 @@ export function TrialsPage({ session }: { session: Session }) {
         <ErrorNotice error={overview.error} retry={() => void overview.refetch()} />
       ) : (
         <>
+          {data.evoCutover && (
+            <div role="status" className="r4-evo-cutover-banner" data-testid="evo-cutover-banner">
+              <strong>⚡ 活体关主进化倒计时：poeT-Evo {data.evoCutover.nextVersion}（第 {data.evoCutover.generation} 代）已通过验收</strong>
+              <span>
+                将于 <strong>{describeBeijing(data.evoCutover.scheduledCutoverUtc)}</strong> 换代上线并清零本期 `poeT-Evo` 破关榜（换代前已开打的对局仍计入本代荣誉殿堂，请抓紧完成 3 场冲刺！）。
+                {data.evoCutover.behavioralBadge && <> 风格微调：<span className="quiet-tag">{data.evoCutover.behavioralBadge}</span></>}
+              </span>
+            </div>
+          )}
+
           {data.boardResetNotices && data.boardResetNotices.length > 0 && (
             <div role="alert" className="notice notice-error" data-testid="boss-reset-notices">
               {session.isJudge ? (
@@ -252,7 +263,7 @@ export function TrialsPage({ session }: { session: Session }) {
 
           <Panel
             title="卡片 7 · 常规基准、彩蛋 AI 与赛季总关主"
-            caption="左侧为常规三档官方梯度与反套路干扰彩蛋对手，右侧为次世代总关主 poeT 1.0.0 与经典关主 poeM 5.0.0 / 4.0.0，下方各自维护近 3 场动态滑动均分破关榜。"
+            caption="左侧为常规三档官方梯度与反套路干扰彩蛋对手，右侧为活体自主进化总关主 poeT-Evo（换代自动清零本期榜并归档历代荣誉殿堂）与静止关主 poeT 1.0.0 / poeM 5.0.0 / 4.0.0。"
             action={<span className="r4-code-chip">CARD 07</span>}
           >
             <div className="r4-card7-split">
@@ -488,6 +499,34 @@ export function TrialsPage({ session }: { session: Session }) {
                     </tbody>
                   </table>
                 </div>
+
+                {activeBoard.bossKey === 'poet-evo' && data.evoHallOfFame && data.evoHallOfFame.length > 0 && (
+                  <div className="r4-hof-wrap" data-testid="evo-hall-of-fame">
+                    <h4>poeT-Evo 历代进化荣誉殿堂（已归档版本正净分破关前 3）</h4>
+                    <div className="r4-hof-grid">
+                      {data.evoHallOfFame.map(gen => (
+                        <div key={gen.submissionId} className="r4-hof-card">
+                          <div className="r4-hof-head">
+                            <strong>poeT-Evo {gen.version}</strong>
+                            <small className="muted">共 {gen.totalCleared} 队正净分破关 · 归档于 {describeBeijing(gen.retiredUtc)}</small>
+                          </div>
+                          {gen.top3.length === 0 ? (
+                            <p className="muted"><small>该代在位期间尚无满 3 场正净分破关记录。</small></p>
+                          ) : (
+                            <ol className="r4-hof-list">
+                              {gen.top3.map(w => (
+                                <li key={w.rank}>
+                                  <span><strong>#{w.rank}</strong> {w.displayName} <small className="muted">({w.versionLabel})</small></span>
+                                  <span className="r4-pos mono">{w.netScoreText}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </Panel>

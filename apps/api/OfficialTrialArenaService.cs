@@ -18,6 +18,25 @@ public sealed record BossBoardResetRecord(
     string BossLabel,
     DateTime ResetUtc,
     string Reason);
+public sealed record EvoCutoverBanner(
+    string NextVersion,
+    DateTime ScheduledCutoverUtc,
+    string? BehavioralBadge,
+    int Generation);
+public sealed record EvoHallOfFameWinner(
+    int Rank,
+    string DisplayName,
+    bool IsAnonymousName,
+    string VersionLabel,
+    string NetScoreText,
+    int SampleCount);
+public sealed record EvoHallOfFameSnapshot(
+    string SubmissionId,
+    string Version,
+    DateTime ReleasedUtc,
+    DateTime RetiredUtc,
+    int TotalCleared,
+    List<EvoHallOfFameWinner> Top3);
 
 public sealed class OfficialTrialArenaService(ContestPaths paths)
 {
@@ -51,6 +70,8 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
     private string PrivacyDir => paths.File("trials-privacy");
     private string PrefsFile => Path.Combine(PrivacyDir, "leaderboard-prefs.json");
     private string ResetsFile => Path.Combine(PrivacyDir, "boss-resets.json");
+    private string EvoCutoverFile => Path.Combine(PrivacyDir, "evo-cutover.json");
+    private string EvoHofFile => Path.Combine(PrivacyDir, "evo-hall-of-fame.json");
     private string SaltFile => Path.Combine(PrivacyDir, "callsign-salt.bin");
 
     public async Task<object> GetOverviewAsync(ContestDb db, string userId, bool isJudge, CancellationToken ct)
@@ -132,21 +153,36 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             };
         }).ToArray();
 
+        var bossPoetEvo = officialReady.FirstOrDefault(IsPoetEvoBoss);
         var bossPoet = officialReady.FirstOrDefault(IsPoetBoss);
         var bossV5 = officialReady.FirstOrDefault(s => IsPoemMajor(s, 5));
         var bossV4 = officialReady.FirstOrDefault(s => IsPoemMajor(s, 4));
-        var bossSpecs = new List<(string Key, string Badge, string Tagline, string FallbackVersion, string DefaultSummary, Submission? Sub, int Major, bool IsPoet)>();
+        var bossSpecs = new List<(string Key, string Badge, string Tagline, string FallbackVersion, string DefaultSummary, Submission? Sub, int Major, bool IsPoet, bool IsPoetEvo)>();
+        if (bossPoetEvo != null)
+        {
+            bossSpecs.Add((
+                "poet-evo",
+                "LIVE EVO BOSS",
+                "自主进化活体总关主",
+                "1.0.0",
+                "按固定窗口持续自主进化的活体总关主；每次换代自动清零本期破关榜重赛，上代正净分破关前 3 永久载入历代荣誉殿堂。",
+                bossPoetEvo,
+                1,
+                false,
+                true));
+        }
         if (bossPoet != null)
         {
             bossSpecs.Add((
                 "poet-1",
                 "NEXT-GEN BOSS",
-                "次世代终极总关主",
+                "次世代基准总关主（静止）",
                 "1.0.0",
-                "次世代官方终极总关主，全面升级后的高强度全图综合试炼，独立维护近 3 场动态净胜分破关榜。",
+                "次世代官方终极总关主（永久静止基准），独立维护近 3 场随机种子动态净胜分破关榜。",
                 bossPoet,
                 1,
-                true));
+                true,
+                false));
         }
         if (bossV5 != null)
         {
@@ -158,6 +194,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 "防雷暴双链梯形骨干、错峰反压与波次间高速协同调度，全面升级后的均衡综合试炼。",
                 bossV5,
                 5,
+                false,
                 false));
         }
         if (bossV4 != null || bossSpecs.Count == 0)
@@ -170,6 +207,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 "六维均衡压制与全图节奏统筹基准，保留经典版本独立破关榜，便于跨版本横向对照。",
                 bossV4 ?? distinctReady.FirstOrDefault(s => IsPoemBoss(s, requireV4: false)),
                 4,
+                false,
                 false));
         }
 
@@ -207,10 +245,12 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
         foreach (var spec in bossSpecs)
         {
-            var idsForThisBoss = allOfficialSubs
-                .Where(s => (spec.IsPoet ? IsPoetBoss(s) : IsPoemMajor(s, spec.Major)) || (spec.Sub != null && s.Id == spec.Sub.Id))
-                .Select(s => s.Id)
-                .ToHashSet(StringComparer.Ordinal);
+            HashSet<string> idsForThisBoss = spec.IsPoetEvo
+                ? (spec.Sub != null ? new HashSet<string>([spec.Sub.Id], StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal))
+                : allOfficialSubs
+                    .Where(s => (spec.IsPoet ? IsPoetBoss(s) : IsPoemMajor(s, spec.Major)) || (spec.Sub != null && s.Id == spec.Sub.Id))
+                    .Select(s => s.Id)
+                    .ToHashSet(StringComparer.Ordinal);
 
             var resetsForBoss = allResets
                 .Where(r => string.Equals(r.BossKey, spec.Key, StringComparison.OrdinalIgnoreCase))
@@ -222,7 +262,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
             (int NetHalf, string MatchId) bossBest = default;
             bool bossHasBest = spec.Sub != null && viewerBestByOpponent.TryGetValue(spec.Sub.Id, out bossBest);
-            string displayName = spec.Sub?.DisplayName ?? (spec.IsPoet ? "poeT" : "poeM");
+            string displayName = spec.Sub?.DisplayName ?? (spec.IsPoetEvo ? "poeT-Evo" : spec.IsPoet ? "poeT" : "poeM");
             string version = spec.Sub?.Version is { Length: > 0 } ver ? ver : spec.FallbackVersion;
             string bossLabel = $"{displayName} {version}";
 
@@ -282,11 +322,38 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                 ? allResets.Where(r => string.Equals(r.TeamId, viewerTeamId, StringComparison.Ordinal)).ToList()
                 : [];
 
+        var evoHallOfFame = await BuildEvoHallOfFameAsync(db, allOfficialSubs, bossPoetEvo, ct);
+        var evoCutover = LoadActiveEvoCutover();
+
         return new
         {
             isJudge,
             hasTeam = viewerTeamId != null,
             totalOfficialReady = distinctReady.Count + (bossV5 != null && bossV4 != null ? 1 : 0),
+            evoCutover = evoCutover == null ? null : new
+            {
+                nextVersion = evoCutover.NextVersion,
+                scheduledCutoverUtc = evoCutover.ScheduledCutoverUtc,
+                behavioralBadge = evoCutover.BehavioralBadge,
+                generation = evoCutover.Generation
+            },
+            evoHallOfFame = evoHallOfFame.Select(h => new
+            {
+                submissionId = h.SubmissionId,
+                version = h.Version,
+                releasedUtc = h.ReleasedUtc,
+                retiredUtc = h.RetiredUtc,
+                totalCleared = h.TotalCleared,
+                top3 = h.Top3.Select(w => new
+                {
+                    rank = w.Rank,
+                    displayName = w.DisplayName,
+                    isAnonymousName = w.IsAnonymousName,
+                    versionLabel = w.VersionLabel,
+                    netScoreText = w.NetScoreText,
+                    sampleCount = w.SampleCount
+                }).ToArray()
+            }).ToArray(),
             boardResetNotices = visibleResets.Select(r => new
             {
                 teamId = r.TeamId,
@@ -301,8 +368,8 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             {
                 code = "CARD 07",
                 name = "常规基准与赛季总关主",
-                tagline = "常规梯度 / 彩蛋 AI · poeT 1.0.0 & poeM 5.0.0 / 4.0.0 动态破关榜",
-                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底与抗干扰压测；次世代总关主 poeT 1.0.0 与经典关主 poeM 5.0.0 / 4.0.0 各自独立维护近 3 场动态滑动均分破关榜，防单场偶发波动且互不混算。",
+                tagline = "常规梯度 / 彩蛋 AI · poeT-Evo 活体进化 & poeT / poeM 独立破关榜",
+                summary = "常规官方梯度与反套路彩蛋 AI 用于日常摸底；活体进化关主 poeT-Evo 每次换代自动清零本期榜并归档荣誉殿堂，静止关主 poeT 1.0.0 与 poeM 5.0.0 / 4.0.0 各自独立维护近 3 场随机种子动态均分榜。",
                 classics,
                 boss = bossViews[0],
                 bosses = bossViews
@@ -531,11 +598,14 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
                text.Contains($"T{tier.Tier}", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsPoetEvoBoss(Submission submission) =>
+        string.Equals(submission.DisplayName, "poeT-Evo", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsPoetBoss(Submission submission) =>
         string.Equals(submission.DisplayName, "poeT", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAnyBoss(Submission submission) =>
-        IsPoetBoss(submission) || IsPoemBoss(submission, requireV4: false);
+        IsPoetEvoBoss(submission) || IsPoetBoss(submission) || IsPoemBoss(submission, requireV4: false);
 
     private static bool IsPoemBoss(Submission submission, bool requireV4)
     {
@@ -617,6 +687,164 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             byte[] created = RandomNumberGenerator.GetBytes(32);
             WriteSecureBytes(SaltFile, created);
             return cachedSalt = created;
+        }
+    }
+
+    private async Task<List<EvoHallOfFameSnapshot>> BuildEvoHallOfFameAsync(
+        ContestDb db,
+        List<Submission> allOfficialSubs,
+        Submission? activeEvo,
+        CancellationToken ct)
+    {
+        var evoChain = allOfficialSubs
+            .Where(s => IsPoetEvoBoss(s) && s.Status == "ready" && s.ArchivedUtc == null)
+            .OrderBy(s => s.CreatedUtc).ThenBy(s => s.Id)
+            .ToList();
+        if (evoChain.Count <= 1) return [];
+
+        var cached = LoadEvoHofCache();
+        bool cacheDirty = false;
+        var result = new List<EvoHallOfFameSnapshot>();
+        var nowUtc = DateTime.UtcNow;
+
+        for (int idx = 0; idx < evoChain.Count; idx++)
+        {
+            var sub = evoChain[idx];
+            if (activeEvo != null && sub.Id == activeEvo.Id) continue;
+            DateTime retiredUtc = idx + 1 < evoChain.Count ? evoChain[idx + 1].CreatedUtc : nowUtc;
+            if (cached.TryGetValue(sub.Id, out var existing))
+            {
+                result.Add(existing);
+                continue;
+            }
+            var snap = await ComputeEvoGenerationSnapshotAsync(db, sub, retiredUtc, ct);
+            result.Add(snap);
+            if ((nowUtc - retiredUtc).TotalMinutes >= 10)
+            {
+                cached[sub.Id] = snap;
+                cacheDirty = true;
+            }
+        }
+        if (cacheDirty) SaveEvoHofCache(cached);
+        result.Reverse();
+        return result;
+    }
+
+    private async Task<EvoHallOfFameSnapshot> ComputeEvoGenerationSnapshotAsync(
+        ContestDb db,
+        Submission evoSub,
+        DateTime retiredUtc,
+        CancellationToken ct)
+    {
+        var prefsMap = LoadAllPreferences();
+        var teams = await db.Teams.AsNoTracking()
+            .Where(x => !x.Disqualified && x.Id != OfficialAiOperations.TeamId)
+            .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        var matches = await db.Matches.AsNoTracking()
+            .Where(x => x.Kind == OfficialAiOperations.Kind && x.Status == "completed" &&
+                x.TeamBId == OfficialAiOperations.TeamId && x.TeamBSubmissionId == evoSub.Id &&
+                x.ResultDirectory != "")
+            .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id)
+            .ToListAsync(ct);
+
+        var firstForSeed = new Dictionary<(string TeamId, int Seed), string>();
+        for (int i = matches.Count - 1; i >= 0; i--)
+        {
+            var m = matches[i];
+            if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            firstForSeed.TryAdd((m.TeamAId, m.Seed), m.Id);
+        }
+
+        var recent = new Dictionary<string, List<(int NetHalf, string SubId)>>(StringComparer.Ordinal);
+        foreach (var m in matches)
+        {
+            if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!firstForSeed.TryGetValue((m.TeamAId, m.Seed), out var fid) || fid != m.Id) continue;
+            if (recent.TryGetValue(m.TeamAId, out var bucket) && bucket.Count >= BossRollingWindow) continue;
+            var sc = ReadScoreCached(m.Id, m.ResultDirectory);
+            if (sc is null) continue;
+            if (bucket is null)
+            {
+                bucket = new List<(int, string)>(BossRollingWindow);
+                recent[m.TeamAId] = bucket;
+            }
+            bucket.Add((sc.OwnHalf - sc.OppHalf, m.TeamASubmissionId));
+        }
+
+        var cleared = recent
+            .Where(kv => kv.Value.Count >= BossRollingWindow && kv.Value.Sum(x => x.NetHalf) > 0)
+            .Select(kv => new
+            {
+                TeamId = kv.Key,
+                TeamName = teams[kv.Key],
+                SubId = kv.Value[0].SubId,
+                Count = kv.Value.Count,
+                SumNet = kv.Value.Sum(x => x.NetHalf),
+                Prefs = prefsMap.TryGetValue(kv.Key, out var p) ? p : new TrialPrivacyPreference()
+            })
+            .Where(x => x.Prefs.OptInLeaderboard ?? true)
+            .OrderByDescending(x => x.SumNet)
+            .ThenBy(x => Callsign(x.TeamId), StringComparer.Ordinal)
+            .ToList();
+
+        var verLabels = await MatchVersionLabels.LoadAsync(db, cleared.Take(3).Select(x => x.SubId), ct);
+        var top3 = cleared.Take(3).Select((x, idx) => new EvoHallOfFameWinner(
+            Rank: idx + 1,
+            DisplayName: x.Prefs.ShowTeamName ? x.TeamName : Callsign(x.TeamId),
+            IsAnonymousName: !x.Prefs.ShowTeamName,
+            VersionLabel: x.Prefs.ShowVersion ? MatchVersionLabels.Get(verLabels, x.SubId) : "已隐藏",
+            NetScoreText: FormatAvgNet(x.SumNet, x.Count),
+            SampleCount: x.Count)).ToList();
+
+        return new EvoHallOfFameSnapshot(evoSub.Id, evoSub.Version, evoSub.CreatedUtc, retiredUtc, cleared.Count, top3);
+    }
+
+    private EvoCutoverBanner? LoadActiveEvoCutover()
+    {
+        lock (prefLock)
+        {
+            try
+            {
+                if (!File.Exists(EvoCutoverFile)) return null;
+                var b = JsonSerializer.Deserialize<EvoCutoverBanner>(
+                    File.ReadAllText(EvoCutoverFile, Encoding.UTF8),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (b == null || b.ScheduledCutoverUtc <= DateTime.UtcNow) return null;
+                return b;
+            }
+            catch { return null; }
+        }
+    }
+
+    private Dictionary<string, EvoHallOfFameSnapshot> LoadEvoHofCache()
+    {
+        lock (prefLock)
+        {
+            try
+            {
+                if (!File.Exists(EvoHofFile)) return new Dictionary<string, EvoHallOfFameSnapshot>(StringComparer.Ordinal);
+                return JsonSerializer.Deserialize<Dictionary<string, EvoHallOfFameSnapshot>>(
+                    File.ReadAllText(EvoHofFile, Encoding.UTF8),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? new Dictionary<string, EvoHallOfFameSnapshot>(StringComparer.Ordinal);
+            }
+            catch { return new Dictionary<string, EvoHallOfFameSnapshot>(StringComparer.Ordinal); }
+        }
+    }
+
+    private void SaveEvoHofCache(Dictionary<string, EvoHallOfFameSnapshot> cache)
+    {
+        lock (prefLock)
+        {
+            try
+            {
+                EnsurePrivacyDir();
+                byte[] payload = JsonSerializer.SerializeToUtf8Bytes(cache, new JsonSerializerOptions { WriteIndented = true });
+                WriteSecureBytes(EvoHofFile, payload);
+            }
+            catch { }
         }
     }
 

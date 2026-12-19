@@ -263,10 +263,35 @@ export type BossBoardResetNotice = {
   reason: string
 }
 
+export type EvoCutoverInfo = {
+  nextVersion: string
+  scheduledCutoverUtc: string
+  behavioralBadge: string | null
+  generation: number
+}
+
+export type EvoHallOfFameEntry = {
+  submissionId: string
+  version: string
+  releasedUtc: string
+  retiredUtc: string
+  totalCleared: number
+  top3: Array<{
+    rank: number
+    displayName: string
+    isAnonymousName: boolean
+    versionLabel: string
+    netScoreText: string
+    sampleCount: number
+  }>
+}
+
 export type TrialsOverviewData = {
   isJudge: boolean
   hasTeam: boolean
   totalOfficialReady: number
+  evoCutover?: EvoCutoverInfo | null
+  evoHallOfFame?: EvoHallOfFameEntry[]
   boardResetNotices?: BossBoardResetNotice[]
   dimensions: TrialDimensionCard[]
   classicAndBoss: {

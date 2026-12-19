@@ -106,7 +106,7 @@ export function LobbyPage({ session }: { session: Session }) {
           </> : <p className="muted">还没有选择版本。</p>}
         </Panel>
         <FinalEntryPanel session={session} compact />
-        <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规与彩蛋对手，以及 poeT 1.0.0 / poeM 5.0.0 / 4.0.0 独立破关净胜分榜。">
+        <Panel title="官方 AI 试炼场" caption="六维三阶考官、常规与彩蛋对手，以及活体进化 poeT-Evo 与静止总关主 poeT / poeM 独立破关榜。">
           <div className="r4-dim-pills">
             <span className="r4-dim-pill">破阵</span>
             <span className="r4-dim-pill">星驿</span>
@@ -114,7 +114,7 @@ export function LobbyPage({ session }: { session: Session }) {
             <span className="r4-dim-pill">逆风</span>
             <span className="r4-dim-pill">奇正</span>
             <span className="r4-dim-pill">孤锋</span>
-            <span className="r4-dim-pill is-boss">poeT / poeM 独立榜</span>
+            <span className="r4-dim-pill is-boss">poeT-Evo 活体 / poeT / poeM</span>
           </div>
           <Link to="/trials" className="plain-link" data-testid="lobby-trials-link">进入 7 卡试炼场 <Icon name="arrow"/></Link>
         </Panel>
