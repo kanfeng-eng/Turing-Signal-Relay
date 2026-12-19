@@ -102,7 +102,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
   const rounds = detail.data?.rounds
   const round = rounds?.find(x => x.game === game) ?? rounds?.[0]
   useEffect(() => { if (round && round.game !== game) select(round.game,true) }, [game,round,select])
-  const back = <Link to="/matches" search={from ? {kind:from} : {}} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
+  const back = <Link to="/matches" search={from ? {kind:from} : {}} resetScroll={false} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
   if (detail.isPending) return <>{back}<Pending>正在读取比赛详情…</Pending></>
   if (detail.isError) return <>{back}<ErrorNotice error={detail.error} retry={() => void detail.refetch()}/></>
   const {match, totals, decision, winnerTeam, bestGame, frontlineCaptures, conditions} = detail.data

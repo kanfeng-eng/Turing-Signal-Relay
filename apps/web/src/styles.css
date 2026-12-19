@@ -304,6 +304,18 @@ select { max-width: 100%; padding-inline-end: 26px }
 .fixture-row span:last-child { color: var(--muted); overflow-wrap: anywhere }
 .seat-token { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 6px; background: #e8efff; font-family: "Cascadia Mono", Consolas, monospace; color: #4357c9; font-size: .8rem; font-weight: 700 }
 .kind-cell { display: flex; align-items: flex-start; gap: 6px; flex-direction: column }
+.outcome-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; white-space: nowrap }
+.outcome-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 34px;
+  padding: 2px 9px; border-radius: 999px; font-size: .8rem; font-weight: 700; line-height: 1.45;
+}
+.outcome-win { background: #d8f8e7; color: #1d6146 }
+.outcome-loss { background: #ffe8ee; color: #b42348 }
+.outcome-draw { background: #e6e9f0; color: #4b5370 }
+.outcome-neutral { background: #e9f2ff; color: #3f58c8 }
+.outcome-score { font-family: "Cascadia Mono", Consolas, monospace; font-variant-numeric: tabular-nums; font-size: .92rem; color: var(--muted) }
+.outcome-score .score-win { color: var(--ink); font-weight: 700 }
+.outcome-score .score-sep { margin: 0 4px; color: var(--muted) }
 .match-table time, .match-link { white-space: nowrap }
 
 /* Match Detail Twilight Mist Broadcast Scorebar & Replay Arena */
@@ -410,9 +422,10 @@ pre { margin-top: 14px; max-height: 19rem; overflow: auto; white-space: pre-wrap
   .match-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; border-bottom: 1px solid var(--line); padding: 10px 0 }
   .match-table td { border: 0; padding: 2px 4px; min-width: 0 }
   .match-table td[data-column="versions"] { grid-column: 1 / -1 }
-  .match-table td[data-column="kind"] { grid-column: 1 / 2; grid-row: 2 }
-  .match-table td[data-column="date"] { grid-column: 1 / 2; grid-row: 3; color: var(--muted); font-size: .82rem }
-  .match-table td[data-column="open"] { grid-column: 2 / 3; grid-row: 2 / 4; align-content: end }
+  .match-table td[data-column="result"] { grid-column: 1 / -1; grid-row: 2 }
+  .match-table td[data-column="kind"] { grid-column: 1 / 2; grid-row: 3 }
+  .match-table td[data-column="date"] { grid-column: 1 / 2; grid-row: 4; color: var(--muted); font-size: .82rem }
+  .match-table td[data-column="open"] { grid-column: 2 / 3; grid-row: 3 / 5; align-content: end }
   .kind-cell { flex-direction: row; flex-wrap: wrap }
   .lobby-aside, .result-aside { grid-template-columns: minmax(0, 1fr) }
   .scorebar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px }

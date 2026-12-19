@@ -1,4 +1,5 @@
 using TuringSignalRelay.Contest;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text.Json;
@@ -103,7 +104,7 @@ public static class ContestApi
             catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "请刷新页面后重试。" }); }
             catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
         }).RequireAuthorization(policy => policy.RequireRole("Judge"));
-        app.MapGet("/api/matches", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
+        app.MapGet("/api/matches", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
             var account = await users.GetUserAsync(user);
             bool isJudge = user.IsInRole("Judge");
             string? ownTeamId = account?.TeamId;
@@ -128,7 +129,7 @@ public static class ContestApi
             var teamNames = teamIds.Length == 0
                 ? new Dictionary<string, string>(StringComparer.Ordinal)
                 : await db.Teams.AsNoTracking().Where(x => teamIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name);
-            return Results.Ok(matches.Select(x => MatchReadView(x, labels, teamNames)));
+            return Results.Ok(matches.Select(x => MatchReadView(x, labels, teamNames, outcome: ReadListOutcomeCached(paths, x))));
         }).RequireAuthorization();
         app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IConfiguration config, CancellationToken cancellation) => {
             var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
@@ -287,9 +288,34 @@ public static class ContestApi
         });
     }
 
+    private sealed record MatchListOutcome(int? WinnerTeam, int[] TotalScoreHalfPoints, string Decision);
+    private static readonly ConcurrentDictionary<string, MatchListOutcome> ListOutcomeCache = new(StringComparer.Ordinal);
+
+    private static MatchListOutcome? ReadListOutcomeCached(ContestPaths paths, ContestMatch match)
+    {
+        if (match.Status != "completed" || string.IsNullOrEmpty(match.ResultDirectory)) return null;
+        string key = match.Id + "|" + match.ResultDirectory;
+        if (ListOutcomeCache.TryGetValue(key, out var cached)) return cached;
+        try
+        {
+            string file = paths.File(match.ResultDirectory, "series.result.json");
+            if (!File.Exists(file)) return null;
+            var raw = ContestJson.Read<TuringSignalRelay.RelaySeriesResult>(file);
+            if (raw?.totalScoreHalfPoints is not { Length: 2 }) return null;
+            int? winner = raw.winnerTeam is 0 or 1 ? raw.winnerTeam : null;
+            var outcome = new MatchListOutcome(winner, raw.totalScoreHalfPoints, raw.decision ?? "");
+            ListOutcomeCache[key] = outcome;
+            return outcome;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or JsonException)
+        {
+            return null;
+        }
+    }
+
     // Practice RequestKey is the invitation ID; no reader needs it to show a match.
     private static object MatchReadView(ContestMatch item, IReadOnlyDictionary<string, string> labels,
-        IReadOnlyDictionary<string, string> teamNames, bool redactPrivateMeta = false) => new
+        IReadOnlyDictionary<string, string> teamNames, bool redactPrivateMeta = false, MatchListOutcome? outcome = null) => new
     {
         item.Id, item.TeamASubmissionId, item.TeamBSubmissionId, item.TeamAId, item.TeamBId, item.Seed,
         teamAName = teamNames.GetValueOrDefault(item.TeamAId, ""),
@@ -302,7 +328,10 @@ public static class ContestApi
         diagnostic = redactPrivateMeta ? "" : item.Diagnostic,
         resultDirectory = redactPrivateMeta ? "" : item.ResultDirectory,
         item.Kind, item.ScheduledUtc,
-        item.EventName, item.RoundName, item.CreatedUtc, item.Attempts
+        item.EventName, item.RoundName, item.CreatedUtc, item.Attempts,
+        winnerTeam = outcome?.WinnerTeam,
+        totalScoreHalfPoints = outcome?.TotalScoreHalfPoints,
+        decision = outcome?.Decision
     };
 
     private static async Task<IResult> ReadLogsAsync(string id, int game, int? side, HttpContext context,

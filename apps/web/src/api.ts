@@ -13,6 +13,7 @@ export type Lobby = Wire['LobbyVersionsPage']
 export type MatchRow = Pick<Wire['MatchMetadata'], 'id' | 'kind' | 'status' | 'createdUtc' | 'teamAId' | 'teamBId' |
   'teamAVersionLabel' | 'teamBVersionLabel' | 'roundName'> & {
   teamAName: string; teamBName: string; seed: number | null; teamASubmissionId: string; teamBSubmissionId: string; eventName?: string
+  winnerTeam: 0 | 1 | null; totals: readonly [number, number] | null; decision: string
 }
 export type Round = Wire['MatchRound'] & { scores: readonly [number, number] | null }
 export type MatchDetail = {
@@ -129,12 +130,15 @@ function matchRow(body: unknown): MatchRow {
   if (!validId(m.id)) throw new ApiError(502)
   const rawSeed = m.seed
   const seed = typeof rawSeed === 'number' && Number.isInteger(rawSeed) && rawSeed >= -2147483648 && rawSeed <= 2147483647 ? rawSeed : null
+  const rawWinner = m.winnerTeam
+  const winnerTeam: 0 | 1 | null = rawWinner === 0 ? 0 : rawWinner === 1 ? 1 : null
   return {
     id: m.id, status: str(m.status), kind: str(m.kind), createdUtc: str(m.createdUtc),
     teamAId: str(m.teamAId), teamBId: str(m.teamBId), teamAName: str(m.teamAName), teamBName: str(m.teamBName),
     teamAVersionLabel: str(m.teamAVersionLabel), teamBVersionLabel: str(m.teamBVersionLabel),
     roundName: str(m.roundName), eventName: str(m.eventName),
     seed, teamASubmissionId: str(m.teamASubmissionId), teamBSubmissionId: str(m.teamBSubmissionId),
+    winnerTeam, totals: score(m.totalScoreHalfPoints), decision: str(m.decision),
   }
 }
 export async function matches(signal?: AbortSignal): Promise<MatchRow[]> {
