@@ -53,9 +53,10 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         ContestMatch? match;
         await using (var claim = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation))
         {
+            DateTime yieldCutoff = now.AddSeconds(-45);
             match = await db.Matches.Where(x => x.Status == "queued" && (x.ScheduledUtc == null || x.ScheduledUtc <= now))
                 .OrderByDescending(x => x.Kind == "official")
-                .ThenBy(x => x.EventName == OfficialAiOperations.EvoHuntEvent)
+                .ThenBy(x => x.EventName == OfficialAiOperations.EvoHuntEvent && x.CreatedUtc > yieldCutoff)
                 .ThenBy(x => x.ScheduledUtc ?? x.CreatedUtc).ThenBy(x => x.CreatedUtc)
                 .FirstOrDefaultAsync(cancellation);
             if (match == null) return false;

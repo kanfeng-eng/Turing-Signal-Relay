@@ -11,7 +11,8 @@ internal sealed class EvaluationQueue(ContestDb db)
     {
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var due=db.Matches.AsNoTracking().Where(m=>m.Status=="queued"&&m.Attempts<2&&(m.ScheduledUtc==null||m.ScheduledUtc<=now));
-        var match=await Order(due.Where(m=>m.Kind=="official")).FirstOrDefaultAsync(ct);
+        DateTime yieldCutoff=now.AddSeconds(-45);
+        var match=await Order(due.Where(m=>m.Kind=="official"),yieldCutoff).FirstOrDefaultAsync(ct);
         if(match==null)
         {
             var build=await db.Submissions.AsNoTracking().Where(s=>s.Status=="queued"&&s.Attempts<2)
@@ -25,7 +26,7 @@ internal sealed class EvaluationQueue(ContestDb db)
                 await tx.CommitAsync(ct);
                 build.Attempts++;build.Status="compiling";return new(build,null);
             }
-            match=await Order(due).FirstOrDefaultAsync(ct);
+            match=await Order(due,yieldCutoff).FirstOrDefaultAsync(ct);
         }
         if(match==null)return null;
         string relative=EvaluationAttemptPaths.Relative(match.Id,match.Attempts+1);
@@ -38,8 +39,8 @@ internal sealed class EvaluationQueue(ContestDb db)
         return new(null,match);
     }
 
-    static IOrderedQueryable<ContestMatch> Order(IQueryable<ContestMatch> query) =>
-        query.OrderBy(x=>x.EventName==OfficialAiOperations.EvoHuntEvent).ThenBy(x=>x.ScheduledUtc??x.CreatedUtc).ThenBy(x=>x.CreatedUtc).ThenBy(x=>x.Id);
+    static IOrderedQueryable<ContestMatch> Order(IQueryable<ContestMatch> query, DateTime yieldCutoff) =>
+        query.OrderBy(x=>x.EventName==OfficialAiOperations.EvoHuntEvent&&x.CreatedUtc>yieldCutoff).ThenBy(x=>x.ScheduledUtc??x.CreatedUtc).ThenBy(x=>x.CreatedUtc).ThenBy(x=>x.Id);
 
     IQueryable<ContestMatch> Live(ContestMatch match)=>db.Matches.Where(x=>x.Id==match.Id && x.Status=="running" &&
         x.Attempts==match.Attempts && x.ResultDirectory==match.ResultDirectory);

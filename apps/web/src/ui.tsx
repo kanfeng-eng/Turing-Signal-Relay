@@ -68,7 +68,25 @@ export function formatScore(value: number | undefined) {
 export const versionLabel = (value: string) => value || '历史版本未记录'
 
 function Brand() {
-  return <div className="brand"><img alt="" src="/relay-mark.svg" width="36" height="36" /><div className="brand-text"><strong>电波接力</strong><small>图灵杯 · 赛事工作台</small></div></div>
+  return (
+    <div className="brand">
+      <svg aria-hidden="true" width="36" height="36" viewBox="0 0 48 48" style={{ flex: 'none' }}>
+        <defs>
+          <linearGradient id="tsr-brand-mist-bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#6484fa" />
+            <stop offset="100%" stopColor="#9b82f5" />
+          </linearGradient>
+        </defs>
+        <rect width="48" height="48" rx="12" fill="url(#tsr-brand-mist-bg)" />
+        <path d="M5 30h8l4-9 5 14 6-22 4 17h11" fill="none" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="28" cy="12" r="3" fill="#d8f8e7" />
+      </svg>
+      <div className="brand-text">
+        <strong>电波接力</strong>
+        <small>图灵杯 · 赛事工作台</small>
+      </div>
+    </div>
+  )
 }
 function Nav({ close, judge = false }: { close?: () => void; judge?: boolean }) {
   return <nav className="side-nav" aria-label="赛事导航">

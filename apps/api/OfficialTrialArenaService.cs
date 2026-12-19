@@ -848,7 +848,9 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         if (!isJudge && string.IsNullOrEmpty(viewerTeamId)) return [];
         var q = db.Matches.AsNoTracking()
             .Where(m => m.Kind == OfficialAiOperations.Kind && m.EventName == OfficialAiOperations.EvoHuntEvent);
-        if (!isJudge) q = q.Where(m => m.TeamAId == viewerTeamId);
+        if (!isJudge)
+            q = q.Where(m => m.TeamAId == viewerTeamId &&
+                             m.Status != "failed" && m.Status != "cancelled" && m.Status != "disqualified");
         var list = await q.OrderByDescending(m => m.CreatedUtc).Take(isJudge ? 8 : 5).ToListAsync(ct);
         if (list.Count == 0) return [];
 

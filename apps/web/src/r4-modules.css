@@ -1020,8 +1020,46 @@
   background: rgba(59, 130, 246, 0.12);
   border: 1px solid rgba(59, 130, 246, 0.35);
 }
+.r4-fold-notice {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.r4-fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.r4-fold-btn {
+  flex: none;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 999px;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.r4-fold-btn:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(71, 85, 105, 0.55);
+}
+.notice-error .r4-fold-btn {
+  border-color: rgba(225, 29, 72, 0.35);
+  color: #9f1239;
+  background: rgba(255, 255, 255, 0.8);
+}
+.notice-error .r4-fold-btn:hover {
+  background: #ffffff;
+  border-color: rgba(190, 18, 60, 0.55);
+}
 .r4-reset-list {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   padding-left: 18px;
   display: grid;
   gap: 4px;

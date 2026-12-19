@@ -54,6 +54,22 @@ export function JudgeFinalEntryPanel({ session }: { session: Session }) {
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState('')
   const [initialized, setInitialized] = useState(false)
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('tsr-fold-judge-final-entry') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleCollapsed = () => {
+    setCollapsed(prev => {
+      const next = !prev
+      try {
+        window.localStorage.setItem('tsr-fold-judge-final-entry', next ? '1' : '0')
+      } catch {}
+      return next
+    })
+  }
 
   useEffect(() => {
     if (q.data && !initialized) {
@@ -110,14 +126,25 @@ export function JudgeFinalEntryPanel({ session }: { session: Session }) {
       title="正式赛最终参赛版本管理（截止时间 & 封板导出）"
       caption="可随时设置或修改提交截止时间（北京时间），支持一键全局封板、单队临时补交与正式赛全循环名单导出。"
       action={
-        d && (
-          <span className={`status ${d.effectivelyFrozen ? 'status-failed' : 'status-ready'}`}>
-            {d.effectivelyFrozen ? (d.isFrozen ? '已手动封板' : '已过截止时间') : '开放锁定中'}
-          </span>
-        )
+        <div className="r4-jt-btn-row">
+          {d && (
+            <span className={`status ${d.effectivelyFrozen ? 'status-failed' : 'status-ready'}`}>
+              {d.effectivelyFrozen ? (d.isFrozen ? '已手动封板' : '已过截止时间') : '开放锁定中'}
+            </span>
+          )}
+          <Button className="r4-jt-btn-sm" onClick={toggleCollapsed}>
+            {collapsed ? '展开管理' : '收起'}
+          </Button>
+        </div>
       }
     >
-      {q.isPending ? <Pending>正在读取全队最终版本状态…</Pending> : q.isError || !d ? <ErrorNotice error={q.error} retry={() => void q.refetch()} /> : (
+      {collapsed ? (
+        <p className="muted" style={{ margin: 0 }}>
+          最终参赛版本管理面板已收起
+          {d ? `（当前已手动锁定 ${d.summary.lockedCount} / ${d.summary.totalActiveTeams} 队，可参战 ${d.summary.readyForTournamentCount} 队）` : ''}
+          ，点击「展开管理」调整截止时间或查看名单。
+        </p>
+      ) : q.isPending ? <Pending>正在读取全队最终版本状态…</Pending> : q.isError || !d ? <ErrorNotice error={q.error} retry={() => void q.refetch()} /> : (
         <>
           {toast && <p role="status" className="notice">{toast}</p>}
           {(saveCfg.error || toggleOverride.error) && (

@@ -18,6 +18,27 @@ function NetScore({ text, halfPoints }: { text: string | null; halfPoints: numbe
   return <span className={cls}>{text}</span>
 }
 
+function usePersistedFold(storageKey: string, defaultFolded: boolean): [boolean, () => void] {
+  const [folded, setFolded] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(storageKey)
+      if (saved === '1') return true
+      if (saved === '0') return false
+    } catch {}
+    return defaultFolded
+  })
+  const toggle = () => {
+    setFolded(prev => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(storageKey, next ? '1' : '0')
+      } catch {}
+      return next
+    })
+  }
+  return [folded, toggle]
+}
+
 export function TrialsPage({ session }: { session: Session }) {
   const nav = useNavigate()
   const client = useQueryClient()
@@ -34,6 +55,17 @@ export function TrialsPage({ session }: { session: Session }) {
   const [privacyBusy, setPrivacyBusy] = useState(false)
   const [privacyNotice, setPrivacyNotice] = useState('')
   const [privacyError, setPrivacyError] = useState('')
+
+  const [foldHunts, toggleFoldHunts] = usePersistedFold(
+    session.isJudge ? 'tsr-fold-judge-hunts' : 'tsr-fold-team-hunts',
+    false,
+  )
+  const [foldResets, toggleFoldResets] = usePersistedFold(
+    session.isJudge ? 'tsr-fold-judge-resets' : 'tsr-fold-team-resets',
+    session.isJudge,
+  )
+  const [foldAuditTip, toggleFoldAuditTip] = usePersistedFold('tsr-fold-judge-audit-tip', true)
+  const [foldDims, toggleFoldDims] = usePersistedFold('tsr-fold-trials-dims', false)
 
   const overview = useQuery({
     queryKey: [...scope(session), 'trials-overview'],
@@ -152,45 +184,72 @@ export function TrialsPage({ session }: { session: Session }) {
           )}
 
           {data.recentHunts && data.recentHunts.length > 0 && (
-            <div role="status" className="notice" data-testid="evo-recent-hunts">
-              <strong>
-                {session.isJudge
-                  ? `🎯 活体关主主动巡猎动态（最近 ${data.recentHunts.length} 场 · 仅空闲时段发起，不占练习名额、不计入排行榜）`
-                  : '🎯 活体关主点名切磋：poeT-Evo 在评测空闲时段主动向本队已公开试炼版本发起了巡猎切磋（不占练习名额、不影响破关榜成绩）'}
-              </strong>
-              <ul className="r4-reset-list">
-                {data.recentHunts.map(h => (
-                  <li key={h.matchId}>
-                    {session.isJudge && h.teamName ? <><strong>{h.teamName}</strong> · </> : null}
-                    <span className="mono">{h.ownVersionLabel}</span> vs <span className="mono">{h.bossVersionLabel}</span>
-                    {' · '}{describeBeijing(h.createdUtc)}{' · '}
-                    {h.netScoreText !== null && h.netHalfPoints !== null
-                      ? <>本队净分 <NetScore text={h.netScoreText} halfPoints={h.netHalfPoints} /></>
-                      : <span className="muted">对局进行中</span>}
-                    {' · '}
-                    <Link to="/matches/$matchId" params={{ matchId: h.matchId }} search={{ game: 1 }} className="plain-link">
-                      查看战报与回放 →
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+            <div role="status" className="notice r4-fold-notice" data-testid="evo-recent-hunts">
+              <div className="r4-fold-head">
+                <strong>
+                  {session.isJudge
+                    ? `🎯 活体关主主动巡猎动态（最近 ${data.recentHunts.length} 场 · 仅空闲时段发起，不占练习名额、不计入排行榜）`
+                    : '🎯 活体关主点名切磋：poeT-Evo 在评测空闲时段主动向本队已公开试炼版本发起了巡猎切磋（不占练习名额、不影响破关榜成绩）'}
+                </strong>
+                <button
+                  type="button"
+                  className="r4-fold-btn"
+                  aria-expanded={!foldHunts}
+                  onClick={toggleFoldHunts}
+                >
+                  {foldHunts ? `展开动态（${data.recentHunts.length} 场）` : '收起'}
+                </button>
+              </div>
+              {!foldHunts && (
+                <ul className="r4-reset-list">
+                  {data.recentHunts.map(h => (
+                    <li key={h.matchId}>
+                      {session.isJudge && h.teamName ? <><strong>{h.teamName}</strong> · </> : null}
+                      <span className="mono">{h.ownVersionLabel}</span> vs <span className="mono">{h.bossVersionLabel}</span>
+                      {' · '}{describeBeijing(h.createdUtc)}{' · '}
+                      {h.status === 'completed' && h.netScoreText !== null && h.netHalfPoints !== null
+                        ? <>本队净分 <NetScore text={h.netScoreText} halfPoints={h.netHalfPoints} /></>
+                        : h.status === 'failed'
+                          ? <span className="status status-failed">处理失败</span>
+                          : h.status === 'queued'
+                            ? <span className="muted">排队让路中（待队列空闲）</span>
+                            : <span className="muted">对局进行中</span>}
+                      {' · '}
+                      <Link to="/matches/$matchId" params={{ matchId: h.matchId }} search={{ game: 1 }} className="plain-link">
+                        查看战报与回放 →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
           {data.boardResetNotices && data.boardResetNotices.length > 0 && (
-            <div role="alert" className="notice notice-error" data-testid="boss-reset-notices">
-              {session.isJudge ? (
-                <>
-                  <strong>裁判提示：已执行重复种子刷榜成绩清零（共 {data.boardResetNotices.length} 条记录）</strong>
+            <div role="alert" className="notice notice-error r4-fold-notice" data-testid="boss-reset-notices">
+              <div className="r4-fold-head">
+                <strong>
+                  {session.isJudge
+                    ? `裁判提示：已执行重复种子刷榜成绩清零（共 ${data.boardResetNotices.length} 条记录）`
+                    : `【总关主榜合规提醒】本队部分总关主排行榜成绩已被系统清零（共 ${data.boardResetNotices.length} 条）`}
+                </strong>
+                <button
+                  type="button"
+                  className="r4-fold-btn"
+                  aria-expanded={!foldResets}
+                  onClick={toggleFoldResets}
+                >
+                  {foldResets ? `展开详情（${data.boardResetNotices.length} 条）` : '收起'}
+                </button>
+              </div>
+              {!foldResets && (
+                session.isJudge ? (
                   <ul className="r4-reset-list">
                     {data.boardResetNotices.map((n, i) => (
                       <li key={i}><strong>{n.teamName}</strong>（{n.bossLabel}）：{n.reason}</li>
                     ))}
                   </ul>
-                </>
-              ) : (
-                <>
-                  <strong>【总关主榜合规提醒】本队部分总关主排行榜成绩已被系统清零</strong>
+                ) : (
                   <ul className="r4-reset-list">
                     {data.boardResetNotices.map((n, i) => (
                       <li key={i}>
@@ -198,15 +257,30 @@ export function TrialsPage({ session }: { session: Session }) {
                       </li>
                     ))}
                   </ul>
-                </>
+                )
               )}
             </div>
           )}
 
           {session.isJudge ? (
-            <p role="status" className="notice">
-              当前为裁判审计视角：可核查 7 张卡片的官方 AI 绑定状态，并分别查看 poeT 1.0.0 与 poeM 5.0.0 / 4.0.0 独立排行榜中全部队伍的真实队名、版本与隐私设置（含负分与未公开条目）。
-            </p>
+            <div role="status" className="notice r4-fold-notice">
+              <div className="r4-fold-head">
+                <strong>裁判审计视角</strong>
+                <button
+                  type="button"
+                  className="r4-fold-btn"
+                  aria-expanded={!foldAuditTip}
+                  onClick={toggleFoldAuditTip}
+                >
+                  {foldAuditTip ? '展开说明' : '收起'}
+                </button>
+              </div>
+              {!foldAuditTip && (
+                <span>
+                  可核查 7 张卡片的官方 AI 绑定状态，并分别查看 poeT-Evo、poeT 1.0.0 与 poeM 5.0.0 / 4.0.0 独立排行榜中全部队伍的真实队名、版本与隐私设置（含负分与未公开条目）。
+                </span>
+              )}
+            </div>
           ) : (
             <Panel title="本队出战配置" caption="统一选定一个已编译通过的本队版本，点击下方任意维度档位或关主即可直接进入练习队列。">
               <div className="r4-trials-toolbar">
@@ -235,11 +309,22 @@ export function TrialsPage({ session }: { session: Session }) {
               <h2>六维三阶官方考官（卡片 1 – 6）</h2>
               <p className="muted"><small>六个正交战术维度，每维设一阶·砥砺、二阶·精锐、三阶·宗师三档，用于精准定位短板。</small></p>
             </div>
-            <span className="mono muted">
-              {session.isJudge ? `已绑定 ${totalAvailable} / 18 考官` : `已破关 ${totalCleared} / ${totalAvailable || 18} 档位`}
-            </span>
+            <div className="r4-jt-btn-row">
+              <span className="mono muted">
+                {session.isJudge ? `已绑定 ${totalAvailable} / 18 考官` : `已破关 ${totalCleared} / ${totalAvailable || 18} 档位`}
+              </span>
+              <button
+                type="button"
+                className="r4-fold-btn"
+                aria-expanded={!foldDims}
+                onClick={toggleFoldDims}
+              >
+                {foldDims ? '展开六维考官' : '收起'}
+              </button>
+            </div>
           </div>
 
+          {!foldDims && (
           <section className="r4-trials-grid" aria-label="六个官方试炼维度" data-testid="trials-dimensions">
             {data.dimensions.map(dim => (
               <article key={dim.code} className="r4-dim-card" data-testid={`dim-card-${dim.code}`}>
@@ -286,6 +371,7 @@ export function TrialsPage({ session }: { session: Session }) {
               </article>
             ))}
           </section>
+          )}
 
           <Panel
             title="卡片 7 · 常规基准、彩蛋 AI 与赛季总关主"
