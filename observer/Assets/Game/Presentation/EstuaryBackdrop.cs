@@ -142,6 +142,7 @@ namespace TuringSignalRelay
             // Build remains visually complete if the optional prepared model is unavailable.
             var prefab=Resources.Load<GameObject>("Relay3D/mountain_A_grass");
             if(prefab==null) return;
+            int ordinal=0;
             var tint=new MaterialPropertyBlock();
             void Hide(GameObject item) {
                 item.SetActive(false);
@@ -150,7 +151,7 @@ namespace TuringSignalRelay
             void Place(float x,float z,int ring,float span,float peakHeight,float angle,Color tone)
             {
                 var item=Object.Instantiate(prefab,parent,false);
-                item.name="KayKit CC0 slope outcrop";
+                item.name="KayKit mountain_A_grass #" + (++ordinal);
                 item.transform.localRotation=Quaternion.Euler(0,angle,0);
                 var renderers=item.GetComponentsInChildren<Renderer>();
                 if(renderers.Length==0) { Hide(item); return; }
