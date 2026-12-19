@@ -23,6 +23,18 @@ public sealed record EvoCutoverBanner(
     DateTime ScheduledCutoverUtc,
     string? BehavioralBadge,
     int Generation);
+public sealed record EvoHallOfFameScoreRow(
+    string TeamId,
+    string SubmissionId,
+    string VersionLabel,
+    int SumNetHalf,
+    int SampleCount);
+public sealed record EvoHallOfFameScoreCache(
+    string SubmissionId,
+    string Version,
+    DateTime ReleasedUtc,
+    DateTime RetiredUtc,
+    List<EvoHallOfFameScoreRow> ClearedRows);
 public sealed record EvoHallOfFameWinner(
     int Rank,
     string DisplayName,
@@ -71,7 +83,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
     private string PrefsFile => Path.Combine(PrivacyDir, "leaderboard-prefs.json");
     private string ResetsFile => Path.Combine(PrivacyDir, "boss-resets.json");
     private string EvoCutoverFile => Path.Combine(PrivacyDir, "evo-cutover.json");
-    private string EvoHofFile => Path.Combine(PrivacyDir, "evo-hall-of-fame.json");
+    private string EvoHofFile => Path.Combine(PrivacyDir, "evo-hall-of-fame-v2.json");
     private string SaltFile => Path.Combine(PrivacyDir, "callsign-salt.bin");
 
     public async Task<object> GetOverviewAsync(ContestDb db, string userId, bool isJudge, CancellationToken ct)
@@ -704,8 +716,12 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
 
         var cached = LoadEvoHofCache();
         bool cacheDirty = false;
-        var result = new List<EvoHallOfFameSnapshot>();
+        var rawSnapshots = new List<EvoHallOfFameScoreCache>();
         var nowUtc = DateTime.UtcNow;
+
+        var activeTeams = await db.Teams.AsNoTracking()
+            .Where(x => !x.Disqualified && x.Id != OfficialAiOperations.TeamId)
+            .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
 
         for (int idx = 0; idx < evoChain.Count; idx++)
         {
@@ -714,11 +730,11 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             DateTime retiredUtc = idx + 1 < evoChain.Count ? evoChain[idx + 1].CreatedUtc : nowUtc;
             if (cached.TryGetValue(sub.Id, out var existing))
             {
-                result.Add(existing);
+                rawSnapshots.Add(existing);
                 continue;
             }
-            var snap = await ComputeEvoGenerationSnapshotAsync(db, sub, retiredUtc, ct);
-            result.Add(snap);
+            var snap = await ComputeEvoGenerationScoresAsync(db, sub, retiredUtc, activeTeams, ct);
+            rawSnapshots.Add(snap);
             if ((nowUtc - retiredUtc).TotalMinutes >= 10)
             {
                 cached[sub.Id] = snap;
@@ -726,20 +742,48 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             }
         }
         if (cacheDirty) SaveEvoHofCache(cached);
+
+        // Privacy-by-Design: dynamically apply each team's LATEST privacy preferences at render time!
+        var prefsMap = LoadAllPreferences();
+        var result = new List<EvoHallOfFameSnapshot>(rawSnapshots.Count);
+        foreach (var raw in rawSnapshots)
+        {
+            var visibleCleared = raw.ClearedRows
+                .Where(r => activeTeams.ContainsKey(r.TeamId))
+                .Select(r => new
+                {
+                    Row = r,
+                    TeamName = activeTeams[r.TeamId],
+                    Prefs = prefsMap.TryGetValue(r.TeamId, out var p) ? p : new TrialPrivacyPreference()
+                })
+                .Where(x => x.Prefs.OptInLeaderboard ?? true)
+                .OrderByDescending(x => x.Row.SumNetHalf)
+                .ThenBy(x => Callsign(x.Row.TeamId), StringComparer.Ordinal)
+                .ToList();
+
+            var top3 = visibleCleared.Take(3).Select((x, idx) => new EvoHallOfFameWinner(
+                Rank: idx + 1,
+                DisplayName: x.Prefs.ShowTeamName ? x.TeamName : Callsign(x.Row.TeamId),
+                IsAnonymousName: !x.Prefs.ShowTeamName,
+                VersionLabel: x.Prefs.ShowVersion ? x.Row.VersionLabel : "已隐藏",
+                NetScoreText: FormatAvgNet(x.Row.SumNetHalf, x.Row.SampleCount),
+                SampleCount: x.Row.SampleCount)).ToList();
+
+            result.Add(new EvoHallOfFameSnapshot(
+                raw.SubmissionId, raw.Version, raw.ReleasedUtc, raw.RetiredUtc, visibleCleared.Count, top3));
+        }
+
         result.Reverse();
         return result;
     }
 
-    private async Task<EvoHallOfFameSnapshot> ComputeEvoGenerationSnapshotAsync(
+    private async Task<EvoHallOfFameScoreCache> ComputeEvoGenerationScoresAsync(
         ContestDb db,
         Submission evoSub,
         DateTime retiredUtc,
+        Dictionary<string, string> activeTeams,
         CancellationToken ct)
     {
-        var prefsMap = LoadAllPreferences();
-        var teams = await db.Teams.AsNoTracking()
-            .Where(x => !x.Disqualified && x.Id != OfficialAiOperations.TeamId)
-            .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var matches = await db.Matches.AsNoTracking()
             .Where(x => x.Kind == OfficialAiOperations.Kind && x.Status == "completed" &&
                 x.TeamBId == OfficialAiOperations.TeamId && x.TeamBSubmissionId == evoSub.Id &&
@@ -751,7 +795,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         for (int i = matches.Count - 1; i >= 0; i--)
         {
             var m = matches[i];
-            if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (!activeTeams.ContainsKey(m.TeamAId)) continue;
             if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
             firstForSeed.TryAdd((m.TeamAId, m.Seed), m.Id);
         }
@@ -759,7 +803,7 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         var recent = new Dictionary<string, List<(int NetHalf, string SubId)>>(StringComparer.Ordinal);
         foreach (var m in matches)
         {
-            if (!teams.ContainsKey(m.TeamAId)) continue;
+            if (!activeTeams.ContainsKey(m.TeamAId)) continue;
             if (string.Equals(m.EventName, "seed-retest", StringComparison.OrdinalIgnoreCase)) continue;
             if (!firstForSeed.TryGetValue((m.TeamAId, m.Seed), out var fid) || fid != m.Id) continue;
             if (recent.TryGetValue(m.TeamAId, out var bucket) && bucket.Count >= BossRollingWindow) continue;
@@ -773,32 +817,28 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
             bucket.Add((sc.OwnHalf - sc.OppHalf, m.TeamASubmissionId));
         }
 
-        var cleared = recent
+        var clearedRaw = recent
             .Where(kv => kv.Value.Count >= BossRollingWindow && kv.Value.Sum(x => x.NetHalf) > 0)
             .Select(kv => new
             {
                 TeamId = kv.Key,
-                TeamName = teams[kv.Key],
                 SubId = kv.Value[0].SubId,
                 Count = kv.Value.Count,
-                SumNet = kv.Value.Sum(x => x.NetHalf),
-                Prefs = prefsMap.TryGetValue(kv.Key, out var p) ? p : new TrialPrivacyPreference()
+                SumNet = kv.Value.Sum(x => x.NetHalf)
             })
-            .Where(x => x.Prefs.OptInLeaderboard ?? true)
             .OrderByDescending(x => x.SumNet)
             .ThenBy(x => Callsign(x.TeamId), StringComparer.Ordinal)
             .ToList();
 
-        var verLabels = await MatchVersionLabels.LoadAsync(db, cleared.Take(3).Select(x => x.SubId), ct);
-        var top3 = cleared.Take(3).Select((x, idx) => new EvoHallOfFameWinner(
-            Rank: idx + 1,
-            DisplayName: x.Prefs.ShowTeamName ? x.TeamName : Callsign(x.TeamId),
-            IsAnonymousName: !x.Prefs.ShowTeamName,
-            VersionLabel: x.Prefs.ShowVersion ? MatchVersionLabels.Get(verLabels, x.SubId) : "已隐藏",
-            NetScoreText: FormatAvgNet(x.SumNet, x.Count),
+        var verLabels = await MatchVersionLabels.LoadAsync(db, clearedRaw.Select(x => x.SubId), ct);
+        var rows = clearedRaw.Select(x => new EvoHallOfFameScoreRow(
+            TeamId: x.TeamId,
+            SubmissionId: x.SubId,
+            VersionLabel: MatchVersionLabels.Get(verLabels, x.SubId),
+            SumNetHalf: x.SumNet,
             SampleCount: x.Count)).ToList();
 
-        return new EvoHallOfFameSnapshot(evoSub.Id, evoSub.Version, evoSub.CreatedUtc, retiredUtc, cleared.Count, top3);
+        return new EvoHallOfFameScoreCache(evoSub.Id, evoSub.Version, evoSub.CreatedUtc, retiredUtc, rows);
     }
 
     private EvoCutoverBanner? LoadActiveEvoCutover()
@@ -818,23 +858,23 @@ public sealed class OfficialTrialArenaService(ContestPaths paths)
         }
     }
 
-    private Dictionary<string, EvoHallOfFameSnapshot> LoadEvoHofCache()
+    private Dictionary<string, EvoHallOfFameScoreCache> LoadEvoHofCache()
     {
         lock (prefLock)
         {
             try
             {
-                if (!File.Exists(EvoHofFile)) return new Dictionary<string, EvoHallOfFameSnapshot>(StringComparer.Ordinal);
-                return JsonSerializer.Deserialize<Dictionary<string, EvoHallOfFameSnapshot>>(
+                if (!File.Exists(EvoHofFile)) return new Dictionary<string, EvoHallOfFameScoreCache>(StringComparer.Ordinal);
+                return JsonSerializer.Deserialize<Dictionary<string, EvoHallOfFameScoreCache>>(
                     File.ReadAllText(EvoHofFile, Encoding.UTF8),
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                    ?? new Dictionary<string, EvoHallOfFameSnapshot>(StringComparer.Ordinal);
+                    ?? new Dictionary<string, EvoHallOfFameScoreCache>(StringComparer.Ordinal);
             }
-            catch { return new Dictionary<string, EvoHallOfFameSnapshot>(StringComparer.Ordinal); }
+            catch { return new Dictionary<string, EvoHallOfFameScoreCache>(StringComparer.Ordinal); }
         }
     }
 
-    private void SaveEvoHofCache(Dictionary<string, EvoHallOfFameSnapshot> cache)
+    private void SaveEvoHofCache(Dictionary<string, EvoHallOfFameScoreCache> cache)
     {
         lock (prefLock)
         {
