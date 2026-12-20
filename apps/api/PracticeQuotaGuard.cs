@@ -52,6 +52,36 @@ internal static class PracticeQuotaGuard
         return cstHour >= 1 && cstHour < 7;
     }
 
+    private sealed class PracticeFreezeConfig
+    {
+        public bool Paused { get; set; }
+        public string? Message { get; set; }
+    }
+
+    internal static IResult? CheckPracticeMatchFreeze(HttpContext http)
+    {
+        if (http.User.IsInRole("Judge")) return null;
+        try
+        {
+            var paths = http.RequestServices.GetService<ContestPaths>();
+            if (paths is null) return null;
+            string file = paths.File("practice-freeze.json");
+            if (!File.Exists(file)) return null;
+            var cfg = JsonSerializer.Deserialize<PracticeFreezeConfig>(
+                File.ReadAllText(file),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (cfg is null || !cfg.Paused) return null;
+            string msg = string.IsNullOrWhiteSpace(cfg.Message)
+                ? "初赛已截稿，服务器正在准备正式赛评测，已暂停所有练习、自测、试炼场与约战对局功能。"
+                : cfg.Message.Trim();
+            return Results.Json(new { error = msg }, statusCode: StatusCodes.Status403Forbidden);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     internal static async Task<IResult?> CheckPracticeMatchQuotaAsync(
         HttpContext http,
         ContestDb db,

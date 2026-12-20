@@ -62,6 +62,8 @@ public static class PlatformUpgradeApi
         {
             if (!config.GetValue<bool>(OfficialAiOperations.Feature)) return Results.NotFound();
             if (Judge(context)) return Results.Forbid();
+            if (PracticeQuotaGuard.CheckPracticeMatchFreeze(context) is { } frozen)
+                return frozen;
             if (await PracticeQuotaGuard.CheckPracticeMatchQuotaAsync(context, db, UserId(context), context.RequestAborted) is { } throttled)
                 return throttled;
             return await InvitationWriteAsync(context, antiforgery, scopes, async (_, services) => await services.GetRequiredService<OfficialAiOperations>().ChallengeAsync(UserId(context),
@@ -72,6 +74,8 @@ public static class PlatformUpgradeApi
         {
             if (!config.GetValue<bool>(PlatformUpgradeOperations.RematchFeature)) return Results.NotFound();
             if (Judge(context)) return Results.Forbid();
+            if (PracticeQuotaGuard.CheckPracticeMatchFreeze(context) is { } frozen)
+                return frozen;
             if (await PracticeQuotaGuard.CheckPracticeMatchQuotaAsync(context, db, UserId(context), context.RequestAborted) is { } throttled)
                 return throttled;
             return await WriteAsync(context, antiforgery, () => operations.RematchAsync(UserId(context), id, request.RequestKey,
@@ -80,18 +84,28 @@ public static class PlatformUpgradeApi
         });
         api.MapPost("/self-tests", async (SelfTestRequest request, HttpContext context, IAntiforgery antiforgery, ContestDb db, IServiceScopeFactory scopes) =>
         {
+            if (PracticeQuotaGuard.CheckPracticeMatchFreeze(context) is { } frozen)
+                return frozen;
             if (await PracticeQuotaGuard.CheckPracticeMatchQuotaAsync(context, db, UserId(context), context.RequestAborted) is { } throttled)
                 return throttled;
             return await InvitationWriteAsync(context, antiforgery, scopes, async (operations, _) => await operations.CreateSelfTestAsync(UserId(context), request.FirstSubmissionId,
                 request.SecondSubmissionId, request.RequestKey, context.RequestAborted));
         });
         api.MapPost("/invitations", (PracticeInvitationRequest request, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
-            InvitationWriteAsync(context, antiforgery, scopes, async (operations,_) => await operations.InviteMatchAsync(UserId(context), request.TargetTeamId, request.SubmissionId, context.RequestAborted)));
+        {
+            if (PracticeQuotaGuard.CheckPracticeMatchFreeze(context) is { } frozen)
+                return Task.FromResult(frozen);
+            return InvitationWriteAsync(context, antiforgery, scopes, async (operations, _) => await operations.InviteMatchAsync(UserId(context), request.TargetTeamId, request.SubmissionId, context.RequestAborted));
+        });
         api.MapPost("/invitations/{id}/respond", (string id, InvitationResponse request, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
-            InvitationWriteAsync(context, antiforgery, scopes, async (operations,_) => {
+        {
+            if (request.Accept == true && PracticeQuotaGuard.CheckPracticeMatchFreeze(context) is { } frozen)
+                return Task.FromResult(frozen);
+            return InvitationWriteAsync(context, antiforgery, scopes, async (operations, _) => {
                 var invitation = await operations.RespondMatchAsync(UserId(context), id, Accept(request), request.SubmissionId, context.RequestAborted);
                 return new { invitation, matchId = invitation.MatchId };
-            }));
+            });
+        });
         api.MapPost("/invitations/{id}/cancel", (string id, HttpContext context, IAntiforgery antiforgery, IServiceScopeFactory scopes) =>
             InvitationWriteAsync(context, antiforgery, scopes, async (operations,_) => await operations.CancelMatchAsync(UserId(context), id, context.RequestAborted)));
         api.MapGet("/schedule", (HttpContext context, PlatformUpgradeOperations operations) =>
