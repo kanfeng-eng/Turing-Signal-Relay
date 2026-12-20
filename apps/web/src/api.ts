@@ -25,8 +25,8 @@ export type ReplayFrame = { tick: number; scores: readonly [number, number]; uni
 export type ReplayMap = { terrain: string[]; frames: ReplayFrame[] }
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly retrySeconds = 0) {
-    super('TSR request failed (' + status + ')')
+  constructor(public readonly status: number, public readonly retrySeconds = 0, public readonly detail = '') {
+    super(detail || 'TSR request failed (' + status + ')')
   }
 }
 export function failure(error: unknown): string {
