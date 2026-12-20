@@ -590,7 +590,7 @@
 .pb-table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
   text-align: left;
   font-size: 0.89rem;
   font-variant-numeric: tabular-nums;
@@ -1091,11 +1091,12 @@
   }
   .pb-team-mobile-sub {
     display: grid;
+    white-space: nowrap;
   }
-  .pb-table .col-rank { width: 56px; padding-left: 8px; padding-right: 4px; }
-  .pb-table .col-team { padding-left: 6px; padding-right: 6px; }
-  .pb-table .col-pts { width: 52px; padding-left: 4px; padding-right: 6px; }
-  .pb-table .col-share { width: 58px; padding-left: 4px; padding-right: 8px; }
+  .pb-table .col-rank { width: 1%; white-space: nowrap; padding-left: 8px; padding-right: 6px; }
+  .pb-table .col-team { width: 100%; max-width: 0; padding-left: 6px; padding-right: 6px; }
+  .pb-table .col-pts { width: 1%; white-space: nowrap; padding-left: 6px; padding-right: 8px; }
+  .pb-table .col-share { width: 1%; white-space: nowrap; padding-left: 4px; padding-right: 8px; }
   .pb-flex-btn {
     padding: 5px 8px;
     font-size: 0.74rem;
