@@ -7,6 +7,7 @@ namespace TuringSignalRelay.Platform;
 
 internal static class PracticeQuotaGuard
 {
+    private static readonly bool PracticeQuotaEnabled = false;
     private const int DayPracticeLimitPerHour = 40;
     private const int NightPracticeLimitPerHour = 20;
     private const int DaySubmitLimitPerHour = 20;
@@ -30,8 +31,11 @@ internal static class PracticeQuotaGuard
             var map = JsonSerializer.Deserialize<Dictionary<string, QuotaOverrideEntry>>(
                 File.ReadAllText(file),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (map is null || !map.TryGetValue(teamId, out var entry) || entry is null)
-                return null;
+            if (map is null) return null;
+            QuotaOverrideEntry? entry = null;
+            if (!map.TryGetValue(teamId, out entry) || entry is null)
+                map.TryGetValue("*", out entry);
+            if (entry is null) return null;
             if (entry.ExpiresUtc.HasValue && DateTime.SpecifyKind(entry.ExpiresUtc.Value.ToUniversalTime(), DateTimeKind.Utc) <= nowUtc)
                 return null;
             return entry;
@@ -54,6 +58,7 @@ internal static class PracticeQuotaGuard
         string userId,
         CancellationToken ct)
     {
+        if (!PracticeQuotaEnabled) return null;
         if (http.User.IsInRole("Judge")) return null;
         string? teamId = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
@@ -66,6 +71,7 @@ internal static class PracticeQuotaGuard
         var windowStart = nowUtc.AddHours(-1);
         bool night = IsNightWindowCst(nowUtc);
         var ov = ReadOverride(http, teamId, nowUtc);
+        if (ov?.PracticePerHour is <= 0) return null;
         int limit = ov?.PracticePerHour is > 0 and <= 500
             ? ov.PracticePerHour.Value
             : (night ? NightPracticeLimitPerHour : DayPracticeLimitPerHour);
@@ -110,6 +116,7 @@ internal static class PracticeQuotaGuard
         var windowStart = nowUtc.AddHours(-1);
         bool night = IsNightWindowCst(nowUtc);
         var ov = ReadOverride(http, teamId, nowUtc);
+        if (ov?.SubmitPerHour is <= 0) return null;
         int limit = ov?.SubmitPerHour is > 0 and <= 200
             ? ov.SubmitPerHour.Value
             : (night ? NightSubmitLimitPerHour : DaySubmitLimitPerHour);
