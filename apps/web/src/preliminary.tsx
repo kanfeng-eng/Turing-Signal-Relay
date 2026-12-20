@@ -6,6 +6,7 @@ import type { Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { apiGet } from './r4-modules-api'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatScore, formatTime, versionLabel } from './ui'
+import { PreliminaryLiveTv } from './preliminary-live-tv'
 import './preliminary.css'
 
 type Tab = 'standings' | 'matches' | 'matchups'
@@ -586,6 +587,16 @@ export function PreliminaryPage({ session }: { session: Session }) {
           </div>
         )}
       </section>}
+
+      {data && data.matches.items.length > 0 && (
+        <PreliminaryLiveTv
+          matches={data.matches.items}
+          standings={data.standings}
+          ownTeamId={session.teamId}
+          isLiveTournament={isLive}
+          session={session}
+        />
+      )}
 
       <details className="prelim-rules">
         <summary>初赛赛制与 4 级破平规则说明</summary>

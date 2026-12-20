@@ -7,13 +7,18 @@
   const help = document.getElementById('loading-help');
   const params = new URLSearchParams(location.search);
   const match = params.get('match');
-  const ownOnly = params.get('view') === 'own';
+  const viewMode = params.get('view');
+  const ownOnly = viewMode === 'own';
+  const publicView = viewMode === 'public';
+  const usesViewReplay = ownOnly || publicView;
+  const autoplay = params.get('autoplay') === '1';
   const game = params.get('game') || '1';
   let instance = null;
   let ready = false;
   let readyData = null;
   let replay = null;
   let sent = false;
+  let autoPlayed = false;
 
   const full = document.getElementById('fullscreen');
   const fullLabel = document.getElementById('fullscreen-label');
@@ -23,7 +28,7 @@
   const sessionClock = document.getElementById('session-clock');
   const sessionProgress = document.getElementById('session-progress');
   const scopeLabel = document.getElementById('scope-label');
-  scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : match ? '完整回放' : '演示') : '回放';
+  scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : publicView ? '公开实况' : match ? '完整回放' : '演示') : '回放';
   const clock = tick => {
     if (!Number.isFinite(tick)) return '--:--';
     const seconds = Math.floor(Math.max(0, tick) / 10);
@@ -168,6 +173,10 @@
     } else if (data.state === 'error') fail(data.message);
     else if (data.state === 'loaded' || data.state === 'playback') {
       showPlayback(data);
+      if (autoplay && !autoPlayed && instance && data.state === 'loaded' && !data.playing) {
+        autoPlayed = true;
+        try { instance.SendMessage('ObserverRoot', 'ReplayCommand', 'play'); } catch { /* ignore */ }
+      }
     }
   });
 
@@ -187,7 +196,7 @@
     if (match !== null) {
       if (!match || match.length > 160 || /[\x00-\x1f/\\]/.test(match)) throw new Error('比赛编号无效。');
       label.textContent = '正在读取第 ' + game + ' 局比赛回放…';
-      const endpoint = ownOnly ? '/view-replay/' + game : '/artifacts/replay-' + game;
+      const endpoint = ownOnly ? '/view-replay/' + game : publicView ? '/public-replay/' + game : '/artifacts/replay-' + game;
       const response = await fetch('/api/matches/' + encodeURIComponent(match) + endpoint,
         { credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' } });
       if (response.status === 401) throw new Error('登录已过期，请重新登录后打开回放。');
@@ -197,13 +206,13 @@
       if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error('服务器未返回有效回放，请先确认登录状态。');
       replay = await response.text();
       const header = JSON.parse(replay);
-      if (ownOnly ? (header.type !== 'tsr-view-replay-v1' || ![0,1].includes(header.ownSide)) : (header.type !== 'relay-replay' && header.type !== 'observer-recording')) throw new Error('服务器返回了不支持的回放格式。');
+      if (usesViewReplay ? (header.type !== 'tsr-view-replay-v1' || ![0,1].includes(header.ownSide)) : (header.type !== 'relay-replay' && header.type !== 'observer-recording')) throw new Error('服务器返回了不支持的回放格式。');
     }
     label.textContent = '正在下载并启动 3D 观战场景…';
     const configResponse = await fetch('observer-config.json', { credentials: 'same-origin' });
     if (!configResponse.ok) throw new Error('3D 场景配置加载失败。');
     const config = await configResponse.json();
-    if (ownOnly && config.ownReplaySupported !== true) throw new Error('本队 3D 回放资源尚未更新。');
+    if (usesViewReplay && config.ownReplaySupported !== true) throw new Error('本队 3D 回放资源尚未更新。');
     const script = document.createElement('script');
     script.src = config.loaderUrl;
     await new Promise((resolve, reject) => {
