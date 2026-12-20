@@ -540,58 +540,63 @@ export function PreliminaryPage({ session }: { session: Session }) {
         </div>
 
         {(liveMatches.length > 0 || recentCompleted.length > 0) && (
-          <div className="prelim-ticker" aria-label="实时战况播报">
-            <div className="prelim-ticker-head">
-              <span className="prelim-ticker-label">
-                <span className={'prelim-live-dot ' + (liveMatches.length > 0 ? 'is-live' : 'is-done')} aria-hidden="true" />
-                {liveMatches.length > 0 ? `正在激战 (${liveMatches.length}) · 最新赛果` : '最新完赛速报'}
-              </span>
-              <button type="button" className="prelim-ticker-more" onClick={() => setTab('matches')}>
-                全部赛果与观战 →
-              </button>
-            </div>
-            <div className="prelim-ticker-track">
-              {liveMatches.map(m => (
-                <Link
-                  key={m.id}
-                  to="/matches/$matchId"
-                  params={{ matchId: m.id }}
-                  search={{ game: 1 }}
-                  className="prelim-ticker-card is-running"
-                >
-                  <div className="ticker-card-top">
-                    <span className="ticker-badge-live">LIVE</span>
-                    <span className="ticker-meta mono">{m.roundName || '正式赛'} · #{m.seed}</span>
-                  </div>
-                  <div className="ticker-card-teams">
-                    <span>{m.teamAName}</span>
-                    <em className="ticker-vs">VS</em>
-                    <span>{m.teamBName}</span>
-                  </div>
-                </Link>
-              ))}
-              {recentCompleted.map(m => (
-                <Link
-                  key={m.id}
-                  to="/matches/$matchId"
-                  params={{ matchId: m.id }}
-                  search={{ game: 1 }}
-                  className="prelim-ticker-card is-done"
-                >
-                  <div className="ticker-card-top">
-                    <span className="ticker-badge-done">完赛 · 观战</span>
-                    <span className="ticker-meta mono">{m.roundName || '正式赛'}</span>
-                  </div>
-                  <div className="ticker-card-teams">
-                    <span className={m.winnerTeam === 0 ? 'is-win' : ''}>{m.teamAName}</span>
-                    <strong className="ticker-score mono">
-                      {m.totalScoreHalfPoints ? `${fmtHalf(m.totalScoreHalfPoints[0])}:${fmtHalf(m.totalScoreHalfPoints[1])}` : '—'}
-                    </strong>
-                    <span className={m.winnerTeam === 1 ? 'is-win' : ''}>{m.teamBName}</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
+          <div className="prelim-feed-grid" aria-label="实时战况播报">
+            {liveMatches.length > 0 && (
+              <section className="prelim-feed-box is-live-box">
+                <header className="prelim-feed-head">
+                  <span className="prelim-ticker-label">
+                    <span className="prelim-live-dot is-live" aria-hidden="true" />
+                    正在激战（{liveMatches.length} 场并行）
+                  </span>
+                  <button type="button" className="prelim-ticker-more" onClick={() => setTab('matches')}>
+                    全部赛况 →
+                  </button>
+                </header>
+                <div className="prelim-feed-list">
+                  {liveMatches.map(m => (
+                    <Link
+                      key={m.id}
+                      to="/matches/$matchId"
+                      params={{ matchId: m.id }}
+                      search={{ game: 1 }}
+                      className="prelim-feed-row is-running"
+                    >
+                      <span className="feed-team is-left">{m.teamAName}</span>
+                      <span className="feed-vs mono">LIVE</span>
+                      <span className="feed-team is-right">{m.teamBName}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {recentCompleted.length > 0 && (
+              <section className="prelim-feed-box">
+                <header className="prelim-feed-head">
+                  <span className="prelim-ticker-label">刚刚完赛 · 点击观战</span>
+                  <button type="button" className="prelim-ticker-more" onClick={() => setTab('matches')}>
+                    全部赛果 →
+                  </button>
+                </header>
+                <div className="prelim-feed-recent-grid">
+                  {recentCompleted.slice(0, 4).map(m => (
+                    <Link
+                      key={m.id}
+                      to="/matches/$matchId"
+                      params={{ matchId: m.id }}
+                      search={{ game: 1 }}
+                      className="prelim-feed-row"
+                    >
+                      <span className={'feed-team is-left' + (m.winnerTeam === 0 ? ' is-win' : '')}>{m.teamAName}</span>
+                      <strong className="feed-score mono">
+                        {m.totalScoreHalfPoints ? `${fmtHalf(m.totalScoreHalfPoints[0])}:${fmtHalf(m.totalScoreHalfPoints[1])}` : '—'}
+                      </strong>
+                      <span className={'feed-team is-right' + (m.winnerTeam === 1 ? ' is-win' : '')}>{m.teamBName}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </section>}
@@ -749,11 +754,11 @@ export function PreliminaryPage({ session }: { session: Session }) {
                         <tr>
                           <th className="col-rank">排名</th>
                           <th className="col-team">战队</th>
-                          <th className="col-record">大场战绩（胜 / 平 / 负）</th>
-                          <th className="col-pts">大场积分</th>
-                          <th className="col-sb">SB 加权分</th>
-                          <th className="col-bo2">Bo2 战绩（净胜场）</th>
-                          <th className="col-diff">场均 Bo2 净胜分</th>
+                          <th className="col-record prelim-hide-sm">大场战绩（胜 / 平 / 负）</th>
+                          <th className="col-pts">积分</th>
+                          <th className="col-sb prelim-hide-sm">SB 分</th>
+                          <th className="col-bo2 prelim-hide-md">Bo2 战绩（净胜场）</th>
+                          <th className="col-diff prelim-hide-md">场均净胜分</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -803,18 +808,24 @@ export function PreliminaryPage({ session }: { session: Session }) {
                                 </div>
                               </td>
                               <td className="col-team">
-                                <div className="prelim-team-cell">
-                                  <button type="button" className="prelim-team-btn" onClick={() => filterByTeam(row.teamName)}>
-                                    {row.teamName}
-                                  </button>
-                                  {isPlaying && <span className="prelim-live-pill" title="当前正在进行正式赛">LIVE</span>}
-                                  {isOwn && <span className="prelim-zone zone-own">本队</span>}
-                                  {row.bracketZone === 'winner' && <span className="prelim-zone zone-winner">胜者组</span>}
-                                  {row.bracketZone === 'loser' && <span className="prelim-zone zone-loser">败者组</span>}
-                                  {row.disqualified && <span className="muted">（已取消资格）</span>}
+                                <div className="prelim-team-wrap">
+                                  <div className="prelim-team-cell">
+                                    <button type="button" className="prelim-team-btn" onClick={() => filterByTeam(row.teamName)}>
+                                      {row.teamName}
+                                    </button>
+                                    {isPlaying && <span className="prelim-live-pill" title="当前正在进行正式赛">LIVE</span>}
+                                    {isOwn && <span className="prelim-zone zone-own">本队</span>}
+                                    {row.bracketZone === 'winner' && <span className="prelim-zone zone-winner prelim-hide-sm">胜者组</span>}
+                                    {row.bracketZone === 'loser' && <span className="prelim-zone zone-loser prelim-hide-sm">败者组</span>}
+                                    {row.disqualified && <span className="muted">（已取消资格）</span>}
+                                  </div>
+                                  <div className="prelim-mobile-sub mono">
+                                    <span>{row.seriesWins}胜{row.seriesDraws}平{row.seriesLosses}负 · SB {row.sbScore.toFixed(1)}</span>
+                                    <RecordBar wins={row.seriesWins} draws={row.seriesDraws} losses={row.seriesLosses} />
+                                  </div>
                                 </div>
                               </td>
-                              <td className="col-record">
+                              <td className="col-record prelim-hide-sm">
                                 <div className="prelim-record-cell mono">
                                   <span>
                                     <strong>{row.seriesPlayed}</strong>
@@ -832,14 +843,14 @@ export function PreliminaryPage({ session }: { session: Session }) {
                                   )}
                                 </div>
                               </td>
-                              <td className="col-sb mono">{row.sbScore.toFixed(1)}</td>
-                              <td className="col-bo2 mono">
+                              <td className="col-sb prelim-hide-sm mono">{row.sbScore.toFixed(1)}</td>
+                              <td className="col-bo2 prelim-hide-md mono">
                                 <span>{row.bo2Wins}胜 {row.bo2Draws}平 {row.bo2Losses}负</span>
                                 <span className={'prelim-net-tag ' + (row.bo2NetWins > 0 ? 'is-pos' : row.bo2NetWins < 0 ? 'is-neg' : '')}>
                                   {row.bo2NetWins > 0 ? `+${row.bo2NetWins}` : row.bo2NetWins}
                                 </span>
                               </td>
-                              <td className="col-diff mono">
+                              <td className="col-diff prelim-hide-md mono">
                                 {row.bo2Played > 0 ? (
                                   <span className={row.avgBo2ScoreDiff > 0 ? 'prelim-score-win' : row.avgBo2ScoreDiff < 0 ? 'prelim-score-loss' : ''}>
                                     {fmtSigned(row.avgBo2ScoreDiff, 2)}
