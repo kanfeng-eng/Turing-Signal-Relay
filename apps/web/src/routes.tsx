@@ -17,6 +17,7 @@ import { asKind, MatchList } from './history'
 import type { Kind } from './history'
 import { ResultsPage } from './results'
 import { PreliminaryPage } from './preliminary'
+import { PublicBoardPage } from './public-board'
 import { SnowMarch } from './snow-march'
 import { Button, Empty, ErrorNotice, Icon, Pending, Shell } from './ui'
 
@@ -114,6 +115,12 @@ function LoginPage() {
           </Button>
         </form>
         <p className="muted">还没有账号？<a href="/Register">前往赛事注册</a></p>
+        <div className="login-public-board">
+          <span className="muted">想直接围观初赛排名或分享战绩？</span>
+          <Link to="/board" search={{}} className="plain-link">
+            <Icon name="trophy" />免登录实时滚榜 →
+          </Link>
+        </div>
       </div>
     </section>
   </main>
@@ -144,6 +151,18 @@ const dossierRoute = createRoute({getParentRoute:() => rootRoute,path:'/dossier'
   component:() => <Protected render={session => <DossierPage session={session}/>}/>})
 const preliminaryRoute = createRoute({getParentRoute:() => rootRoute,path:'/preliminary',
   component:() => <Protected render={session => <PreliminaryPage session={session}/>}/>})
+const boardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/board',
+  validateSearch: (raw: Record<string, unknown>): { team?: string } =>
+    typeof raw.team === 'string' && raw.team.trim().length > 0 && raw.team.length <= 80
+      ? { team: raw.team.trim() }
+      : {},
+  component: function PublicBoardRouteView() {
+    const { team } = boardRoute.useSearch()
+    return <PublicBoardPage focusTeam={team} />
+  },
+})
 const judgeRoute = createRoute({getParentRoute:() => rootRoute,path:'/judge',
   component:() => <Protected render={session => session.isJudge ? <JudgePage session={session}/> :
     <Empty title="无裁判权限"><Link to="/lobby">返回对战大厅</Link></Empty>}/>})
@@ -198,7 +217,7 @@ const legacy = createRoute({
   },
 })
 export const routes = createRouter({
-  routeTree: rootRoute.addChildren([home,loginRoute,lobbyRoute,teamRoute,versionsRoute,challengeRoute,practiceRoute,trialsRoute,dossierRoute,preliminaryRoute,judgeRoute,judgeTeamsRoute,matchesRoute,detailRoute,legacy]),
+  routeTree: rootRoute.addChildren([home,loginRoute,boardRoute,lobbyRoute,teamRoute,versionsRoute,challengeRoute,practiceRoute,trialsRoute,dossierRoute,preliminaryRoute,judgeRoute,judgeTeamsRoute,matchesRoute,detailRoute,legacy]),
   // Reuse the same primitive URL encoding for links, bookmark redirects, and login returns.
   parseSearch: s => Object.fromEntries(new URLSearchParams(s)),
   stringifySearch: values => {

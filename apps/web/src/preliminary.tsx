@@ -456,6 +456,14 @@ export function PreliminaryPage({ session }: { session: Session }) {
         title="初赛动态滚榜与观战"
         detail="71 支正式战队全员单循环（3 种子双边 Bo2 · 2:0 早停），实时计算 4 级破平积分并同步开放 2D/3D 公开回放。"
         right={<div className="prelim-head-actions">
+          <Link
+            to="/board"
+            search={ownRow ? { team: ownRow.teamName } : {}}
+            className="button button-secondary"
+            title="打开免登录公开滚榜并生成炫耀战报卡"
+          >
+            <Icon name="trophy" />免登分享榜 / 炫耀卡
+          </Link>
           <Button
             variant={stageMode ? 'primary' : 'secondary'}
             onClick={() => setStageMode(v => !v)}
@@ -719,6 +727,7 @@ export function PreliminaryPage({ session }: { session: Session }) {
                     <div><span>Bo2 净胜</span><strong>{ownRow.bo2NetWins > 0 ? `+${ownRow.bo2NetWins}` : ownRow.bo2NetWins}</strong></div>
                   </div>
                   <div className="own-spot-actions">
+                    <Link to="/board" search={{ team: ownRow.teamName }} className="button button-secondary">炫耀战报卡</Link>
                     <Button variant="secondary" onClick={jumpToOwnTeam}>定位到本队</Button>
                     <Button variant="primary" onClick={() => filterByTeam(ownRow.teamName)}>本队赛果</Button>
                   </div>
