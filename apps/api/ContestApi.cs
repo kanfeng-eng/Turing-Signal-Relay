@@ -66,6 +66,8 @@ public static class ContestApi
                 await antiforgery.ValidateRequestAsync(context);
                 var account = await users.GetUserAsync(context.User);
                 if (account?.TeamId == null) return Results.Forbid();
+                if (PracticeQuotaGuard.CheckSubmissionFreeze(context) is { } frozen)
+                    return frozen;
                 if (await PracticeQuotaGuard.CheckSubmissionQuotaAsync(context, db, account.TeamId, context.RequestAborted) is { } throttled)
                     return throttled;
                 var form = await context.Request.ReadFormAsync(context.RequestAborted);

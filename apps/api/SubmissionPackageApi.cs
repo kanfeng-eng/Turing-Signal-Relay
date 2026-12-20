@@ -14,6 +14,8 @@ public static class SubmissionPackageApi
                 await antiforgery.ValidateRequestAsync(context);
                 var account = await users.GetUserAsync(context.User);
                 if (account?.TeamId == null) return Results.Forbid();
+                if (PracticeQuotaGuard.CheckSubmissionFreeze(context) is { } frozen)
+                    return frozen;
                 if (await PracticeQuotaGuard.CheckSubmissionQuotaAsync(context, db, account.TeamId, context.RequestAborted) is { } throttled)
                     return throttled;
                 if (!context.Request.HasFormContentType) return Results.BadRequest(new { error = "请使用文件表单上传 ZIP 参赛包。" });
