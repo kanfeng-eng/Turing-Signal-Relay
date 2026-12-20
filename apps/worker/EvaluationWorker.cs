@@ -78,22 +78,39 @@ public static class EvaluationWorker
                 if (atomic) await new AtomicEvaluation(initial, paths, sandbox).RecoverAsync(stop.Token);
                 else await new EvaluationProcessor(initial, paths, sandbox).RecoverAsync(stop.Token);
             }
-            Console.WriteLine("EVALUATION_WORKER_READY");
-            while (!stop.IsCancellationRequested)
+            int concurrency = admission.UsePostgres && !atomic && int.TryParse(Environment.GetEnvironmentVariable("TSR_WORKER_CONCURRENCY"), out int w)
+                ? Math.Clamp(w, 1, 2)
+                : 1;
+            DbContextOptions<ContestDb> workerOptions = options;
+            if (concurrency > 1)
             {
-                if (postgres is not null && (postgres.State != System.Data.ConnectionState.Open ||
-                    postgres.ProcessID != ownerPid))
-                    throw new InvalidOperationException("Lost PostgreSQL Worker ownership; stop instead of reconnecting.");
-                using var db = new ContestDb(options);
-                bool processed = atomic
-                    ? await new AtomicEvaluation(db, paths, sandbox).ProcessOneAsync(stop.Token)
-                    : await new EvaluationProcessor(db, paths, sandbox).ProcessOneAsync(stop.Token);
-                if (!processed)
+                var poolBuilder = new DbContextOptionsBuilder<ContestDb>();
+                ContestProvider.Configure(poolBuilder, paths);
+                workerOptions = poolBuilder.Options;
+            }
+            Console.WriteLine($"EVALUATION_WORKER_READY concurrency={concurrency}");
+            async Task RunSlotAsync(int slot)
+            {
+                while (!stop.IsCancellationRequested)
                 {
-                    bool hunted = await BossPreBattleDispatcher.TryEnqueueProactiveHuntAsync(db, paths, stop.Token);
-                    if (!hunted) await Task.Delay(1000, stop.Token);
+                    if (postgres is not null && (postgres.State != System.Data.ConnectionState.Open ||
+                        postgres.ProcessID != ownerPid))
+                        throw new InvalidOperationException("Lost PostgreSQL Worker ownership; stop instead of reconnecting.");
+                    using var db = new ContestDb(workerOptions);
+                    bool processed = atomic
+                        ? await new AtomicEvaluation(db, paths, sandbox).ProcessOneAsync(stop.Token)
+                        : await new EvaluationProcessor(db, paths, sandbox).ProcessOneAsync(stop.Token);
+                    if (!processed)
+                    {
+                        bool hunted = slot == 0 && await BossPreBattleDispatcher.TryEnqueueProactiveHuntAsync(db, paths, stop.Token);
+                        if (!hunted) await Task.Delay(1000, stop.Token);
+                    }
                 }
             }
+            if (concurrency == 1)
+                await RunSlotAsync(0);
+            else
+                await Task.WhenAll(Enumerable.Range(0, concurrency).Select(RunSlotAsync));
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         finally

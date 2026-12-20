@@ -7,6 +7,8 @@ namespace TuringSignalRelay.Evaluation;
 
 public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, SandboxClient sandbox)
 {
+    private static readonly SemaphoreSlim ClaimGate = new(1, 1);
+
     public async Task RecoverAsync(CancellationToken cancellation)
     {
         foreach (var submission in await db.Submissions.Where(x => x.Status == "compiling").ToListAsync(cancellation))
@@ -51,8 +53,10 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             return true;
         }
         ContestMatch? match;
-        await using (var claim = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation))
+        await ClaimGate.WaitAsync(cancellation);
+        try
         {
+            await using var claim = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation);
             DateTime yieldCutoff = now.AddSeconds(-45);
             match = await db.Matches.Where(x => x.Status == "queued" && (x.ScheduledUtc == null || x.ScheduledUtc <= now))
                 .OrderByDescending(x => x.Kind == "official")
@@ -65,6 +69,10 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             await db.SaveChangesAsync(cancellation);
             await claim.CommitAsync(cancellation);
         }
+        finally
+        {
+            ClaimGate.Release();
+        }
         try
         {
             await RunMatchAsync(match, cancellation);
@@ -74,14 +82,22 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             match.Status = match.Attempts < 2 ? "queued" : "failed";
             match.Diagnostic = "评测基础设施故障 " + error.Message;
         }
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation);
-        if (await db.Teams.AnyAsync(x => (x.Id == match.TeamAId || x.Id == match.TeamBId) && x.Disqualified, cancellation))
+        await ClaimGate.WaitAsync(cancellation);
+        try
         {
-            match.Status = "disqualified";
-            match.Diagnostic = "关联队伍已被裁判取消参赛资格。";
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation);
+            if (await db.Teams.AnyAsync(x => (x.Id == match.TeamAId || x.Id == match.TeamBId) && x.Disqualified, cancellation))
+            {
+                match.Status = "disqualified";
+                match.Diagnostic = "关联队伍已被裁判取消参赛资格。";
+            }
+            await db.SaveChangesAsync(cancellation);
+            await transaction.CommitAsync(cancellation);
         }
-        await db.SaveChangesAsync(cancellation);
-        await transaction.CommitAsync(cancellation);
+        finally
+        {
+            ClaimGate.Release();
+        }
         return true;
     }
 
