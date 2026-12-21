@@ -179,10 +179,12 @@ function renderFlexCard(
           : row.rank <= 8 ? '#60a5fa'
             : '#818cf8'
 
-  const tierBadge = row.rank === 1 ? '榜首领跑 · TOP 1'
-    : row.rank <= 4 ? '胜者组晋级区 · TOP 4（双败两条命）'
-      : row.rank <= 8 ? '败者组晋级区 · TOP 8（线下决赛圈）'
-        : `${data.summary.teamCount} 强全员单循环激战中`
+  const tierBadge = row.rank === 1 ? '初赛榜首 · TOP 1'
+    : row.rank <= 4 ? '胜者组晋级 · TOP 4（双败两条命）'
+      : row.rank <= 8 ? '败者组晋级 · TOP 8（线下决赛圈）'
+        : data.isLive
+          ? `${data.summary.teamCount} 强全员单循环激战中`
+          : `2026 图灵杯初赛 · ${data.summary.teamCount} 强正式完赛`
 
   const bg = ctx.createLinearGradient(0, 0, W, H)
   bg.addColorStop(0, '#090f1d')
@@ -231,7 +233,7 @@ function renderFlexCard(
   ctx.fillStyle = '#94a3b8'
   ctx.font = '700 26px "Microsoft YaHei UI", "PingFang SC", sans-serif'
   ctx.textAlign = 'left'
-  ctx.fillText('TURING CUP 2026 · 电波接力初赛实时战报', 88, 124)
+  ctx.fillText(data.isLive ? 'TURING CUP 2026 · 电波接力初赛实时战报' : 'TURING CUP 2026 · 电波接力初赛正式战报', 88, 124)
 
   const pct = data.summary.plannedMatchups > 0
     ? ((data.summary.decidedMatchups / data.summary.plannedMatchups) * 100).toFixed(1)
@@ -255,7 +257,7 @@ function renderFlexCard(
   ctx.textAlign = 'center'
   ctx.fillStyle = '#94a3b8'
   ctx.font = '600 28px "Microsoft YaHei UI", "PingFang SC", sans-serif'
-  ctx.fillText('CURRENT LIVE RANK', W / 2, 310)
+  ctx.fillText(data.isLive ? 'CURRENT LIVE RANK' : 'OFFICIAL FINAL RANK', W / 2, 310)
 
   ctx.fillStyle = tierAccent
   ctx.font = '800 184px Consolas, "Cascadia Mono", system-ui, sans-serif'
@@ -658,7 +660,7 @@ export function PublicBoardPage({ focusTeam }: { focusTeam?: string | undefined 
                 <span className="pb-channel">TURING CUP 2026</span>
                 <span className="pb-guest-pill">免登录公开榜</span>
               </div>
-              <h1>电波接力 · 初赛实时榜</h1>
+              <h1>{isLive ? '电波接力 · 初赛实时榜' : '电波接力 · 初赛正式榜单'}</h1>
             </div>
           </div>
 
@@ -693,7 +695,7 @@ export function PublicBoardPage({ focusTeam }: { focusTeam?: string | undefined 
                 <div className="pb-progress-top">
                   <div className="pb-live-badge">
                     <span className={'pb-dot ' + (isLive ? 'is-live' : 'is-done')} aria-hidden="true" />
-                    <strong>{isLive ? '实时滚榜进行中' : '初赛已全部完赛'}</strong>
+                    <strong>{isLive ? '实时滚榜进行中' : '初赛正式成绩已公示'}</strong>
                     <span className="pb-pct mono">{progressPct.toFixed(1)}%</span>
                   </div>
                   <div className="pb-poll-right">

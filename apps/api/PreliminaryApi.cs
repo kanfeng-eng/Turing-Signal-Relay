@@ -33,10 +33,73 @@ internal static class PreliminaryApi
         CachedGameScore? Game2,
         CachedGameScore? DecisiveGame);
 
+    private sealed record PreliminaryExhibitionPolicy(
+        HashSet<string> ExhibitionTeamIds,
+        HashSet<string> EventNames);
+
+    private static readonly object PolicyLock = new();
+    private static string? _cachedPolicyPath;
+    private static DateTime _cachedPolicyMtimeUtc = DateTime.MinValue;
+    private static PreliminaryExhibitionPolicy _cachedPolicy = new(
+        new HashSet<string>(StringComparer.Ordinal),
+        new HashSet<string>(StringComparer.Ordinal));
+
     private static readonly ConcurrentDictionary<string, CachedOfficialBo2> ScoreCache = new(StringComparer.Ordinal);
 
     public const string PublicFeature = "Preliminary:PublicEnabled";
+    public const string ExhibitionFileConfig = "Preliminary:ExhibitionFile";
+    public const string DefaultExhibitionFile = "/etc/tsr-r4/preliminary-exhibition.json";
     public static bool IsPublicEnabled(IConfiguration config) => config.GetValue<bool>(PublicFeature);
+
+    private static PreliminaryExhibitionPolicy LoadExhibitionPolicy(IConfiguration config)
+    {
+        string path = config[ExhibitionFileConfig]?.Trim() is { Length: > 0 } p ? p : DefaultExhibitionFile;
+        lock (PolicyLock)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    _cachedPolicyPath = path;
+                    _cachedPolicyMtimeUtc = DateTime.MinValue;
+                    _cachedPolicy = new(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+                    return _cachedPolicy;
+                }
+                var mtime = File.GetLastWriteTimeUtc(path);
+                if (string.Equals(_cachedPolicyPath, path, StringComparison.Ordinal) && mtime == _cachedPolicyMtimeUtc)
+                    return _cachedPolicy;
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                var root = doc.RootElement;
+                var exIds = new HashSet<string>(StringComparer.Ordinal);
+                if (root.TryGetProperty("exhibitionTeamIds", out var exArr) && exArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in exArr.EnumerateArray())
+                    {
+                        var id = el.GetString()?.Trim();
+                        if (!string.IsNullOrEmpty(id)) exIds.Add(id);
+                    }
+                }
+                var evNames = new HashSet<string>(StringComparer.Ordinal);
+                if (root.TryGetProperty("eventNames", out var evArr) && evArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in evArr.EnumerateArray())
+                    {
+                        var name = el.GetString()?.Trim();
+                        if (!string.IsNullOrEmpty(name)) evNames.Add(name);
+                    }
+                }
+                _cachedPolicyPath = path;
+                _cachedPolicyMtimeUtc = mtime;
+                _cachedPolicy = new(exIds, evNames);
+                return _cachedPolicy;
+            }
+            catch
+            {
+                return _cachedPolicy;
+            }
+        }
+    }
 
     public static void Map(WebApplication app)
     {
@@ -72,6 +135,8 @@ internal static class PreliminaryApi
             int size = Math.Clamp(pageSize ?? 30, 10, 100);
             int index = Math.Clamp(page ?? 1, 1, 10000);
 
+            var policy = LoadExhibitionPolicy(config);
+
             var allOfficial = await db.Matches.AsNoTracking()
                 .Where(m => m.Kind == "official" && m.Status != "cancelled" && m.Status != "disqualified")
                 .OrderByDescending(m => m.CreatedUtc)
@@ -86,9 +151,35 @@ internal static class PreliminaryApi
                 .ToArray();
 
             string? eventFilter = string.IsNullOrWhiteSpace(eventName) ? null : eventName.Trim();
-            var eventMatches = eventFilter == null
-                ? allOfficial
-                : allOfficial.Where(m => string.Equals(m.EventName, eventFilter, StringComparison.Ordinal)).ToList();
+            var rawEventMatches = eventFilter != null
+                ? allOfficial.Where(m => string.Equals(m.EventName, eventFilter, StringComparison.Ordinal)).ToList()
+                : policy.EventNames.Count > 0
+                    ? allOfficial.Where(m => !string.IsNullOrEmpty(m.EventName) && policy.EventNames.Contains(m.EventName)).ToList()
+                    : allOfficial;
+
+            var allTeamIds = rawEventMatches
+                .SelectMany(m => new[] { m.TeamAId, m.TeamBId })
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+            var allTeamRows = allTeamIds.Length == 0
+                ? []
+                : await db.Teams.AsNoTracking()
+                    .Where(t => allTeamIds.Contains(t.Id))
+                    .Select(t => new PreliminaryTeamInput(t.Id, t.Name, t.Disqualified))
+                    .ToListAsync(ct);
+
+            var excludedIds = new HashSet<string>(policy.ExhibitionTeamIds, StringComparer.Ordinal);
+            foreach (var tr in allTeamRows)
+            {
+                if (tr.Disqualified) excludedIds.Add(tr.TeamId);
+            }
+
+            var teamRows = allTeamRows.Where(t => !excludedIds.Contains(t.TeamId)).ToList();
+            var eventMatches = excludedIds.Count == 0
+                ? rawEventMatches
+                : rawEventMatches.Where(m => !excludedIds.Contains(m.TeamAId) && !excludedIds.Contains(m.TeamBId)).ToList();
 
             var rounds = eventMatches
                 .Select(m => m.RoundName)
@@ -97,18 +188,6 @@ internal static class PreliminaryApi
                 .OrderBy(s => s, StringComparer.Ordinal)
                 .ToArray();
 
-            var teamIds = eventMatches
-                .SelectMany(m => new[] { m.TeamAId, m.TeamBId })
-                .Where(id => !string.IsNullOrEmpty(id))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-
-            var teamRows = teamIds.Length == 0
-                ? []
-                : await db.Teams.AsNoTracking()
-                    .Where(t => teamIds.Contains(t.Id))
-                    .Select(t => new PreliminaryTeamInput(t.Id, t.Name, t.Disqualified))
-                    .ToListAsync(ct);
             var teamNames = teamRows.ToDictionary(t => t.TeamId, t => t.TeamName, StringComparer.Ordinal);
 
             var subIds = eventMatches
@@ -141,7 +220,7 @@ internal static class PreliminaryApi
                     parsed?.TotalBHalfPoints ?? 0));
             }
 
-            var calc = PreliminaryStandingsCalculator.Calculate(teamRows, calcInputs);
+            var calc = PreliminaryStandingsCalculator.Calculate(teamRows, calcInputs, excludedIds);
             var matchById = eventMatches.ToDictionary(m => m.Id, StringComparer.Ordinal);
 
             string? roundFilter = string.IsNullOrWhiteSpace(roundName) ? null : roundName.Trim();

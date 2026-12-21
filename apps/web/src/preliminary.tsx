@@ -452,9 +452,9 @@ export function PreliminaryPage({ session }: { session: Session }) {
   return <div className={pageCls}>
     <div className="prelim-shell">
       <Heading
-        channel={isLive ? '正式赛事 · 实时滚榜直播' : '正式赛事 · 公开观战与公示'}
-        title="初赛动态滚榜与观战"
-        detail="71 支正式战队全员单循环（3 种子双边 Bo2 · 2:0 早停），实时计算 4 级破平积分并同步开放 2D/3D 公开回放。"
+        channel={isLive ? '正式赛事 · 实时滚榜直播' : '正式赛事 · 初赛正式成绩公示'}
+        title={isLive ? '初赛动态滚榜与观战' : '初赛正式榜单与公开观战'}
+        detail={`${summary?.teamCount ?? 61} 支正式参赛战队全员单循环（3 种子双边 Bo2 · 2:0 早停），已按 4 级破平规则结算正式成绩并开放 2D/3D 公开回放。`}
         right={<div className="prelim-head-actions">
           <Link
             to="/board"
@@ -492,7 +492,7 @@ export function PreliminaryPage({ session }: { session: Session }) {
           <div className="prelim-progress-top">
             <div className="prelim-live-status">
               <span className={'prelim-live-dot ' + (isLive ? 'is-live' : 'is-done')} aria-hidden="true" />
-              <strong>{isLive ? '初赛实时滚榜进行中' : '初赛当前轮次已全部结算'}</strong>
+              <strong>{isLive ? '初赛实时滚榜进行中' : `初赛正式成绩已公示（${summary.teamCount} 支正式参赛战队）`}</strong>
               <span className="prelim-progress-pct mono">{progressPct.toFixed(1)}%</span>
             </div>
             <div className="prelim-poll-controls">
@@ -740,8 +740,10 @@ export function PreliminaryPage({ session }: { session: Session }) {
               })()}
 
               <Panel
-                title="初赛实时积分滚榜"
-                caption="名次变动自动平滑超车并标注升降；点击任意战队查看该队全部双边 Bo2 比分与 2D/3D 公开回放。"
+                title={isLive ? '初赛实时积分滚榜' : '初赛正式积分榜单'}
+                caption={isLive
+                  ? '名次变动自动平滑超车并标注升降；点击任意战队查看该队全部双边 Bo2 比分与 2D/3D 公开回放。'
+                  : '依据 4 级破平规则最终结算（前 4 晋级线下胜者组、5–8 名进败者组）；点击任意战队查看全部双边 Bo2 比分与 2D/3D 公开回放。'}
               >
                 {!filteredStandings.length ? (
                   <Empty title={data.standings.length ? '未找到匹配战队' : '暂无正式赛积分记录'}>

@@ -98,17 +98,32 @@ public static class PreliminaryStandingsCalculator
 
     public static PreliminaryCalculationResult Calculate(
         IReadOnlyCollection<PreliminaryTeamInput> teams,
-        IReadOnlyCollection<PreliminaryBo2Input> matches)
+        IReadOnlyCollection<PreliminaryBo2Input> matches,
+        IReadOnlySet<string>? excludedTeamIds = null)
     {
+        var excluded = new HashSet<string>(StringComparer.Ordinal);
+        if (excludedTeamIds != null)
+        {
+            foreach (var id in excludedTeamIds)
+            {
+                if (!string.IsNullOrWhiteSpace(id)) excluded.Add(id.Trim());
+            }
+        }
+        foreach (var team in teams)
+        {
+            if (team.Disqualified && !string.IsNullOrEmpty(team.TeamId))
+                excluded.Add(team.TeamId);
+        }
+
         var teamMap = new Dictionary<string, MutableTeamStats>(StringComparer.Ordinal);
         foreach (var team in teams)
         {
-            if (string.IsNullOrEmpty(team.TeamId)) continue;
+            if (string.IsNullOrEmpty(team.TeamId) || excluded.Contains(team.TeamId)) continue;
             teamMap[team.TeamId] = new MutableTeamStats
             {
                 TeamId = team.TeamId,
                 TeamName = string.IsNullOrWhiteSpace(team.TeamName) ? team.TeamId : team.TeamName,
-                Disqualified = team.Disqualified
+                Disqualified = false
             };
         }
 
@@ -134,6 +149,7 @@ public static class PreliminaryStandingsCalculator
             if (match.Status is "cancelled" or "disqualified") continue;
             if (string.IsNullOrEmpty(match.TeamAId) || string.IsNullOrEmpty(match.TeamBId)) continue;
             if (match.TeamAId == match.TeamBId) continue;
+            if (excluded.Contains(match.TeamAId) || excluded.Contains(match.TeamBId)) continue;
 
             var firstId = string.CompareOrdinal(match.TeamAId, match.TeamBId) <= 0 ? match.TeamAId : match.TeamBId;
             var secondId = string.CompareOrdinal(match.TeamAId, match.TeamBId) <= 0 ? match.TeamBId : match.TeamAId;
@@ -214,9 +230,7 @@ public static class PreliminaryStandingsCalculator
             var statsB = teamMap[pair.TeamBId];
 
             bool earlyStop = pair.Bo2HalfPointsA >= 4 || pair.Bo2HalfPointsB >= 4;
-            bool isDecided = earlyStop
-                || pair.CompletedBo2 >= 3
-                || (pair.CompletedBo2 > 0 && pair.PendingBo2 == 0);
+            bool isDecided = earlyStop || pair.CompletedBo2 >= 3;
 
             int? winnerSide = null;
             if (isDecided)
