@@ -79,7 +79,7 @@ internal static class PlaygroundApi
                         anonymousVersion = e.AnonymousTeam || e.AnonymousVersion,
                         displayName = hideTeam ? PlaygroundKinds.FormatAnonName(e.AliasCode) : team.Name,
                         versionLabel = hideVer ? "匿名版本" : $"{sub.DisplayName} v{sub.Version}",
-                        prelimRank = hideTeam ? (int?)null : cat?.PrelimRank,
+                        prelimRank = hideTeam || cat == null || cat.PrelimRank <= 0 ? (int?)null : cat.PrelimRank,
                         tagline = e.Tagline,
                         updatedUtc = DateTime.SpecifyKind(e.UpdatedUtc, DateTimeKind.Utc)
                     };
@@ -319,7 +319,7 @@ internal static class PlaygroundApi
             if (!ctx.Value.IsCaptain) return Results.Json(new { error = "仅队长可开启或关闭本队的初赛影子授权。" }, statusCode: 403);
 
             var cat = svc.FindCatalogTeam(ctx.Value.TeamId);
-            if (cat is null) return Results.BadRequest(new { error = "本队未在初赛 61 支正式完赛名单中，暂不可生成初赛影子。" });
+            if (cat is null) return Results.BadRequest(new { error = "本队未在初赛完赛图鉴名单中，暂不可生成初赛影子。" });
             if (body.Enabled && cat.Tier == "top8" && !body.ConfirmPreFinalsRisk)
                 return Results.BadRequest(new { error = "晋级线下决赛的八强队伍开启影子前，请先勾选确认赛前防剧透风险提示。" });
 
@@ -389,7 +389,7 @@ internal static class PlaygroundApi
                     ct,
                     initiatorUserId: userId,
                     eventName: PlaygroundKinds.PlayerNpc,
-                    roundName: $"npc:{cat.PrelimRank}",
+                    roundName: cat.Tier == "exhibition" ? "npc:ex" : $"npc:{cat.PrelimRank}",
                     allowArchivedSecond: true);
 
                 return new { matchId = match.Id, status = match.Status };
@@ -531,9 +531,11 @@ internal static class PlaygroundApi
                 })
                 .ToArray();
 
+            int teamDailyLimit = svc.GetDailyMysteryDrawLimit(myTeamId);
+            int srPityWindow = Math.Min(svc.DailyMysteryDrawLimit, teamDailyLimit);
             int sinceSsr = svc.GetDrawsSinceLastSsr(myTeamId);
-            int remainingToday = Math.Max(0, svc.DailyMysteryDrawLimit - todayUsed);
-            int pitySrRemaining = todayHasSrPlus ? 0 : Math.Max(1, svc.DailyMysteryDrawLimit - todayUsed);
+            int remainingToday = Math.Max(0, teamDailyLimit - todayUsed);
+            int pitySrRemaining = todayHasSrPlus ? 0 : Math.Max(1, srPityWindow - (todayUsed % srPityWindow));
             int pitySsrRemaining = Math.Max(1, svc.SsrHardPityThreshold - sinceSsr);
 
             var history = allMystery.Take(30).Select(m =>
@@ -569,7 +571,7 @@ internal static class PlaygroundApi
             return Results.Ok(new
             {
                 eligible = ctx.Value.Eligible,
-                dailyLimit = svc.DailyMysteryDrawLimit,
+                dailyLimit = teamDailyLimit,
                 todayUsed,
                 remainingToday,
                 inFlight,
@@ -643,13 +645,15 @@ internal static class PlaygroundApi
                     if (PlaygroundKinds.ParseMysteryRarity(row.RoundName) is "SR" or "SSR")
                         todayHasSrPlus = true;
                 }
-                if (todayValid >= svc.DailyMysteryDrawLimit)
-                    throw new ArgumentException($"今日信号盲盒次数已用完（每日上限 {svc.DailyMysteryDrawLimit} 次，明日 00:00 刷新）。");
+                int teamDailyLimit = svc.GetDailyMysteryDrawLimit(myTeamId);
+                int srPityWindow = Math.Min(svc.DailyMysteryDrawLimit, teamDailyLimit);
+                if (todayValid >= teamDailyLimit)
+                    throw new ArgumentException($"今日信号盲盒次数已用完（每日上限 {teamDailyLimit} 次，明日 00:00 刷新）。");
 
-                // Exclude disqualified teams and self
+                // Exclude disqualified teams, exhibition teams (keep formal 61 blind-box pool pure), and self
                 var disqIds = await db.Teams.AsNoTracking().Where(t => t.Disqualified).Select(t => t.Id).ToHashSetAsync(ct);
                 var eligibleCatalog = catalog.Teams
-                    .Where(t => t.TeamId != myTeamId && !disqIds.Contains(t.TeamId))
+                    .Where(t => t.TeamId != myTeamId && t.Tier != "exhibition" && !disqIds.Contains(t.TeamId))
                     .ToList();
                 if (eligibleCatalog.Count == 0)
                     throw new ArgumentException("盲盒对手池暂无可匹配的对手。");
@@ -661,7 +665,7 @@ internal static class PlaygroundApi
                 {
                     chosenRarity = "SSR";
                 }
-                else if (todayValid == svc.DailyMysteryDrawLimit - 1 && !todayHasSrPlus)
+                else if (todayValid == srPityWindow - 1 && !todayHasSrPlus)
                 {
                     chosenRarity = RandomNumberGenerator.GetInt32(0, 100) < 25 ? "SSR" : "SR";
                 }

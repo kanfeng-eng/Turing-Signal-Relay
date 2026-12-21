@@ -121,6 +121,8 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         bool allowDecisive = RelayDuelDefinition.UsesDecisiveGame(match.SeriesRulesVersion);
         if (!allowDecisive && match.SeriesRulesVersion != "signal-relay-series-1") throw new InvalidDataException("Unsupported series rules.");
         deadline.CancelAfter(MatchTimeLimit(config.durationTicks) + (allowDecisive ? MatchTimeLimit(RelayDuelDefinition.DurationTicks) : TimeSpan.Zero));
+        bool mysteryBox = PlaygroundKinds.IsMysteryBox(match.Kind);
+        var mysteryDigests = new MysteryActionDigest?[2];
         async Task<RelayGameOutcome> RunGameAsync(int number, int[] teamOrder, RelayConfig gameConfig, RelayMapData gameMap)
         {
             var ordered = teamOrder.Select(team => team == 0 ? first : second).ToArray();
@@ -130,15 +132,22 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             try
             {
                 foreach (var item in ordered) runs.Add(await sandbox.PrepareAsync(item.Id, directory, deadline.Token));
-                var builder = new ObserverSnapshotBuilder(gameConfig, gameMap);
+                var builder = mysteryBox ? null : new ObserverSnapshotBuilder(gameConfig, gameMap);
                 var aiJson = new BossAwareSeedAiJson(new ServerAiJson(), ordered, bossDispatchPlan, number);
-                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), aiJson, true,
-                    deadline.Token, bridgeFactory: side => runs[side].Bridge(), capture: engine => {
+                Action<TuringSignalRelay.RelayMatchEngine>? captureAction = mysteryBox
+                    ? null
+                    : engine =>
+                    {
                         ContestJson.Write(Path.Combine(directory, "snapshot.json"), new ObserverSnapshotResponse { protocolVersion = 1,
-                            tick = engine.Tick, status = engine.Completed ? "completed" : "running", snapshot = builder.Create(engine.GetSnapshot()) });
-                    });
-                ContestJson.Write(Path.Combine(directory, "snapshot.json"), new ObserverSnapshotResponse { protocolVersion = 1,
-                    tick = game.result.finalSnapshot.tick, status = game.recording.forfeit ? "forfeit" : "completed", snapshot = builder.Create(game.result.finalSnapshot) });
+                            tick = engine.Tick, status = engine.Completed ? "completed" : "running", snapshot = builder!.Create(engine.GetSnapshot()) });
+                    };
+                var game = await RelayAiSession.RunAsync(gameConfig, gameMap, runs.Select(x => x.Launcher).ToArray(), aiJson, true,
+                    deadline.Token, bridgeFactory: side => runs[side].Bridge(), capture: captureAction);
+                if (!mysteryBox)
+                {
+                    ContestJson.Write(Path.Combine(directory, "snapshot.json"), new ObserverSnapshotResponse { protocolVersion = 1,
+                        tick = game.result.finalSnapshot.tick, status = game.recording.forfeit ? "forfeit" : "completed", snapshot = builder!.Create(game.result.finalSnapshot) });
+                }
                 game.recording.aiSourceHashes = ordered.Select(x => x.SourceHash).ToArray();
                 game.recording.aiBinaryHashes = ordered.Select(x => x.BinaryHash).ToArray();
                 var audits = await Task.WhenAll(runs.Select(run => sandbox.InvokeAsync("inspect", run.Token, null, null, CancellationToken.None)));
@@ -148,14 +157,24 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
                 game.recording.sdkSourceHash = compilationA.SdkHash;
                 var verified = RelayReplay.Verify(game.recording);
                 if (verified.StateHash() != game.result.stateHash) throw new InvalidDataException("Evaluation replay digest mismatch.");
-                ContestJson.Write(Path.Combine(directory, "relay.replay.json"), game.recording);
-                ContestJson.Write(Path.Combine(directory, "relay.result.json"), game.result);
+                if (mysteryBox && number is 0 or 1)
+                {
+                    mysteryDigests[number] = MysteryActionDigest.Extract(game.recording, teamOrder, challengerTeam: 0);
+                }
+                if (!mysteryBox)
+                {
+                    ContestJson.Write(Path.Combine(directory, "relay.replay.json"), game.recording);
+                    ContestJson.Write(Path.Combine(directory, "relay.result.json"), game.result);
+                }
                 ContestJson.Write(Path.Combine(directory, "ai.report.json"), new { game.cpuBudgetEnforced, game.timeouts,
                     game.failures, game.observedPeakBytes, resources = runs.Select(x => new {
                         cpu = File.ReadAllText(Path.Combine(x.ResourceDirectory, "cpu.stat")),
                         memory = File.ReadAllText(Path.Combine(x.ResourceDirectory, "memory.events")),
                         pids = File.ReadAllText(Path.Combine(x.ResourceDirectory, "pids.events")) }).ToArray() });
-                for (int side = 0; side < 2; side++) await File.WriteAllTextAsync(Path.Combine(directory, "ai-" + side + ".stderr.txt"), game.diagnostics[side] ?? "", deadline.Token);
+                if (!mysteryBox)
+                {
+                    for (int side = 0; side < 2; side++) await File.WriteAllTextAsync(Path.Combine(directory, "ai-" + side + ".stderr.txt"), game.diagnostics[side] ?? "", deadline.Token);
+                }
                 return new RelayGameOutcome { result = game.result, forfeit = game.recording.forfeit, faultSide = game.recording.faultSide,
                     teamBySide = teamOrder };
             }
@@ -173,16 +192,23 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         var series = RelaySeries.Aggregate(outcomes[0], outcomes[1], match.DecisiveAttackerTeam, decisiveRequired: allowDecisive);
         if (series.status == "needs-decisive-stage")
         {
-            match.Diagnostic = "常规双局完全同分，正在进行3分钟攻防决胜。";
+            match.Diagnostic = mysteryBox ? "加密盲盒对局仍在结算中。" : "常规双局完全同分，正在进行3分钟攻防决胜。";
             await db.SaveChangesAsync(cancellation);
             var decisive = await RunGameAsync(2, new[] { match.DecisiveAttackerTeam, 1 - match.DecisiveAttackerTeam }, RelayDuelDefinition.Configuration(config), RelayDuelDefinition.Map());
             series = RelaySeries.Aggregate(outcomes[0], outcomes[1], match.DecisiveAttackerTeam, decisive);
         }
         ContestJson.Write(Path.Combine(output, "series.result.json"), series);
+        if (mysteryBox)
+        {
+            var commentary = MysteryCommentaryGenerator.Generate(match, series, mysteryDigests);
+            ContestJson.Write(Path.Combine(output, "mystery-commentary.json"), commentary);
+        }
         BossPreBattleDispatcher.RecordCompletedSeries(paths, bossDispatchPlan, series);
         var artifacts = new List<MatchArtifact>();
-        var outputs = new List<(string, string)> { ("result", "series.result.json"), ("replay-1", "game-1/relay.replay.json"), ("replay-2", "game-2/relay.replay.json") };
-        if (series.decisiveGame != null) outputs.Add(("replay-3", "game-3/relay.replay.json"));
+        var outputs = mysteryBox
+            ? new List<(string, string)> { ("result", "series.result.json"), ("mystery-commentary", "mystery-commentary.json") }
+            : new List<(string, string)> { ("result", "series.result.json"), ("replay-1", "game-1/relay.replay.json"), ("replay-2", "game-2/relay.replay.json") };
+        if (!mysteryBox && series.decisiveGame != null) outputs.Add(("replay-3", "game-3/relay.replay.json"));
         foreach (var artifact in outputs)
         {
             string file = Path.Combine(output, artifact.Item2);
@@ -193,7 +219,9 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         }
         db.Artifacts.AddRange(artifacts);
         match.Status = "completed";
-        match.Diagnostic = series.status != "completed" ? "评测完成，存在选手故障。" : series.decisiveGame != null ? "攻防决胜完成，已决出胜负。" : "双局评测完成。";
+        match.Diagnostic = mysteryBox
+            ? "加密盲盒结算完成。"
+            : (series.status != "completed" ? "评测完成，存在选手故障。" : series.decisiveGame != null ? "攻防决胜完成，已决出胜负。" : "双局评测完成。");
     }
 
     public static TimeSpan MatchTimeLimit(int durationTicks)

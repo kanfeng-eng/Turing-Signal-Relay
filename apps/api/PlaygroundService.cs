@@ -76,10 +76,15 @@ public sealed class PlaygroundService(ContestPaths paths, IConfiguration config)
     private readonly object npcLock = new();
     private readonly object pityLock = new();
     private readonly object catalogLock = new();
+    private readonly object exhibitionLock = new();
 
     private string? cachedCatalogPath;
     private DateTime cachedCatalogMtimeUtc;
     private NpcCatalogFile cachedCatalog = new();
+
+    private string? cachedExhibitionPath;
+    private DateTime cachedExhibitionMtimeUtc = DateTime.MinValue;
+    private HashSet<string> cachedExhibitionIds = new(StringComparer.Ordinal);
 
     private string PlaygroundDir => paths.File("playground");
     private string OpenFile => Path.Combine(PlaygroundDir, "open-challenges.json");
@@ -87,8 +92,58 @@ public sealed class PlaygroundService(ContestPaths paths, IConfiguration config)
     private string MysteryPityFile => Path.Combine(PlaygroundDir, "mystery-pity.json");
 
     public int DailyMysteryDrawLimit => Math.Clamp(config.GetValue<int>("Playground:DailyMysteryDraws", 6), 1, 30);
+    public int ExhibitionDailyMysteryDrawLimit => Math.Clamp(config.GetValue<int>("Playground:ExhibitionDailyMysteryDraws", 30), DailyMysteryDrawLimit, 60);
     public int HourlyPlaygroundLimit => Math.Clamp(config.GetValue<int>("Playground:HourlyMatchLimit", 30), 5, 120);
     public int SsrHardPityThreshold => 18;
+
+    public bool IsExhibitionTeam(string? teamId)
+    {
+        if (string.IsNullOrWhiteSpace(teamId)) return false;
+        return GetExhibitionTeamIds().Contains(teamId);
+    }
+
+    public int GetDailyMysteryDrawLimit(string? teamId) =>
+        IsExhibitionTeam(teamId) ? ExhibitionDailyMysteryDrawLimit : DailyMysteryDrawLimit;
+
+    private HashSet<string> GetExhibitionTeamIds()
+    {
+        string configured = config[PreliminaryApi.ExhibitionFileConfig]?.Trim() ?? "";
+        string path = !string.IsNullOrWhiteSpace(configured) ? configured : PreliminaryApi.DefaultExhibitionFile;
+        lock (exhibitionLock)
+        {
+            if (!File.Exists(path))
+            {
+                cachedExhibitionPath = path;
+                cachedExhibitionMtimeUtc = DateTime.MinValue;
+                cachedExhibitionIds = new HashSet<string>(StringComparer.Ordinal);
+                return cachedExhibitionIds;
+            }
+            DateTime mtime = File.GetLastWriteTimeUtc(path);
+            if (string.Equals(cachedExhibitionPath, path, StringComparison.Ordinal) && mtime == cachedExhibitionMtimeUtc)
+                return cachedExhibitionIds;
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+                var ids = new HashSet<string>(StringComparer.Ordinal);
+                if (doc.RootElement.TryGetProperty("exhibitionTeamIds", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in arr.EnumerateArray())
+                    {
+                        string? s = el.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(s)) ids.Add(s);
+                    }
+                }
+                cachedExhibitionPath = path;
+                cachedExhibitionMtimeUtc = mtime;
+                cachedExhibitionIds = ids;
+            }
+            catch
+            {
+                // Keep last known snapshot on transient IO error.
+            }
+            return cachedExhibitionIds;
+        }
+    }
 
     public string ResolveEmblemPath(string teamId) =>
         Path.Combine(PlaygroundDir, "emblems", teamId + ".svg");

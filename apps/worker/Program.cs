@@ -27,6 +27,89 @@ try
         await EvaluationWorker.RunAsync();
         return 0;
     }
+    if (args.Length == 1 && args[0] == "backfill-mystery-commentary")
+    {
+        var paths = new ContestPaths();
+        var builder = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<ContestDb>();
+        ContestProvider.Configure(builder, paths);
+        await using var db = new ContestDb(builder.Options);
+        var completed = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.Matches.Where(m => m.Kind == PlaygroundKinds.MysteryBox && m.Status == "completed" && m.ResultDirectory != ""));
+        int backfilled = 0, scrubbed = 0, skipped = 0;
+        foreach (var match in completed)
+        {
+            string outDir = paths.File(match.ResultDirectory);
+            string seriesPath = Path.Combine(outDir, "series.result.json");
+            string commPath = Path.Combine(outDir, "mystery-commentary.json");
+            if (!File.Exists(seriesPath)) { skipped++; continue; }
+
+            if (!File.Exists(commPath))
+            {
+                var series = ContestJson.Read<TuringSignalRelay.RelaySeriesResult>(seriesPath);
+                var digests = new MysteryActionDigest?[2];
+                for (int gi = 0; gi < 2; gi++)
+                {
+                    string replayFile = Path.Combine(outDir, $"game-{gi + 1}", "relay.replay.json");
+                    if (File.Exists(replayFile))
+                    {
+                        try
+                        {
+                            var rec = ContestJson.Read<TuringSignalRelay.RelayRecording>(replayFile);
+                            int[] teamOrder = series.games is { Length: > 1 } && series.games[gi]?.teamBySide is { Length: 2 } tbs
+                                ? tbs : (gi == 0 ? new[] { 0, 1 } : new[] { 1, 0 });
+                            digests[gi] = MysteryActionDigest.Extract(rec, teamOrder, challengerTeam: 0);
+                        }
+                        catch { /* Fallback to series-only telemetry if replay unreadable */ }
+                    }
+                }
+                var commentary = MysteryCommentaryGenerator.Generate(match, series, digests);
+                ContestJson.Write(commPath, commentary);
+
+                await using var stream = File.OpenRead(commPath);
+                string sha = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
+                long len = stream.Length;
+
+                var oldReplays = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                    db.Artifacts.Where(a => a.MatchId == match.Id && (a.Name == "replay-1" || a.Name == "replay-2" || a.Name == "replay-3")));
+                if (oldReplays.Count > 0) db.Artifacts.RemoveRange(oldReplays);
+
+                bool hasCommArt = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                    db.Artifacts, a => a.MatchId == match.Id && a.Name == "mystery-commentary");
+                if (!hasCommArt)
+                {
+                    db.Artifacts.Add(new MatchArtifact
+                    {
+                        MatchId = match.Id,
+                        Name = "mystery-commentary",
+                        RelativePath = Path.Combine(match.ResultDirectory, "mystery-commentary.json").Replace('\\', '/'),
+                        Sha256 = sha,
+                        Bytes = len
+                    });
+                }
+                match.Diagnostic = "加密盲盒结算完成。";
+                await db.SaveChangesAsync();
+                backfilled++;
+            }
+
+            // Burn-after-reading scrub for raw mystery-box replays/snapshots/stderr
+            foreach (int gn in new[] { 1, 2, 3 })
+            {
+                string gdir = Path.Combine(outDir, $"game-{gn}");
+                if (!Directory.Exists(gdir)) continue;
+                foreach (string fn in new[] { "relay.replay.json", "relay.result.json", "snapshot.json", "ai-0.stderr.txt", "ai-1.stderr.txt" })
+                {
+                    string fp = Path.Combine(gdir, fn);
+                    if (File.Exists(fp))
+                    {
+                        File.Delete(fp);
+                        scrubbed++;
+                    }
+                }
+            }
+        }
+        Console.WriteLine($"MYSTERY_BACKFILL_DONE total={completed.Count} backfilled={backfilled} scrubbed_files={scrubbed} skipped={skipped}");
+        return 0;
+    }
     // Explicit compatibility command for our own old Unity judge. Never pass
     // a contestant program or downloaded executable to this command.
     string[] bootstrap = args.Length == 4 && args[0] == "bootstrap" ? args[1..] : args;

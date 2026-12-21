@@ -22,7 +22,7 @@ import { playShortwaveSfx, useCardTilt } from './playground-fx'
 import './playground.css'
 
 type PlaygroundTab = 'open' | 'npc' | 'mystery'
-type TierFilter = 'all' | 'top8' | 'rank_9_20' | 'rank_21_40' | 'rank_41_61'
+type TierFilter = 'all' | 'top8' | 'rank_9_20' | 'rank_21_40' | 'rank_41_61' | 'exhibition'
 
 const TAB_INDEX: Record<PlaygroundTab, number> = { open: 0, npc: 1, mystery: 2 }
 
@@ -723,7 +723,7 @@ export function PlaygroundPage({ session, initialTab }: { session: Session; init
                         style={npcQ.data.ownNpc.enabled ? undefined : { background: '#94a0bc', animation: 'none' }}
                         aria-hidden="true"
                       />
-                      本队影子（#{npcQ.data.ownNpc.prelimRank}）· {npcQ.data.ownNpc.enabled ? '已开放' : '未开放'}
+                      本队影子（{npcQ.data.ownNpc.tier === 'exhibition' ? '展演特邀' : `#${npcQ.data.ownNpc.prelimRank}`}）· {npcQ.data.ownNpc.enabled ? '已开放' : '未开放'}
                     </span>
                     <span className="pg-sub">{npcQ.data.ownNpc.styleLabel} · 随时可开启或关闭</span>
                   </div>
@@ -808,6 +808,7 @@ export function PlaygroundPage({ session, initialTab }: { session: Session; init
               ['rank_9_20', '9–20 名'],
               ['rank_21_40', '21–40 名'],
               ['rank_41_61', '41–61 名'],
+              ['exhibition', '展演特邀 · EX'],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -841,8 +842,14 @@ export function PlaygroundPage({ session, initialTab }: { session: Session; init
                 >
                   <div className="pg-specimen-head">
                     <span className="pg-rank-code pg-mono">
-                      NO.{String(npc.prelimRank).padStart(2, '0')}
-                      {npc.tier === 'top8' && <span className="pg-pill pg-pill-ssr">八强</span>}
+                      {npc.tier === 'exhibition' ? (
+                        <>EX<span className="pg-pill pg-pill-accent">展演特邀</span></>
+                      ) : (
+                        <>
+                          NO.{String(npc.prelimRank).padStart(2, '0')}
+                          {npc.tier === 'top8' && <span className="pg-pill pg-pill-ssr">八强</span>}
+                        </>
+                      )}
                     </span>
                     <span
                       className={
@@ -860,7 +867,7 @@ export function PlaygroundPage({ session, initialTab }: { session: Session; init
 
                   <div className="pg-emblem-stage">
                     <span className="pg-emblem-reticle" aria-hidden="true" />
-                    <img src={npc.emblemUrl} alt={`初赛第 ${npc.prelimRank} 名徽章`} />
+                    <img src={npc.emblemUrl} alt={npc.tier === 'exhibition' ? `${npc.teamName} 展演特邀徽章` : `初赛第 ${npc.prelimRank} 名徽章`} />
                   </div>
 
                   <div className="pg-specimen-meta">
@@ -977,7 +984,7 @@ export function PlaygroundPage({ session, initialTab }: { session: Session; init
                             : busyKey === 'mystery-draw'
                               ? '正在锁频…'
                               : mysteryQ.data.remainingToday <= 0
-                                ? '今日 6 次信号已耗尽'
+                                ? `今日 ${mysteryQ.data.dailyLimit} 次信号已耗尽`
                                 : '开启加密盲盒'}
                         </Button>
                       )}
@@ -1087,8 +1094,16 @@ export function PlaygroundPage({ session, initialTab }: { session: Session; init
                       {mysteryQ.data.remainingToday} / {mysteryQ.data.dailyLimit}
                     </div>
                     <div className="pg-pips" aria-hidden="true">
-                      {Array.from({ length: mysteryQ.data.dailyLimit }).map((_, i) => (
-                        <span key={i} className={'pg-pip ' + (i < mysteryQ.data!.remainingToday ? 'is-lit' : '')} />
+                      {Array.from({ length: Math.min(12, mysteryQ.data.dailyLimit) }).map((_, i) => (
+                        <span
+                          key={i}
+                          className={
+                            'pg-pip ' +
+                            (i < Math.round((mysteryQ.data!.remainingToday / Math.max(1, mysteryQ.data!.dailyLimit)) * Math.min(12, mysteryQ.data!.dailyLimit))
+                              ? 'is-lit'
+                              : '')
+                          }
+                        />
                       ))}
                     </div>
                   </div>

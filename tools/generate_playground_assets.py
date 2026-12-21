@@ -161,13 +161,14 @@ def render_swiss_emblem_svg(
             parts.append(f'  <circle cx="{px:.2f}" cy="{py:.2f}" r="2.2" fill="{ink}"/>')
 
     # 3. Center callsign medallion (spacious, legible at 80px and A4 print)
+    medallion_text = f"#{rank:02d}" if rank > 0 else "EX"
     parts.append(f'  <circle cx="{cx:.0f}" cy="{cy:.0f}" r="25" fill="none" stroke="{ink}" stroke-width="1.7"/>')
     parts.append(f'  <circle cx="{cx:.0f}" cy="{cy:.0f}" r="21" fill="none" stroke="{line}" stroke-width="1.0"/>')
     parts.append(f'  <circle cx="{cx:.0f}" cy="95" r="2.2" fill="{accent}"/>')
     parts.append(
         f'  <text x="{cx:.0f}" y="126" text-anchor="middle" fill="{ink}" '
         f'font-family="ui-monospace, Consolas, Menlo, monospace" font-size="16" font-weight="700" '
-        f'letter-spacing="0.5">#{rank:02d}</text>'
+        f'letter-spacing="0.5">{medallion_text}</text>'
     )
     parts.append("</svg>\n")
     return "\n".join(parts)
@@ -186,6 +187,11 @@ def main() -> int:
         type=Path,
         default=Path(r"d:\Desktop\图灵杯\.local_audit_20261221\playground_assets"),
         help="Output folder for preliminary-npc-catalog.json and emblems/*.svg",
+    )
+    ap.add_argument(
+        "--include-exhibition",
+        action="store_true",
+        help="Also generate EX exhibition-tier entries & emblems for non-competing exhibition teams (excluded from formal 61 blind-box & standings).",
     )
     args = ap.parse_args()
 
@@ -371,6 +377,150 @@ def main() -> int:
                 "axes": axes_dict,
             }
         )
+
+    # Optionally append exhibition teams as EX (prelimRank=0, tier="exhibition")
+    if args.include_exhibition:
+        ex_only: list[dict[str, Any]] = [
+            r for r in dim6.get("exhibitionTeams", [])
+            if r.get("teamId") and r["teamId"] not in formal_ids
+        ]
+        ex_ids = {r["teamId"] for r in ex_only}
+        ex_frozen: dict[str, str] = {}
+        ex_pair_bo2s: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)
+        ex_frontline: dict[str, float] = defaultdict(float)
+        ex_diff_sum: dict[str, float] = defaultdict(float)
+        ex_bo2_cnt: dict[str, int] = defaultdict(int)
+        ex_red: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+        ex_blue: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+        ex_subs: dict[str, int] = defaultdict(int)
+        for sub in db_snap.get("submissions", []):
+            tid = sub.get("TeamId") or sub.get("teamId")
+            if tid in ex_ids:
+                ex_subs[tid] += 1
+        for entry in telemetry:
+            m = entry["match"]
+            sr = entry.get("seriesResult") or {}
+            if m.get("Status") != "completed":
+                continue
+            ta, tb = m["TeamAId"], m["TeamBId"]
+            if ta not in ex_ids and tb not in ex_ids:
+                continue
+            if ta in ex_ids:
+                ex_frozen.setdefault(ta, m["TeamASubmissionId"])
+            if tb in ex_ids:
+                ex_frozen.setdefault(tb, m["TeamBSubmissionId"])
+            winner = sr.get("winnerTeam")
+            fc = sr.get("frontlineCaptures") or [0, 0]
+            tot_hp = sr.get("totalScoreHalfPoints") or [0, 0]
+            diff_a = (float(tot_hp[0]) - float(tot_hp[1])) / 2.0
+            a_pts = 2 if winner == 0 else (0 if winner == 1 else 1)
+            b_pts = 2 - a_pts
+            if ta in ex_ids and tb in formal_ids:
+                ex_pair_bo2s[(ta, tb)].append((a_pts, b_pts))
+                ex_frontline[ta] += float(fc[0])
+                ex_diff_sum[ta] += diff_a
+                ex_bo2_cnt[ta] += 1
+            elif tb in ex_ids and ta in formal_ids:
+                ex_pair_bo2s[(tb, ta)].append((b_pts, a_pts))
+                ex_frontline[tb] += float(fc[1])
+                ex_diff_sum[tb] -= diff_a
+                ex_bo2_cnt[tb] += 1
+            games = entry.get("games") or {}
+            for gkey in ("game-1", "game-2"):
+                g = games.get(gkey)
+                if not isinstance(g, dict):
+                    continue
+                tbs = g.get("teamBySide")
+                sh = g.get("scoreHalfPoints")
+                if isinstance(tbs, list) and len(tbs) == 2 and isinstance(sh, list) and len(sh) == 2:
+                    red_tid = ta if tbs[0] == 0 else tb
+                    blue_tid = ta if tbs[1] == 0 else tb
+                    if red_tid in ex_ids:
+                        ex_red[red_tid][1] += 1
+                        if sh[0] > sh[1]:
+                            ex_red[red_tid][0] += 1
+                    if blue_tid in ex_ids:
+                        ex_blue[blue_tid][1] += 1
+                        if sh[1] > sh[0]:
+                            ex_blue[blue_tid][0] += 1
+
+        def clamp01(val: float, lo: float, hi: float) -> float:
+            if hi <= lo:
+                return 0.5
+            return max(0.05, min(0.95, (val - lo) / (hi - lo)))
+
+        f_lo, f_hi = min(raw_frontline.values()), max(raw_frontline.values())
+        e_lo, e_hi = min(raw_economy.values()), max(raw_economy.values())
+        b_lo, b_hi = min(raw_balance.values()), max(raw_balance.values())
+        s_lo, s_hi = min(raw_sweep.values()), max(raw_sweep.values())
+        sb_lo, sb_hi = min(raw_sb.values()), max(raw_sb.values())
+        c_lo, c_hi = min(raw_craft.values()), max(raw_craft.values())
+        pts_by_formal = {r["teamId"]: float(r["seriesPoints"]) for r in standings}
+
+        for row in sorted(ex_only, key=lambda x: str(x.get("teamName", ""))):
+            tid = row["teamId"]
+            if tid not in ex_frozen:
+                continue
+            wins_f, draws_f, losses_f, sweeps_f = 0, 0, 0, 0
+            sb_val = 0.0
+            ring_ex: list[str] = []
+            for opp in sorted_opponents:
+                bo2s = ex_pair_bo2s.get((tid, opp), [])
+                if not bo2s:
+                    ring_ex.append("loss")
+                    continue
+                t_tot = sum(x[0] for x in bo2s)
+                o_tot = sum(x[1] for x in bo2s)
+                if t_tot > o_tot:
+                    is_sw = len(bo2s) == 2 and t_tot == 4
+                    ring_ex.append("sweep" if is_sw else "win")
+                    wins_f += 1
+                    sb_val += pts_by_formal.get(opp, 0.0)
+                    if is_sw:
+                        sweeps_f += 1
+                elif o_tot > t_tot:
+                    ring_ex.append("loss")
+                    losses_f += 1
+                else:
+                    ring_ex.append("draw")
+                    draws_f += 1
+                    sb_val += 0.5 * pts_by_formal.get(opp, 0.0)
+            r_wr = ex_red[tid][0] / max(1, ex_red[tid][1])
+            b_wr = ex_blue[tid][0] / max(1, ex_blue[tid][1])
+            avg_diff = ex_diff_sum[tid] / max(1, ex_bo2_cnt[tid])
+            ex_axes = {
+                "frontline": round(clamp01(ex_frontline[tid] / max(1, ex_bo2_cnt[tid]), f_lo, f_hi), 4),
+                "economy": round(clamp01(avg_diff, e_lo, e_hi), 4),
+                "balance": round(clamp01(1.0 - abs(r_wr - b_wr), b_lo, b_hi), 4),
+                "sweep": round(clamp01(sweeps_f / max(1, wins_f + draws_f + losses_f), s_lo, s_hi), 4),
+                "sb": round(clamp01(sb_val, sb_lo, sb_hi), 4),
+                "craft": round(clamp01(math.log1p(ex_subs[tid]), c_lo, c_hi), 4),
+            }
+            ex_axes_list = [ex_axes["frontline"], ex_axes["economy"], ex_axes["balance"], ex_axes["sweep"], ex_axes["sb"], ex_axes["craft"]]
+            svg_ex = render_swiss_emblem_svg(
+                rank=0,
+                ring_outcomes=ring_ex,
+                axes_norm=ex_axes_list,
+                axis_names=["frontline", "economy", "balance", "sweep", "sb", "craft"],
+                palette_name="platform",
+            )
+            (emblems_dir / f"{tid}.svg").write_text(svg_ex, encoding="utf-8")
+            catalog_teams.append(
+                {
+                    "teamId": tid,
+                    "teamName": row["teamName"],
+                    "frozenSubmissionId": ex_frozen[tid],
+                    "prelimRank": 0,
+                    "tier": "exhibition",
+                    "seriesPoints": int(wins_f * 2 + draws_f),
+                    "seriesWins": int(wins_f),
+                    "seriesDraws": int(draws_f),
+                    "seriesLosses": int(losses_f),
+                    "sweepWins": int(sweeps_f),
+                    "styleLabel": "科协展演 · 特邀影子",
+                    "axes": ex_axes,
+                }
+            )
 
     catalog = {
         "schema": "tsr-prelim-npc-catalog-v1",
