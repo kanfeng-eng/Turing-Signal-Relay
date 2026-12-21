@@ -192,6 +192,7 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
             x.Status == "pending" && x.ExpiresUtc > now).OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync(cancellation);
         var linkedMatchIds = relevant.Where(x => x.Status == "accepted" && x.MatchId != null).Select(x => x.MatchId);
         var playedQuery = db.Matches.AsNoTracking().Where(x =>
+            (x.Kind == "practice" || x.Kind == ContestMatch.SelfTestKind || x.Kind == OfficialAiOperations.Kind) &&
             (x.TeamAId == account.TeamId || x.TeamBId == account.TeamId) &&
             (x.Status == "completed" || x.Status == "failed" || x.Status == "disqualified") &&
             (x.InitiatorUserId == userId || linkedMatchIds.Contains(x.Id)));
@@ -254,6 +255,10 @@ public sealed class PlatformUpgradeOperations(ContestDb db, ContestOperations co
         var team = await MemberTeamAsync(userId, null, cancellation);
         var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == matchId &&
             (x.TeamAId == team.Id || x.TeamBId == team.Id), cancellation) ?? throw new KeyNotFoundException();
+        if (PlaygroundKinds.IsMysteryBox(match.Kind))
+            throw new UnauthorizedAccessException("盲盒战禁止复测同一对手或同一种子，请重新开启新盲盒。");
+        if (PlaygroundKinds.IsOpenChallenge(match.Kind) || PlaygroundKinds.IsPlayerNpc(match.Kind))
+            throw new ArgumentException("请前往「赛后游乐场」重新发起自动约战或初赛影子切磋。");
         if (match.Status != "completed") throw new ArgumentException("仅可重赛已完成的练习。");
         var atA = match.TeamAId == team.Id;
         var originalOwn = atA ? match.TeamASubmissionId : match.TeamBSubmissionId;

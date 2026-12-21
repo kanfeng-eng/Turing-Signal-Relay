@@ -78,7 +78,12 @@ internal static class WorkflowApi
                     canRestore = activeTeam && x.UploaderUserId != null && a,
                     canArchive = activeTeam && x.UploaderUserId != null && !a && x.Status != "queued" && x.Status != "compiling" &&
                         (x.Status != "ready" || ready > 1) &&
-                        !db.Matches.Any(m => (m.TeamASubmissionId == x.Id || m.TeamBSubmissionId == x.Id) && (m.Status=="queued" || m.Status=="running")) &&
+                        !db.Matches.Any(m => (m.Status=="queued" || m.Status=="running") &&
+                            (m.TeamASubmissionId == x.Id ||
+                                (m.TeamBSubmissionId == x.Id &&
+                                    m.Kind != PlaygroundKinds.MysteryBox &&
+                                    m.Kind != PlaygroundKinds.PlayerNpc &&
+                                    m.Kind != PlaygroundKinds.OpenChallenge))) &&
                         !db.MatchInvitations.Any(i => (i.FromSubmissionId == x.Id || i.ToSubmissionId == x.Id) && i.Status=="pending" && i.ExpiresUtc > now) })
                 .ToListAsync(ct);
             return Results.Ok(new { versions=versions.Take(size), page=index, more=versions.Count>size });

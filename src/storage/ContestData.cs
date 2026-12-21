@@ -263,11 +263,27 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
     public int MaxActivePerTeam => Math.Max(1, configuration?.GetValue<int>("MatchQueue:MaxActivePerTeam", 2) ?? 2);
 
     public IQueryable<ContestMatch> ActivePracticeMatches(params string[] teamIds) =>
-        db.Matches.Where(x => (x.Kind == "practice" || x.Kind == ContestMatch.SelfTestKind || x.Kind == OfficialAiOperations.Kind) &&
+        db.Matches.Where(x =>
             x.EventName != OfficialAiOperations.EvoHuntEvent &&
-            (x.Status == "queued" || x.Status == "running") && (teamIds.Contains(x.TeamAId) || teamIds.Contains(x.TeamBId)));
+            (x.Status == "queued" || x.Status == "running") &&
+            (
+                ((x.Kind == "practice" || x.Kind == ContestMatch.SelfTestKind || x.Kind == OfficialAiOperations.Kind) &&
+                    (teamIds.Contains(x.TeamAId) || teamIds.Contains(x.TeamBId))) ||
+                ((x.Kind == PlaygroundKinds.OpenChallenge || x.Kind == PlaygroundKinds.PlayerNpc || x.Kind == PlaygroundKinds.MysteryBox) &&
+                    teamIds.Contains(x.TeamAId))
+            ));
 
-    internal async Task<ContestMatch> CreateMatchAsync(string firstId, string secondId, int? seed, string requestKey, string kind, CancellationToken cancellation, string? initiatorUserId = null)
+    public async Task<ContestMatch> CreateMatchAsync(
+        string firstId,
+        string secondId,
+        int? seed,
+        string requestKey,
+        string kind,
+        CancellationToken cancellation,
+        string? initiatorUserId = null,
+        string? eventName = null,
+        string? roundName = null,
+        bool allowArchivedSecond = false)
     {
         if (!Guid.TryParseExact(requestKey, "N", out var requestId)) throw new ArgumentException("比赛请求编号无效，请刷新页面后重试。");
         requestKey = requestId.ToString("N");
@@ -281,11 +297,14 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
             return VerifySameRequest(existing, firstId, secondId, seed, kind);
         }
         var first = await db.Submissions.SingleOrDefaultAsync(x => x.Id == firstId && x.Status == "ready" && x.ArchivedUtc == null, cancellation);
-        var second = await db.Submissions.SingleOrDefaultAsync(x => x.Id == secondId && x.Status == "ready" && x.ArchivedUtc == null, cancellation);
+        var second = allowArchivedSecond
+            ? await db.Submissions.SingleOrDefaultAsync(x => x.Id == secondId && x.Status == "ready", cancellation)
+            : await db.Submissions.SingleOrDefaultAsync(x => x.Id == secondId && x.Status == "ready" && x.ArchivedUtc == null, cancellation);
         bool selfTest = kind == ContestMatch.SelfTestKind;
         if (first == null || second == null || first.Id == second.Id || (first.TeamId == second.TeamId) != selfTest)
             throw new ArgumentException(selfTest ? "请选择本队两个不同的已编译 AI 版本。" : "请选择两支不同队伍已编译的提交。");
         bool officialAi = kind == OfficialAiOperations.Kind;
+        bool playground = PlaygroundKinds.IsPlayground(kind);
         bool reserved = first.TeamId == OfficialAiOperations.TeamId || second.TeamId == OfficialAiOperations.TeamId;
         if (officialAi ? first.TeamId == OfficialAiOperations.TeamId || second.TeamId != OfficialAiOperations.TeamId : reserved)
             throw new ArgumentException("官方 AI 仅可通过挑战入口使用。");
@@ -294,7 +313,7 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
         if (kind != "official")
         {
             int teamLimit = MaxActivePerTeam;
-            var participants = officialAi ? [first.TeamId] : new[] { first.TeamId, second.TeamId };
+            var participants = (officialAi || playground) ? [first.TeamId] : new[] { first.TeamId, second.TeamId };
             foreach (string teamId in participants.Distinct())
             {
                 if (await ActivePracticeMatches(teamId).CountAsync(cancellation) >= teamLimit)
@@ -302,25 +321,45 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
             }
         }
 
-        var priorSeries = db.Matches.AsNoTracking().Where(x => x.Kind == kind &&
-            x.EventName != OfficialAiOperations.EvoHuntEvent &&
-            (x.SeriesRulesVersion == RelayDuelDefinition.SeriesVersion || x.SeriesRulesVersion == RelayFrontlineDefinition.SeriesVersion));
-        var rematches = selfTest
-            ? priorSeries.Where(x => (x.TeamASubmissionId == first.Id && x.TeamBSubmissionId == second.Id) ||
-                (x.TeamASubmissionId == second.Id && x.TeamBSubmissionId == first.Id))
-            : priorSeries.Where(x => (x.TeamAId == first.TeamId && x.TeamBId == second.TeamId) ||
-                (x.TeamAId == second.TeamId && x.TeamBId == first.TeamId));
-        var previous = await rematches
-            .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id).FirstOrDefaultAsync(cancellation);
-        int attacker = 0;
-        if (previous != null)
+        int attacker;
+        if (PlaygroundKinds.IsOpenChallenge(kind) || PlaygroundKinds.IsMysteryBox(kind))
         {
-            bool firstWasA = selfTest ? previous.TeamASubmissionId == first.Id : previous.TeamAId == first.TeamId;
-            attacker = previous.DecisiveAttackerTeam == (firstWasA ? 0 : 1) ? 1 : 0;
+            attacker = RandomNumberGenerator.GetInt32(0, 2);
         }
-        var match = new ContestMatch { TeamASubmissionId = first.Id, TeamBSubmissionId = second.Id, TeamAId = first.TeamId, TeamBId = second.TeamId,
-            SeriesRulesVersion = RelayFrontlineDefinition.SeriesVersion, DecisiveAttackerTeam = attacker,
-            Seed = seed ?? RandomNumberGenerator.GetInt32(int.MaxValue), RequestKey = requestKey, Kind = kind, InitiatorUserId = initiatorUserId };
+        else
+        {
+            var priorSeries = db.Matches.AsNoTracking().Where(x => x.Kind == kind &&
+                x.EventName != OfficialAiOperations.EvoHuntEvent &&
+                (x.SeriesRulesVersion == RelayDuelDefinition.SeriesVersion || x.SeriesRulesVersion == RelayFrontlineDefinition.SeriesVersion));
+            var rematches = selfTest
+                ? priorSeries.Where(x => (x.TeamASubmissionId == first.Id && x.TeamBSubmissionId == second.Id) ||
+                    (x.TeamASubmissionId == second.Id && x.TeamBSubmissionId == first.Id))
+                : priorSeries.Where(x => (x.TeamAId == first.TeamId && x.TeamBId == second.TeamId) ||
+                    (x.TeamAId == second.TeamId && x.TeamBId == first.TeamId));
+            var previous = await rematches
+                .OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Id).FirstOrDefaultAsync(cancellation);
+            attacker = 0;
+            if (previous != null)
+            {
+                bool firstWasA = selfTest ? previous.TeamASubmissionId == first.Id : previous.TeamAId == first.TeamId;
+                attacker = previous.DecisiveAttackerTeam == (firstWasA ? 0 : 1) ? 1 : 0;
+            }
+        }
+        var match = new ContestMatch
+        {
+            TeamASubmissionId = first.Id,
+            TeamBSubmissionId = second.Id,
+            TeamAId = first.TeamId,
+            TeamBId = second.TeamId,
+            SeriesRulesVersion = RelayFrontlineDefinition.SeriesVersion,
+            DecisiveAttackerTeam = attacker,
+            Seed = seed ?? PlaygroundKinds.SampleSafeSeed(),
+            RequestKey = requestKey,
+            Kind = kind,
+            EventName = eventName ?? "",
+            RoundName = roundName ?? "",
+            InitiatorUserId = initiatorUserId
+        };
         db.Matches.Add(match);
         await db.SaveChangesAsync(cancellation);
         if (transaction != null) await transaction.CommitAsync(cancellation);

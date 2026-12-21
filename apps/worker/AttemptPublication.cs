@@ -12,6 +12,7 @@ internal sealed class AttemptPublication(ContestPaths paths)
     internal const string SealName="attempt.r4.json";
     static readonly string[] RoundFiles=["relay.replay.json","relay.result.json","snapshot.json","ai-0.stderr.txt",
         "ai-1.stderr.txt","ai.report.json","sandbox.audit.json"];
+    static readonly string[] MysteryRoundFiles=["ai.report.json","sandbox.audit.json"];
     internal string Stage(ContestMatch m)=>EvaluationAttemptPaths.Stage(paths,m.Id,m.Attempts);
     internal string Final(ContestMatch m)
     {
@@ -45,8 +46,10 @@ internal sealed class AttemptPublication(ContestPaths paths)
         await using var stream=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan|FileOptions.Asynchronous);
         return new(relative,stream.Length,Convert.ToHexStringLower(await SHA256.HashDataAsync(stream,ct)));
     }
-    static IReadOnlyList<string> Names(bool hasDecisive)=>
-        new[]{"series.result.json"}.Concat(Enumerable.Range(1,hasDecisive?3:2).SelectMany(n=>RoundFiles.Select(s=>$"game-{n}/{s}"))).ToArray();
+    static IReadOnlyList<string> Names(ContestMatch m, bool hasDecisive) =>
+        PlaygroundKinds.IsMysteryBox(m.Kind)
+            ? new[]{"series.result.json","mystery-commentary.json"}.Concat(Enumerable.Range(1,hasDecisive?3:2).SelectMany(n=>MysteryRoundFiles.Select(s=>$"game-{n}/{s}"))).ToArray()
+            : new[]{"series.result.json"}.Concat(Enumerable.Range(1,hasDecisive?3:2).SelectMany(n=>RoundFiles.Select(s=>$"game-{n}/{s}"))).ToArray();
     static void CheckSeries(ContestMatch m,RelaySeriesResult s)
     {
         if(s.type!="relay-series-result"||s.games is not {Length:2}||s.games[0]?.result?.config?.seed!=m.Seed||
@@ -65,7 +68,7 @@ internal sealed class AttemptPublication(ContestPaths paths)
         string marker=Path.Combine(stage,SealName);
         if(File.Exists(marker))throw new IOException("Attempt is already sealed.");
         var entries=new List<RecordedOutput>();
-        foreach(var file in Names(summary.decisiveGame!=null))entries.Add(await MeasureAsync(stage,file,ct));
+        foreach(var file in Names(m, summary.decisiveGame!=null))entries.Add(await MeasureAsync(stage,file,ct));
         // Every included file has been closed by the sandbox/producer. The marker is
         // flushed before rename, and never served as a public asset.
         var seal=new AttemptSeal("tsr-attempt-r4-v1",Bind(m),entries.ToArray());
@@ -91,7 +94,7 @@ internal sealed class AttemptPublication(ContestPaths paths)
         if(seal.Files[0]!=exact)throw new InvalidDataException("Published series digest mismatch.");
         var summary=await ContestJson.ReadAsync<RelaySeriesResult>(Path.Combine(folder,exact.Relative),ct);
         CheckSeries(m,summary);
-        var names=Names(summary.decisiveGame!=null);
+        var names=Names(m, summary.decisiveGame!=null);
         if(!seal.Files.Select(x=>x.Relative).SequenceEqual(names))throw new InvalidDataException("Attempt file set mismatch.");
         foreach(var f in seal.Files.Skip(1))
             if(f!=await MeasureAsync(folder,f.Relative,ct))throw new InvalidDataException("Published artifact digest mismatch.");
@@ -99,6 +102,11 @@ internal sealed class AttemptPublication(ContestPaths paths)
         void Add(string n,RecordedOutput item)=>artifacts.Add(new MatchArtifact {
             MatchId=m.Id,Name=n,RelativePath=m.ResultDirectory.Replace('\\','/')+"/"+item.Relative,Bytes=item.Bytes,Sha256=item.Sha256 });
         Add("result",exact);
+        if(PlaygroundKinds.IsMysteryBox(m.Kind))
+        {
+            Add("mystery-commentary",seal.Files.Single(f=>f.Relative=="mystery-commentary.json"));
+            return new(artifacts,"加密盲盒结算完成。");
+        }
         for(int game=1;game<=(summary.decisiveGame!=null?3:2);game++)
             Add("replay-"+game,seal.Files.Single(f=>f.Relative==$"game-{game}/relay.replay.json"));
         return new(artifacts,summary.status!="completed"?"评测完成，存在选手故障。":summary.decisiveGame!=null?"攻防决胜完成，已决出胜负。":"双局评测完成。");

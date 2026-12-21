@@ -123,6 +123,7 @@ public static class BossPreBattleDispatcher
         Submission second,
         CancellationToken ct)
     {
+        if (match.Kind != OfficialAiOperations.Kind) return null;
         try
         {
             return await BuildPlanCoreAsync(db, paths, match, first, second, ct);

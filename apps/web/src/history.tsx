@@ -11,7 +11,7 @@ import type { FeatureEligibility } from './r4-modules-api'
 import { RematchDialog } from './rematch'
 import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, formatScore, formatTime, kindName, versionLabel } from './ui'
 
-export const kinds = ['self-test', 'official-ai', 'practice', 'official'] as const
+export const kinds = ['self-test', 'official-ai', 'practice', 'open-challenge', 'player-npc', 'mystery-box', 'official'] as const
 export type Kind = typeof kinds[number]
 export function asKind(value: unknown): Kind | undefined { return kinds.find(k => k === value) }
 export function teamFor(m: MatchRow, side: 'A' | 'B', user: Session) {
@@ -24,7 +24,13 @@ export function teamFor(m: MatchRow, side: 'A' | 'B', user: Session) {
   return '队伍 ' + side
 }
 function matchOutcome(m: MatchRow, session: Session): { label: string; tone: 'win' | 'loss' | 'draw' | 'neutral' } | null {
-  if (m.status !== 'completed' || m.totals === null) return null
+  if (m.status !== 'completed') return null
+  if (m.totals === null && m.kind !== 'mystery-box') return null
+  if (m.kind === 'mystery-box') {
+    if (m.winnerTeam === 0) return { label: '胜', tone: 'win' }
+    if (m.winnerTeam === 1) return { label: '负', tone: 'loss' }
+    return { label: '平', tone: 'draw' }
+  }
   const isSelfTest = m.kind === 'self-test' || (m.teamAId.length > 0 && m.teamAId === m.teamBId)
   const ownSeat: 0 | 1 | null = !session.isJudge && !isSelfTest && session.teamId
     ? (m.teamAId === session.teamId ? 0 : m.teamBId === session.teamId ? 1 : null)

@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lobby, validId } from './api'
 import type { Session, VersionOption } from './api'
@@ -72,7 +73,7 @@ export function ChallengesPage({session}:{session:Session}) {
     {reply?.id===i.id&&<div className="challenge-actions"><Button disabled={busy||!validId(choice)||!mail.data?.canQueuePractice} variant="primary" onClick={()=>void update(invitationPath(i.id,'respond'),{accept:true,submissionId:choice},'已接受约战')}>确认接受</Button><Button disabled={busy} onClick={()=>setReply(undefined)}>关闭</Button></div>}
     {question?.item.id===i.id&&<div className="challenge-actions"><Button disabled={busy} onClick={()=>void update(invitationPath(i.id,question.action==='cancel'?'cancel':'respond'),question.action==='cancel'?{}:{accept:false},question.action==='cancel'?'已撤回约战':'已拒绝约战')}>{question.action==='cancel'?'确认撤回':'确认拒绝'}</Button><Button disabled={busy} onClick={()=>setQuestion(undefined)}>返回</Button></div>}
   </li>)}</ul>:<Empty title="暂无邀请">新的邀请会出现在此处。</Empty>
-  return <div className="challenge-page"><header><h1>约战信箱</h1><p>本队所有成员均可查看并应答发给本队的约战邀请（每 15 秒自动刷新），历史队伍邀请单独存放。</p></header>
+  return <div className="challenge-page"><header><h1>约战信箱</h1><p>本队所有成员均可查看并应答发给本队的约战邀请（每 15 秒自动刷新），历史队伍邀请单独存放。想免确认直接切磋或开启匿名约战？<Link to="/playground" className="plain-link">前往赛后游乐场</Link></p></header>
   {!enabled?<Empty title="当前账号不能进行约战">请使用已入队的参赛账号。</Empty>:<>
     {error instanceof InvitationQuotaError
       ? <p className="notice notice-error" role="alert">{error.notice}</p>

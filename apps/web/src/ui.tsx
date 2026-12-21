@@ -50,7 +50,8 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
   return <div className="empty"><span className="empty-icon"><Icon name="radio"/></span><strong>{title}</strong><p>{children}</p></div>
 }
 export const kindName = (kind: string) => ({
-  'self-test': '队内自测', practice: '跨队约战', 'official-ai': '挑战官方 AI', official: '正式赛'
+  'self-test': '队内自测', practice: '跨队约战', 'official-ai': '挑战官方 AI', official: '正式赛',
+  'open-challenge': '自动约战', 'player-npc': '初赛影子', 'mystery-box': '信号盲盒',
 } as Record<string, string>)[kind] ?? '历史比赛'
 export const statusName = (status: string) => ({
   completed: '已完成', failed: '处理失败', running: '进行中', queued: '排队中',
@@ -111,6 +112,8 @@ function Nav({ close, judge = false, showPreliminary = false }: { close?: () => 
       data-testid={close ? 'mobile-nav-trials' : 'nav-trials'} onClick={close}><Icon name="flame"/><span>官方试炼</span></Link>
     <Link to="/challenges" className="side-link" activeProps={{'aria-current':'page'}} title="约战信箱"
       data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="mail"/><span>约战信箱</span></Link>
+    <Link to="/playground" className="side-link" activeProps={{'aria-current':'page'}} title="赛后游乐场"
+      data-testid={close ? 'mobile-nav-playground' : 'nav-playground'} onClick={close}><Icon name="radio"/><span>赛后游乐场</span></Link>
     {!judge && <Link to="/dossier" className="side-link" activeProps={{'aria-current':'page'}} title="结赛登记"
       data-testid={close ? 'mobile-nav-dossier' : 'nav-dossier'} onClick={close}><Icon name="file"/><span>结赛登记</span></Link>}
     {judge && <Link to="/judge" activeOptions={{ exact: true }} className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"

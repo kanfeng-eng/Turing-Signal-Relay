@@ -105,7 +105,8 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
   const back = <Link to="/matches" search={from ? {kind:from} : {}} resetScroll={false} className="plain-link"><Icon name="back"/>返回比赛列表</Link>
   if (detail.isPending) return <>{back}<Pending>正在读取比赛详情…</Pending></>
   if (detail.isError) return <>{back}<ErrorNotice error={detail.error} retry={() => void detail.refetch()}/></>
-  const {match, totals, decision, winnerTeam, bestGame, frontlineCaptures, conditions} = detail.data
+  const {match, totals, decision, winnerTeam, bestGame, frontlineCaptures, conditions, mysteryCommentary} = detail.data
+  const isMysteryPlayerView = match.kind === 'mystery-box' && !session.isJudge
   const tieDetail = decision === 'best-game-score' && bestGame
     ? `单局最高 ${formatScore(bestGame[0])} : ${formatScore(bestGame[1])}`
     : decision === 'frontline-captures' && frontlineCaptures
@@ -127,22 +128,53 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
       </div>}/>
     <section className="scorebar" aria-label="双方版本与总分">
       <div className="score-side"><span className="seat-token">A</span><div><strong>{teamFor(match,'A',session)}{winnerTeam === 0 && <> <span className="status status-completed">胜方</span></>}</strong>
-        <p data-testid="seat-a-version">{versionLabel(match.teamAVersionLabel)}</p></div><output>{formatScore(totals?.[0])}</output></div>
+        <p data-testid="seat-a-version">{versionLabel(match.teamAVersionLabel)}</p></div><output>{isMysteryPlayerView ? '—' : formatScore(totals?.[0])}</output></div>
       <div className="score-middle">
         <span>{winnerTeam === 0 ? 'A 方胜' : winnerTeam === 1 ? 'B 方胜' : match.status === 'completed' ? '平局' : '系列赛总分'}</span>
         <Icon name="radio"/>
-        <span>{decisionLabel[decision] ?? '原始记录'}{tieDetail ? `（${tieDetail}）` : ''}</span>
+        <span>{isMysteryPlayerView ? '信号盲盒 · 加密结算' : `${decisionLabel[decision] ?? '原始记录'}${tieDetail ? `（${tieDetail}）` : ''}`}</span>
       </div>
       <div className="score-side"><span className="seat-token">B</span><div><strong>{teamFor(match,'B',session)}{winnerTeam === 1 && <> <span className="status status-completed">胜方</span></>}</strong>
-        <p data-testid="seat-b-version">{versionLabel(match.teamBVersionLabel)}</p></div><output>{formatScore(totals?.[1])}</output></div>
+        <p data-testid="seat-b-version">{versionLabel(match.teamBVersionLabel)}</p></div><output>{isMysteryPlayerView ? '—' : formatScore(totals?.[1])}</output></div>
     </section>
-    {conditions && <section className="notice" aria-label="本场复盘条件" data-testid="match-conditions">
+    {!isMysteryPlayerView && conditions && <section className="notice" aria-label="本场复盘条件" data-testid="match-conditions">
       <p><strong>本场条件</strong> · 随机种子 <code data-testid="match-seed">{conditions.seed ?? '未记录'}</code>
         {conditions.rules && <> · 规则 <code>{conditions.rules}</code></>}
         {decidingRound && <> · 决胜局 {decidingRound.redSeat} 方进攻、{decidingRound.blueSeat} 方防守</>}</p>
       {usesRandomPracticeSeed && <p>原版本重赛会保留双方的 AI 版本，但会重新抽取种子。种子会改变电报出现的位置；比较分差时，请先核对种子和每局阵营。</p>}
     </section>}
-    {!round ? <Panel title="单局记录"><Empty title="暂无单局记录">未完成或处理失败的比赛不会显示回放或下载。</Empty></Panel> : <>
+    {isMysteryPlayerView ? (
+      <Panel
+        title="加密短波战报"
+        caption="信号盲盒仅公布胜负、频段稀有度、4 维定性体检与 6 段短波战报；不留存回放与随机种子，且不可复测。"
+        action={<Link to="/playground" className="button button-secondary">返回信号盲盒</Link>}
+      >
+        {mysteryCommentary && mysteryCommentary.beats.length > 0 ? (
+          <div style={{ display: 'grid', gap: 14 }}>
+            {mysteryCommentary.metrics.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                {mysteryCommentary.metrics.map(mt => (
+                  <div key={mt.key} style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'rgba(255,255,255,0.75)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 680 }}>
+                      <span>{mt.label}</span>
+                      <span style={{ color: 'var(--primary-dark)' }}>{mt.levelLabel}</span>
+                    </div>
+                    <div className="muted" style={{ fontSize: '0.78rem', marginTop: 3 }}>{mt.hint}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 10 }}>
+              {mysteryCommentary.beats.map(b => (
+                <li key={b.phase}><strong>{b.label}：</strong>{b.text}</li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <Empty title="正在等待短波战报">对局结算完成后，此处将显示 4 维体检与 6 段盲盒短波战报。</Empty>
+        )}
+      </Panel>
+    ) : !round ? <Panel title="单局记录"><Empty title="暂无单局记录">未完成或处理失败的比赛不会显示回放或下载。</Empty></Panel> : <>
       <div className="round-nav" role="group" aria-label="选择回放局次">
         {rounds?.map(r => <Button variant={round.game===r.game?'primary':'secondary'} data-testid={'round-'+r.game}
           type="button" aria-pressed={round.game===r.game} key={r.game} onClick={() => select(r.game)}>{gameLabel(r.game)}</Button>)}

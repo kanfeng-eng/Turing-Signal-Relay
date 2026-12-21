@@ -16,10 +16,18 @@ export type MatchRow = Pick<Wire['MatchMetadata'], 'id' | 'kind' | 'status' | 'c
   winnerTeam: 0 | 1 | null; totals: readonly [number, number] | null; decision: string
 }
 export type Round = Wire['MatchRound'] & { scores: readonly [number, number] | null }
+export type MysteryCommentary = {
+  rarityTier: string
+  outcome: string
+  opponentFaultRefund: boolean
+  metrics: { key: string; label: string; level: string; levelLabel: string; hint: string }[]
+  beats: { phase: string; label: string; text: string }[]
+}
 export type MatchDetail = {
   match: MatchRow; rounds: Round[]; totals: readonly [number, number] | null; decision: string
   winnerTeam: 0 | 1 | null; bestGame: readonly [number, number] | null; frontlineCaptures: readonly [number, number] | null
   conditions: { seed: number | null; rules: string } | null
+  mysteryCommentary: MysteryCommentary | null
 }
 export type ReplayFrame = { tick: number; scores: readonly [number, number]; units: readonly (readonly [Side, number, number])[] }
 export type ReplayMap = { terrain: string[]; frames: ReplayFrame[] }
@@ -184,8 +192,21 @@ export async function matchDetail(id: string, signal?: AbortSignal): Promise<Mat
   const rawCaps = result.frontlineCaptures
   const frontlineCaptures: readonly [number, number] | null = Array.isArray(rawCaps) && rawCaps.length === 2
     && typeof rawCaps[0] === 'number' && typeof rawCaps[1] === 'number' ? [rawCaps[0], rawCaps[1]] : null
+  const rawMc = raw.mysteryCommentary ? asObject(raw.mysteryCommentary) : null
+  const mysteryCommentary: MysteryCommentary | null = rawMc && Array.isArray(rawMc.beats)
+    ? {
+        rarityTier: str(rawMc.rarityTier) || 'R',
+        outcome: str(rawMc.outcome),
+        opponentFaultRefund: Boolean(rawMc.opponentFaultRefund),
+        metrics: asList(rawMc.metrics).map(asObject).map(m => ({
+          key: str(m.key), label: str(m.label), level: str(m.level) || 'even',
+          levelLabel: str(m.levelLabel), hint: str(m.hint),
+        })),
+        beats: asList(rawMc.beats).map(asObject).map(b => ({ phase: str(b.phase), label: str(b.label), text: str(b.text) })),
+      }
+    : null
   return { match, rounds: rounds.sort((a, b) => a.game - b.game), totals: score(result.totalScoreHalfPoints),
-    decision: str(result.decision), winnerTeam, bestGame: score(result.bestGameScoreHalfPoints), frontlineCaptures, conditions }
+    decision: str(result.decision), winnerTeam: winnerTeam ?? match.winnerTeam, bestGame: score(result.bestGameScoreHalfPoints), frontlineCaptures, conditions, mysteryCommentary }
 }
 export async function readLog(path: string, signal?: AbortSignal): Promise<string> {
   const response = await request(path, { headers: { Accept: 'text/plain' }, signal: signal ?? null })

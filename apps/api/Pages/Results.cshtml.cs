@@ -28,7 +28,13 @@ public sealed class ResultsModel(ContestDb db, UserManager<ContestUser> users, C
         ViewerTeamId = account?.TeamId;
         bool isJudge = User.IsInRole("Judge");
         if (!isJudge && string.IsNullOrEmpty(ViewerTeamId)) return Page();
-        var allowed = db.Matches.AsNoTracking().Where(x => isJudge || x.TeamAId == ViewerTeamId || x.TeamBId == ViewerTeamId);
+        var allowed = db.Matches.AsNoTracking().Where(x =>
+            isJudge ||
+            x.TeamAId == ViewerTeamId ||
+            (x.TeamBId == ViewerTeamId &&
+                x.Kind != PlaygroundKinds.MysteryBox &&
+                x.Kind != PlaygroundKinds.PlayerNpc &&
+                x.Kind != PlaygroundKinds.OpenChallenge));
         if (isJudge)
         {
             Matches = await allowed.OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
@@ -49,6 +55,8 @@ public sealed class ResultsModel(ContestDb db, UserManager<ContestUser> users, C
         versionNames = await MatchVersionLabels.LoadAsync(db,
             displayedMatches.SelectMany(x => new[] { x.TeamASubmissionId, x.TeamBSubmissionId }), HttpContext.RequestAborted);
         if (Selected == null) return Page();
+        if (!isJudge && PlaygroundKinds.IsMysteryBox(Selected.Kind))
+            return Redirect("/playground");
         if (Selected.Status == "completed")
         {
             try
@@ -86,13 +94,31 @@ public sealed class ResultsModel(ContestDb db, UserManager<ContestUser> users, C
         SpectatorToken = protection.CreateProtector(MatchPrivacy.SnapshotProtector).ToTimeLimitedDataProtector().Protect(id, TimeSpan.FromHours(1));
         return Page();
     }
-    public string SeatVersion(ContestMatch match, int seat) =>
-        MatchVersionLabels.Get(versionNames, seat == 0 ? match.TeamASubmissionId : match.TeamBSubmissionId);
+    public string SeatVersion(ContestMatch match, int seat)
+    {
+        if (!User.IsInRole("Judge") && seat == 1)
+        {
+            if (PlaygroundKinds.IsMysteryBox(match.Kind)) return "加密频段";
+            if (PlaygroundKinds.IsOpenChallenge(match.Kind) &&
+                PlaygroundKinds.TryParseOpenChallengeAnonAlias(match.RoundName, out _) &&
+                ViewerTeamId != match.TeamBId)
+                return "匿名版本";
+        }
+        return MatchVersionLabels.Get(versionNames, seat == 0 ? match.TeamASubmissionId : match.TeamBSubmissionId);
+    }
 
     public string SeatName(ContestMatch match, int seat)
     {
         if (match.Kind == ContestMatch.SelfTestKind) return $"版本 {(seat == 0 ? "A" : "B")}：{SeatVersion(match, seat)}";
         if (match.Kind == OfficialAiOperations.Kind && seat == 1) return "官方 AI";
+        if (!User.IsInRole("Judge") && seat == 1)
+        {
+            if (PlaygroundKinds.IsMysteryBox(match.Kind)) return $"盲盒对手 [{PlaygroundKinds.ParseMysteryRarity(match.RoundName)}]";
+            if (PlaygroundKinds.IsOpenChallenge(match.Kind) &&
+                PlaygroundKinds.TryParseOpenChallengeAnonAlias(match.RoundName, out var alias) &&
+                ViewerTeamId != match.TeamBId)
+                return PlaygroundKinds.FormatAnonName(alias);
+        }
         return Teams.GetValueOrDefault(seat == 0 ? match.TeamAId : match.TeamBId, "未指定队伍");
     }
 
@@ -100,7 +126,16 @@ public sealed class ResultsModel(ContestDb db, UserManager<ContestUser> users, C
         string.Equals(match.EventName, OfficialAiOperations.EvoHuntEvent, StringComparison.OrdinalIgnoreCase)
             ? "关主主动巡猎 · 不计榜"
             : KindLabel(match.Kind);
-    public static string KindLabel(string kind) => kind switch { OfficialAiOperations.Kind => "挑战官方 AI", ContestMatch.SelfTestKind => "队内自测", "practice" => "跨队练习", _ => "正式赛" };
+    public static string KindLabel(string kind) => kind switch
+    {
+        OfficialAiOperations.Kind => "挑战官方 AI",
+        ContestMatch.SelfTestKind => "队内自测",
+        "practice" => "跨队练习",
+        PlaygroundKinds.OpenChallenge => "自动约战",
+        PlaygroundKinds.PlayerNpc => "初赛影子",
+        PlaygroundKinds.MysteryBox => "信号盲盒",
+        _ => "正式赛"
+    };
     public static string StatusLabel(string status) => status switch { "queued" => "等待评测", "running" => "正在比赛", "completed" => "评测完成", "failed" => "需要裁判处理", "disqualified" => "违规成绩作废", _ => status };
     public static string DecisionLabel(string decision) => decision switch {
         "total-score" => "按双局总分决胜", "best-game-score" => "按单局最高分决胜", "urgent-deliveries" => "按急报类送达数量决胜",

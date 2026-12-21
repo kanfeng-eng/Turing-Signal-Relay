@@ -17,11 +17,18 @@ internal static class MatchPrivacy
     public static bool CanSpectateOfficial(ClaimsPrincipal user, ContestMatch m, bool publicEnabled) =>
         publicEnabled && user.Identity?.IsAuthenticated == true && IsOfficialPublicSpectatable(m);
 
-    public static bool CanView(ClaimsPrincipal user, string? team, ContestMatch m, bool allowPublicOfficial = false) =>
-        user.Identity?.IsAuthenticated == true &&
-        (user.IsInRole("Judge") ||
-         (allowPublicOfficial && IsOfficialPublicSpectatable(m)) ||
-         (team is { Length: > 0 } && (team == m.TeamAId || team == m.TeamBId)));
+    public static bool CanView(ClaimsPrincipal user, string? team, ContestMatch m, bool allowPublicOfficial = false)
+    {
+        if (user.Identity?.IsAuthenticated != true) return false;
+        if (user.IsInRole("Judge")) return true;
+        if (PlaygroundKinds.IsMysteryBox(m.Kind))
+            return team is { Length: > 0 } && team == m.TeamAId;
+        if (allowPublicOfficial && IsOfficialPublicSpectatable(m)) return true;
+        return team is { Length: > 0 } && (team == m.TeamAId || team == m.TeamBId);
+    }
+
+    public static bool CanAccessReplayOrLogs(ClaimsPrincipal user, ContestMatch m) =>
+        !PlaygroundKinds.IsMysteryBox(m.Kind) || user.IsInRole("Judge");
 
     public static bool CanReadFull(ClaimsPrincipal user, string? team, ContestMatch m) =>
         CanView(user, team, m) && (user.IsInRole("Judge") || IsSelfTest(m));

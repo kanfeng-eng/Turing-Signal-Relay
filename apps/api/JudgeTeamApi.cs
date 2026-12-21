@@ -410,7 +410,10 @@ internal static class JudgeTeamApi
                 ["official"] = new int[5],      // [total, completed, wins, losses, draws]
                 [OfficialAiOperations.Kind] = new int[5],
                 ["practice"] = new int[5],
-                [ContestMatch.SelfTestKind] = new int[5]
+                [ContestMatch.SelfTestKind] = new int[5],
+                [PlaygroundKinds.OpenChallenge] = new int[5],
+                [PlaygroundKinds.PlayerNpc] = new int[5],
+                [PlaygroundKinds.MysteryBox] = new int[5]
             };
 
             // Group official-ai trial performance by opponent submission displayName+version

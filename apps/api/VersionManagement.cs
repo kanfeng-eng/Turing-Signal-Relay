@@ -50,8 +50,13 @@ public sealed class VersionManagement(ContestDb db, UserManager<ContestUser> use
                 return new(409, "该版本已被锁定为本队最终参赛版本，请先更换最终参赛版本后再归档。");
             var now = DateTime.UtcNow;
             if (version.Status is "queued" or "compiling" ||
-                await db.Matches.AnyAsync(x => (x.TeamASubmissionId == id || x.TeamBSubmissionId == id) &&
-                    (x.Status == "queued" || x.Status == "running"), ct) ||
+                await db.Matches.AnyAsync(x =>
+                    (x.Status == "queued" || x.Status == "running") &&
+                    (x.TeamASubmissionId == id ||
+                        (x.TeamBSubmissionId == id &&
+                            x.Kind != PlaygroundKinds.MysteryBox &&
+                            x.Kind != PlaygroundKinds.PlayerNpc &&
+                            x.Kind != PlaygroundKinds.OpenChallenge)), ct) ||
                 await db.MatchInvitations.AnyAsync(x => (x.FromSubmissionId == id || x.ToSubmissionId == id) &&
                     x.Status == "pending" && x.ExpiresUtc > now, ct))
                 return new(409, "这个版本仍在编译、用于排队或进行中的比赛，或有待回应的约战。完成后再移除。");
