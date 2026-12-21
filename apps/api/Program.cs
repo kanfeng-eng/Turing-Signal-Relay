@@ -44,6 +44,12 @@ builder.Services.AddRateLimiter(options => {
     options.OnRejected = async (rejection, cancellation) => {
         if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
             rejection.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retry.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (rejection.HttpContext.Request.Path.StartsWithSegments("/api"))
+        {
+            rejection.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+            await rejection.HttpContext.Response.WriteAsync("{\"error\":\"请求过于频繁，请稍后再试。\"}", cancellation);
+            return;
+        }
         rejection.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
         await rejection.HttpContext.Response.WriteAsync("注册尝试过多，请稍后再试。", cancellation);
     };
@@ -52,6 +58,12 @@ builder.Services.AddRateLimiter(options => {
         : RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 6, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true
+        }));
+    options.AddPolicy("survey-submit", context => !HttpMethods.IsPost(context.Request.Method)
+        ? RateLimitPartition.GetNoLimiter("survey-read")
+        : RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true
         }));
 });
 builder.Services.AddRazorPages(options => { options.Conventions.AuthorizeFolder("/"); options.Conventions.AllowAnonymousToPage("/Login"); options.Conventions.AllowAnonymousToPage("/Register"); })
@@ -63,6 +75,7 @@ builder.Services.AddSingleton<OfficialTrialArenaService>();
 builder.Services.AddSingleton<FinalEntryService>();
 builder.Services.AddSingleton<JudgeMessageService>();
 builder.Services.AddSingleton<PlaygroundService>();
+builder.Services.AddSingleton<AiSurveyService>();
 builder.Services.AddScoped<SubmissionReviewService>();
 builder.Services.AddScoped<AccountAdmin>();
 builder.Services.AddScoped<PlayerRegistration>(); builder.Services.AddScoped<VersionManagement>();
@@ -180,4 +193,5 @@ SubmissionPackageApi.Map(app);
 PlatformUpgradeApi.Map(app);
 PreliminaryApi.Map(app);
 PlaygroundApi.Map(app);
+AiSurveyApi.Map(app);
 app.Run();

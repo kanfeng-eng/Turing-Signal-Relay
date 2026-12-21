@@ -13,6 +13,7 @@ import { JudgeServerStatusPanel } from './judge-server-status'
 import { JudgeFinalEntryPanel } from './judge-final-entry'
 import { JudgeDossiersPanel } from './judge-dossiers'
 import { JudgeMessagesPanel } from './judge-messages'
+import { JudgeSurveyPanel } from './judge-survey'
 import './judge.css'
 import './party.css'
 
@@ -93,6 +94,7 @@ export function JudgePage({session}:{session:Session}) {
       right={
         <div className="inline-actions">
           <a href="#judge-messages-panel" className="button button-secondary"><Icon name="radio"/>裁判来信</a>
+          <a href="#judge-survey-panel" className="button button-secondary"><Icon name="file"/>协作调研</a>
           <a href="#judge-dossiers-panel" className="button button-secondary"><Icon name="file"/>查看结赛登记</a>
           <Link to="/judge/teams" search={{}} className="button button-primary"><Icon name="search"/>队伍与账号管理</Link>
         </div>
@@ -101,6 +103,7 @@ export function JudgePage({session}:{session:Session}) {
     <JudgeServerStatusPanel session={session}/>
     <JudgeMessagesPanel session={session}/>
     <JudgeFinalEntryPanel session={session}/>
+    <JudgeSurveyPanel session={session}/>
     <JudgeDossiersPanel session={session}/>
     {notice && <p role="status" className="notice">{notice}</p>}
     {action.error && <p role="alert" className="notice notice-error">{partyError(action.error)}</p>}

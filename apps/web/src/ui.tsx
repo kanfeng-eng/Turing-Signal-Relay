@@ -114,6 +114,8 @@ function Nav({ close, judge = false, showPreliminary = false }: { close?: () => 
       data-testid={close ? 'mobile-nav-challenges' : 'nav-challenges'} onClick={close}><Icon name="mail"/><span>约战信箱</span></Link>
     <Link to="/playground" className="side-link" activeProps={{'aria-current':'page'}} title="赛后游乐场"
       data-testid={close ? 'mobile-nav-playground' : 'nav-playground'} onClick={close}><Icon name="radio"/><span>赛后游乐场</span></Link>
+    <Link to="/survey" className="side-link" activeProps={{'aria-current':'page'}} title="协作调研"
+      data-testid={close ? 'mobile-nav-survey' : 'nav-survey'} onClick={close}><Icon name="file"/><span>协作调研</span></Link>
     {!judge && <Link to="/dossier" className="side-link" activeProps={{'aria-current':'page'}} title="结赛登记"
       data-testid={close ? 'mobile-nav-dossier' : 'nav-dossier'} onClick={close}><Icon name="file"/><span>结赛登记</span></Link>}
     {judge && <Link to="/judge" activeOptions={{ exact: true }} className="side-link" activeProps={{'aria-current':'page'}} title="裁判工作台"

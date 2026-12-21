@@ -1,0 +1,514 @@
+/* Swiss Editorial AI Collaboration Survey (/survey) & Judge Control Panel */
+/* Strictly zero inline styles (CSP style-src 'self' compliant) & 390px zero horizontal overflow */
+
+.sv-page {
+  display: grid;
+  gap: 20px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding-bottom: 36px;
+}
+
+.sv-mono {
+  font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.sv-hero {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 10px;
+  padding: 22px 24px;
+  display: grid;
+  gap: 10px;
+}
+
+.sv-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sv-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.sv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #f8fafc;
+  color: #334155;
+}
+
+.sv-pill-open {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.sv-pill-upcoming {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.sv-pill-closed,
+.sv-pill-ended {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.sv-hero h1 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 28px);
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.sv-lead {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.68;
+  color: #334155;
+}
+
+.sv-banner {
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #f8fafc;
+  color: #1e293b;
+}
+
+.sv-banner-preview {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+
+.sv-banner-saved {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.sv-banner-error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.sv-teaser-box {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 10px;
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+
+.sv-countdown-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  border-radius: 8px;
+}
+
+.sv-countdown-label {
+  font-size: 13px;
+  color: #1e3a8a;
+  font-weight: 600;
+}
+
+.sv-countdown-val {
+  font-size: clamp(20px, 4vw, 26px);
+  font-weight: 700;
+  color: #1d4ed8;
+  letter-spacing: 0.04em;
+}
+
+.sv-promises {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sv-promise-card {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: #f8fafc;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.sv-promise-num {
+  font-size: 11px;
+  color: #4f46e5;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.sv-promise-card strong {
+  font-size: 14.5px;
+  color: #0f172a;
+}
+
+.sv-promise-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #475569;
+}
+
+.sv-form {
+  display: grid;
+  gap: 16px;
+}
+
+.sv-qcard {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.sv-qhead {
+  display: grid;
+  gap: 4px;
+}
+
+.sv-qtitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.45;
+}
+
+.sv-req {
+  color: #dc2626;
+  margin-left: 4px;
+}
+
+.sv-qdesc {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.55;
+}
+
+.sv-options {
+  display: grid;
+  gap: 8px;
+}
+
+.sv-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sv-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 7px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.sv-opt:hover {
+  border-color: #6366f1;
+  background: #f8fafc;
+}
+
+.sv-opt-selected {
+  border-color: #4f46e5;
+  background: #eef2ff;
+}
+
+.sv-opt input {
+  margin-top: 3px;
+  flex: none;
+}
+
+.sv-opt-body {
+  display: grid;
+  gap: 2px;
+}
+
+.sv-opt-body strong {
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.sv-opt-body span {
+  font-size: 12.5px;
+  color: #475569;
+}
+
+/* 5-module matrix: crisp hairline table on desktop, compact cards on mobile */
+.sv-matrix {
+  display: grid;
+  gap: 10px;
+}
+
+.sv-matrix-row {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  display: grid;
+  gap: 10px;
+}
+
+.sv-matrix-label {
+  display: grid;
+  gap: 2px;
+}
+
+.sv-matrix-label strong {
+  font-size: 13.8px;
+  color: #0f172a;
+}
+
+.sv-matrix-label span {
+  font-size: 12.2px;
+  color: #64748b;
+}
+
+.sv-matrix-choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sv-chip-btn {
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  color: #334155;
+  border-radius: 6px;
+  padding: 8px 6px;
+  font-size: 12.2px;
+  line-height: 1.3;
+  cursor: pointer;
+  text-align: center;
+  min-height: 38px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.sv-chip-btn:hover {
+  border-color: #6366f1;
+}
+
+.sv-chip-btn-active {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sv-textarea {
+  width: 100%;
+  min-height: 86px;
+  padding: 10px 12px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.sv-textarea:focus {
+  outline: 2px solid #4f46e5;
+  outline-offset: 1px;
+  border-color: #4f46e5;
+}
+
+.sv-counter {
+  font-size: 11.5px;
+  color: #64748b;
+  text-align: right;
+}
+
+.sv-submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.sv-submit-note {
+  margin: 0;
+  font-size: 12.8px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+/* Judge Survey Control Panel */
+.jsv-wrap {
+  display: grid;
+  gap: 16px;
+}
+
+.jsv-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.jsv-stat {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  display: grid;
+  gap: 4px;
+}
+
+.jsv-stat span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.jsv-stat strong {
+  font-size: 20px;
+  color: #0f172a;
+}
+
+.jsv-controls {
+  display: grid;
+  gap: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 16px;
+  background: #ffffff;
+}
+
+.jsv-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jsv-time-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.jsv-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.jsv-field input,
+.jsv-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 6px;
+  font-size: 13.5px;
+  font-family: inherit;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.jsv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.jsv-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+}
+
+.jsv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.jsv-table th,
+.jsv-table td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  white-space: nowrap;
+}
+
+.jsv-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.jsv-table tr:last-child td {
+  border-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .sv-hero,
+  .sv-teaser-box,
+  .sv-qcard,
+  .sv-submit-bar {
+    padding: 15px 14px;
+  }
+
+  .sv-promises,
+  .sv-options-grid,
+  .jsv-time-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .jsv-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sv-matrix-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
