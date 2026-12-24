@@ -1,0 +1,178 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TuringSignalRelay
+{
+    // The camera receives a current snapshot, never a playback or an interpolation target.
+    internal sealed class DirectorController
+    {
+        public enum Shot { Wide, Crossing, Link, Front, Wings, Score, Pressure, Delivery, Hub, Finish }
+        public bool Enabled {get; private set;}
+        public Shot Current {get; private set;}
+        public bool Taking {get; private set;}
+        readonly Dictionary<Vector2Int,float> regions=new Dictionary<Vector2Int,float>();
+        ObserverFrame previous;
+        int side,source,seek,subject=-1,peer=-1;
+        float manualUntil,started,lastEvent,fromZoom,toZoom;
+        Vector2 fromPan,toPan;
+        const float Dwell=2.6f;
+
+        public void Enable(bool enabled)
+        {
+            Enabled=enabled;
+            previous=null;
+            Taking=false;
+            regions.Clear();
+        }
+
+        public void Interrupt(float now)
+        {
+            if(Enabled) manualUntil=now+8;
+            Taking=false;
+            previous=null;
+        }
+
+        static ObserverEntity Visible(ObserverFrame f,int id,int side)
+        {
+            if(id>=0 && f!=null)
+                foreach(var e in f.entities) if(e.id==id && f.Visible(e,side)) return e;
+            return null;
+        }
+
+        static bool Connected(ObserverFrame f,int a,int b)
+        {
+            foreach(var l in f.links)
+                if(l.connected && (l.from==a && l.to==b || l.from==b && l.to==a)) return true;
+            return false;
+        }
+
+        static Vector2 Pos(ObserverEntity e)=>new Vector2(e.x+.5f,e.y+.5f);
+
+        Shot Choose(ObserverFrame f,out ObserverEntity a,out ObserverEntity b)
+        {
+            a=b=null;
+            bool duel=f.rulesVersion.Contains(RelayDuelDefinition.FeatureSet);
+            if(TableField.Outcome(f)>=0 || !duel && f.tick>=f.durationTicks) return Shot.Finish;
+            ObserverEntity hub=null,front=null,other=null,crossing=null,walker=null,pressure=null,delivery=null;
+            foreach(var e in f.entities)
+            {
+                if(!f.Visible(e,side)) continue;
+                if(e.activity=="hub") hub=e;
+                if(e.activity=="frontline" && TableField.Progress(e)>0)
+                {
+                    float p=TableField.Progress(e);
+                    if(p>=1 && TableField.Progress(Visible(previous,e.id,side)??e)>=1) continue;
+                    if(front==null || p>TableField.Progress(front)) {other=front;front=e;}
+                    else other=e;
+                }
+                if(e.activity=="BuiltBridge:available")
+                {
+                    foreach(var u in f.entities)
+                    {
+                        if(u.kind>2 || !f.Visible(u,side) || u.activity!="move") continue;
+                        var before=Visible(previous,u.id,side);
+                        if(before==null) continue;
+                        var delta=Pos(u)-Pos(before);
+                        var d=Pos(u)-Pos(e);
+                        if((duel?Mathf.Abs(d.y)<.05f && Mathf.Abs(d.x)<.98f && Mathf.Abs(delta.x)>.001f:
+                                 Mathf.Abs(d.x)<.05f && Mathf.Abs(d.y)<.98f && Mathf.Abs(delta.y)>.001f))
+                        {crossing=e;walker=u;break;}
+                    }
+                }
+                if(e.suppressed || e.activity=="suppress") pressure=e;
+                if(e.activity=="pickup" || e.activity=="deliverMaterials" || e.activity=="loadMsg" || e.activity=="deliverMsg")
+                    delivery=e;
+            }
+            if(duel && hub!=null && (f.durationTicks-f.tick<=100 || f.hubProgressBySide[0]>0))
+            {a=hub;return Shot.Hub;}
+            if(other!=null && Mathf.Abs(front.x-other.x)>16) {a=front;b=other;return Shot.Wings;}
+            if(front!=null && TableField.Progress(front)>=.65f) {a=front;return Shot.Front;}
+            var focus=Visible(f,f.eventFocusId,side);
+            if(previous!=null && focus!=null && focus.activity!="buildBridge" &&
+                (f.scoreHalfPoints[0]!=previous.scoreHalfPoints[0] || f.scoreHalfPoints[1]!=previous.scoreHalfPoints[1]))
+            {a=focus;return Shot.Score;}
+            if(crossing!=null) {a=crossing;b=walker;return Shot.Crossing;}
+            if(previous!=null)
+            {
+                // A broken edge may be absent entirely. Both endpoints must still be observable.
+                for(int pass=0;pass<2;pass++)
+                    foreach(var l in (pass==0?previous:f).links)
+                    {
+                        if(!l.connected) continue;
+                        var x=Visible(f,l.from,side);var y=Visible(f,l.to,side);
+                        if(x==null || y==null || Visible(previous,l.from,side)==null || Visible(previous,l.to,side)==null) continue;
+                        if(Connected(pass==0?f:previous,l.from,l.to)) continue;
+                        a=x;b=y;return Shot.Link;
+                    }
+            }
+            if(pressure!=null) {a=pressure;return Shot.Pressure;}
+            if(delivery!=null) {a=delivery;return Shot.Delivery;}
+            return Shot.Wide;
+        }
+
+        public void Sample(ObserverFrame f,int view,int version,int seekVersion,float now,bool playing,
+            bool motion,bool following,ref float zoom,ref Vector2 pan)
+        {
+            if(!Enabled || following || now<manualUntil) {Taking=false;previous=null;return;}
+            bool reset=previous==null || view!=side || source!=version || seek!=seekVersion || f.tick<previous.tick;
+            side=view;source=version;seek=seekVersion;
+            bool restricted=string.IsNullOrEmpty(f.rulesVersion) || f.rulesVersion=="observer-fixture";
+            if(!restricted)
+            {
+                restricted=true;
+                foreach(var e in f.entities)
+                    if(e.kind==4 && !string.IsNullOrEmpty(e.activity) && f.Visible(e,view)) {restricted=false;break;}
+            }
+            bool lost=!reset && (subject>=0 && Visible(f,subject,view)==null || peer>=0 && Visible(f,peer,view)==null);
+            if(reset || lost || restricted)
+            {
+                previous=null;
+                regions.Clear();
+                Current=Shot.Wide;subject=peer=-1;
+                fromPan=toPan=pan=Vector2.zero;fromZoom=toZoom=zoom=1;
+                started=lastEvent=reset && f.tick==0?now:now-Dwell;
+                Taking=true;
+                if(restricted) {previous=f;return;}
+            }
+            bool end=f.tick>=f.durationTicks || TableField.Outcome(f)>=0;
+            if(!playing && !end)
+            {
+                started+=Time.unscaledDeltaTime;lastEvent+=Time.unscaledDeltaTime;previous=f;
+                if(!motion) {zoom=toZoom;pan=toPan;}
+                return;
+            }
+            if(f!=previous || end && Current!=Shot.Finish)
+            {
+                var shot=Choose(f,out var a,out var b);
+                previous=f;
+                bool wide=shot==Shot.Wide || shot==Shot.Finish;
+                Vector2 center=new Vector2(f.width*.5f,f.height*.5f);
+                Vector2 point=wide?center:b==null?Pos(a):(Pos(a)+Pos(b))*.5f;
+                var region=Vector2Int.FloorToInt(point/12);
+                bool same=shot==Current && (shot==Shot.Wings || (a?.id??-1)==subject && (b?.id??-1)==peer);
+                // Keep the broken path in frame during its suppression, including the far endpoint.
+                bool continuation=Current==Shot.Link && (shot==Shot.Score && (a.id==subject || a.id==peer) ||
+                    shot==Shot.Pressure && now-started<5);
+                if((same && !wide) || continuation) lastEvent=now;
+                bool cool=regions.TryGetValue(region,out float until) && until>now;
+                if(!continuation && !same && (shot==Shot.Finish || now-started>=Dwell &&
+                    (wide?now-lastEvent>=5:!cool || shot==Shot.Wings || shot==Shot.Hub)))
+                {
+                    if(!wide) regions[region]=now+10;
+                    Current=shot;subject=a?.id??-1;peer=b?.id??-1;
+                    started=lastEvent=now;fromZoom=zoom;fromPan=pan;
+                    toPan=wide || shot==Shot.Wings?Vector2.zero:point-center;
+                    toZoom=wide?1:shot==Shot.Wings?1.15f:shot==Shot.Hub?1.8f:shot==Shot.Link?
+                        Mathf.Clamp((f.rulesVersion.Contains(RelayDuelDefinition.FeatureSet)?25:76)/(Vector2.Distance(Pos(a),Pos(b))+6),1,2.2f):2.35f;
+                }
+                else if(!same && !wide && now-lastEvent>=5 && cool && Current!=Shot.Wide)
+                {
+                    Current=Shot.Wide;subject=peer=-1;started=now;
+                    fromZoom=zoom;fromPan=pan;toZoom=1;toPan=Vector2.zero;
+                }
+            }
+            float t=motion && Current!=Shot.Finish?Mathf.SmoothStep(0,1,(now-started)/.72f):1;
+            zoom=Mathf.Lerp(fromZoom,toZoom,t);pan=Vector2.Lerp(fromPan,toPan,t);
+        }
+    }
+}

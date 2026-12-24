@@ -1,0 +1,1 @@
+public static class Judge { public static int Main(string[] args) { System.Threading.Thread.Sleep(8000); return 0; } }

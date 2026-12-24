@@ -59,6 +59,11 @@ namespace TuringSignalRelay.Editor
             Directory.CreateDirectory(notices);
             File.Copy(Path.Combine(Application.dataPath, "Game/Art/ObserverFonts/OFL.txt"), Path.Combine(notices, "ObserverFont-OFL.txt"));
             File.Copy(Path.Combine(Application.dataPath, "Game/Art/ObserverFonts/SOURCE.json"), Path.Combine(notices, "ObserverFont-SOURCE.json"));
+            File.Copy(Path.Combine(Application.dataPath, "Resources/RelayValley/LICENSE.txt"), Path.Combine(notices, "KayKit-Valley-CC0.txt"));
+            File.Copy(Path.Combine(Application.dataPath, "Resources/RelayValley/SOURCE.json"), Path.Combine(notices, "KayKit-Valley-SOURCE.json"));
+            // Unity copies even unreferenced legacy template siblings to this newly created output.
+            File.Delete(Path.Combine(output, "observer.js"));
+            File.Delete(Path.Combine(output, "observer.css"));
             Debug.Log("OBSERVER_WEBGL_BUILD_COMPLETED " + output);
         }
     }

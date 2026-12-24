@@ -1,0 +1,7 @@
+{
+  "schema": "tsr-submission-v1",
+  "name": "机动增援",
+  "version": "1.2.0",
+  "entry": "ai.cpp",
+  "description": "主动收发报文、组网和前线争夺示例，兼容旧版及攻防决胜。"
+}

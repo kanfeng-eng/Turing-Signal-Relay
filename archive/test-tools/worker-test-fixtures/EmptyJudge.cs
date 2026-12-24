@@ -1,0 +1,1 @@
+public static class Judge { public static int Main(string[] args) { return 0; } }

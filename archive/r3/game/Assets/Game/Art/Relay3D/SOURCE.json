@@ -1,0 +1,101 @@
+[
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+    "path": "LICENSE.txt",
+    "destination": "Characters/LICENSE.txt",
+    "sha256": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629",
+    "bytes": 891,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+    "path": "addons/kaykit_character_pack_adventures/Characters/fbx/Rogue.fbx",
+    "destination": "Characters/Rogue.fbx",
+    "sha256": "93a9ee0a67ae69b2d815050234acad2004c3b8af7d294b916e52609c8195eb71",
+    "bytes": 19529164,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+    "path": "addons/kaykit_character_pack_adventures/Characters/fbx/rogue_texture.png",
+    "destination": "Characters/rogue_texture.png",
+    "sha256": "a4032e877c3b91939f5cdbb630349c1998fdbc3211bbd587c111125500fe4cc5",
+    "bytes": 16670,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/buildings/neutral/building_bridge_A.fbx",
+    "destination": "Environment/building_bridge_A.fbx",
+    "sha256": "ba2ecbff36845569ac6a737a19a2d35dedbf94abc0d614279f8169d890eb36e4",
+    "bytes": 38460,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/decoration/props/crate_A_big.fbx",
+    "destination": "Environment/crate_A_big.fbx",
+    "sha256": "8a2302ad921b4ff77cb2c0f191c0b4baf5b70deee28d95f544707af42e539cc3",
+    "bytes": 22236,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/buildings/blue/hexagons_medieval.png",
+    "destination": "Environment/hexagons_medieval.png",
+    "sha256": "5301a06866ba3be68dcc14cc429bd6d0f69004b72884283715d7e233f2e9782e",
+    "bytes": 15783,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "LICENSE.txt",
+    "destination": "Environment/LICENSE.txt",
+    "sha256": "881e50d3629fba90629bedc65e9e6f47cfab3609598c296dcb7f70ea83174360",
+    "bytes": 1027,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/decoration/nature/mountain_A_grass.fbx",
+    "destination": "Environment/mountain_A_grass.fbx",
+    "sha256": "af32b876d472fd8d94006aa709b4a49b6ae82c28c8bd48d6bca0bef9ec9ced67",
+    "bytes": 26892,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/decoration/nature/rock_single_A.fbx",
+    "destination": "Environment/rock_single_A.fbx",
+    "sha256": "5119847421e08c4c2ea4b6750a4c27087518e905365032b96026beac07f57e23",
+    "bytes": 19420,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/decoration/props/tent.fbx",
+    "destination": "Environment/tent.fbx",
+    "sha256": "4abc9ec34b9bca8c5b29cb3c8f267994c96702c4b6eca963222f88a64cd89fe8",
+    "bytes": 20764,
+    "license": "CC0-1.0"
+  },
+  {
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "path": "addons/kaykit_medieval_hexagon_pack/Assets/fbx(unity)/decoration/nature/tree_single_A.fbx",
+    "destination": "Environment/tree_single_A.fbx",
+    "sha256": "f713e1299b01b57b789af197592400f8e9e254e4817bddf3d3c476574f89b0c2",
+    "bytes": 20572,
+    "license": "CC0-1.0"
+  }
+]

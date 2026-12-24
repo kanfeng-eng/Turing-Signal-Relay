@@ -1,0 +1,7 @@
+{
+  "schema": "tsr-submission-v1",
+  "name": "中央争夺",
+  "version": "1.1.0",
+  "entry": "ai.cpp",
+  "description": "常规完整玩法与 series-v2 攻防决胜示例；用于策略学习和对战联调。"
+}

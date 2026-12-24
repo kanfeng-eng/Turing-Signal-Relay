@@ -1,0 +1,7 @@
+{
+  "schema": "tsr-submission-v1",
+  "name": "工程协同",
+  "version": "1.0.0",
+  "entry": "ai.cpp",
+  "description": "前沿报点驻守、工程建设、运报与枢纽部署；用于完整玩法联调。"
+}

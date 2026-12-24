@@ -1,0 +1,35 @@
+@page
+@model WorkspaceModel
+@{ ViewData["Title"] = "工作台"; }
+<div class="page-heading"><div><h1>工作台</h1><p><span id="dashboard-team">@Model.TeamName</span> · 查看版本、约战和比赛进度。</p></div>@if (User.IsInRole("Judge")) { <a asp-page="/Judge" class="btn btn-primary"><svg aria-hidden="true"><use href="/images/relay-icons.svg#shield" /></svg>管理赛事</a> } else { <a asp-page="/History" asp-fragment="upload" class="btn btn-primary"><svg aria-hidden="true"><use href="/images/relay-icons.svg#upload" /></svg>提交 AI 参赛包</a> }</div>
+<div id="dashboard-error" class="alert alert-danger" role="alert" hidden></div>
+<button type="button" id="dashboard-retry" class="btn btn-outline-primary desk-retry" data-action="refresh-dashboard" hidden>重试加载工作台</button>
+<section class="summary-grid" aria-label="队伍概览">
+    <article class="summary-card"><span class="summary-icon"><svg aria-hidden="true"><use href="/images/relay-icons.svg#code" /></svg></span><div><span>可用 AI 版本</span><strong id="stat-ready">—</strong><small id="stat-submissions">正在读取提交记录</small></div></article>
+    <article class="summary-card"><span class="summary-icon teal"><svg aria-hidden="true"><use href="/images/relay-icons.svg#swords" /></svg></span><div><span>已完成对局</span><strong id="stat-completed">—</strong><small>最近 100 场比赛范围</small></div></article>
+    <article class="summary-card"><span class="summary-icon amber"><svg aria-hidden="true"><use href="/images/relay-icons.svg#mail" /></svg></span><div><span>待回应约战</span><strong id="stat-invitations">—</strong><small>本队成员可处理邀请</small></div></article>
+    <article class="summary-card"><span class="summary-icon muted"><svg aria-hidden="true"><use href="/images/relay-icons.svg#clock" /></svg></span><div><span>队列中的比赛</span><strong id="stat-queued">—</strong><small>含等待开始与正在进行</small></div></article>
+</section>
+<section class="relay-route desk-route card" aria-labelledby="desk-steps-title">
+    <div class="card-header">
+        <div>
+            <h2 id="desk-steps-title" class="card-title">参赛流程</h2>
+            <p class="card-subtitle">从第一个 AI 版本，到第一场回放。</p>
+            <p class="desk-sliding-hint">左右滑动查看步骤</p>
+        </div>
+        <div id="desk-scroll-controls" class="desk-scroll-controls" aria-label="参赛流程滚动控制" role="group" hidden>
+            <button id="desk-scroll-prev" class="icon-button" type="button" aria-controls="desk-steps" aria-label="查看前面的参赛步骤" aria-disabled="true"><span aria-hidden="true">‹</span></button>
+            <button id="desk-scroll-next" class="icon-button" type="button" aria-controls="desk-steps" aria-label="查看后面的参赛步骤"><span aria-hidden="true">›</span></button>
+        </div>
+    </div>
+    <ol id="desk-steps" class="desk-steps" role="list" aria-labelledby="desk-steps-title">
+        @if (User.IsInRole("Judge")) { <li><a class="desk-step" asp-page="/Judge"><span class="desk-step-index" aria-hidden="true">01</span><strong>裁判管理</strong><small>管理赛务与源码复核</small></a></li> } else { <li><a class="desk-step" asp-page="/History" asp-fragment="upload"><span class="desk-step-index" aria-hidden="true">01</span><strong>提交版本</strong><small>上传 C++17 参赛包</small></a></li> }
+        <li><a class="desk-step" asp-page="/History"><span class="desk-step-index" aria-hidden="true">02</span><strong>查看编译</strong><small>确认版本状态和诊断</small></a></li>
+        @if (User.IsInRole("Judge")) { <li><a class="desk-step" asp-page="/Schedule"><span class="desk-step-index" aria-hidden="true">03</span><strong>安排正式赛</strong><small>查看与管理比赛轮次</small></a></li> } else { <li><a class="desk-step" asp-page="/Lobby"><span class="desk-step-index" aria-hidden="true">03</span><strong>练习对战</strong><small>队内自测或跨队约战</small></a></li> }
+        <li><a class="desk-step" asp-page="/Results"><span class="desk-step-index" aria-hidden="true">04</span><strong>观战复盘</strong><small>查看比分、回放和日志</small></a></li>
+    </ol>
+</section>
+<div class="content-grid">
+<section class="card"><div class="card-header"><div><h2 class="card-title">最近的比赛</h2><p class="card-subtitle">最近5场可查看的比赛，点击进入详情。</p></div><a asp-page="/Results" class="text-link">查看全部 <span aria-hidden="true">→</span></a></div><div id="dashboard-matches" class="card-body"><p class="loading-copy">正在读取比赛记录…</p></div></section>
+<aside class="card quick-start"><div class="card-body"><div class="icon-tile"><svg aria-hidden="true"><use href="/images/relay-icons.svg#signal" /></svg></div><h2>参赛资料</h2><p>先从参赛包模板开始，编写 C++17 AI。保留清单与源码结构，再将 ZIP 提交到平台。</p><a class="btn btn-outline-primary w-100" href="/downloads/submission-template.zip">下载参赛包模板 · 前线组网</a><a class="resource-link" href="/downloads/TuringSignalRelay-mobile-reinforcement-AI-v1.2.0.zip"><span>对练样例 · 机动增援</span><span aria-hidden="true">↗</span></a><a class="resource-link" href="/downloads/TuringSignalRelay-player-guide.pdf"><span>玩家手册 · 前线争夺与决胜</span><span aria-hidden="true">↗</span></a><a class="resource-link" href="/downloads/TuringSignalRelay-sdk.zip"><span>C++ SDK 与本地裁判</span><span aria-hidden="true">↗</span></a><a class="resource-link" href="/downloads/TuringSignalRelay-windows.zip"><span>Windows 3D 观战客户端</span><span aria-hidden="true">↗</span></a><a asp-page="/Lobby" class="resource-link"><span>前往对战大厅</span><span aria-hidden="true">→</span></a></div></aside>
+</div>

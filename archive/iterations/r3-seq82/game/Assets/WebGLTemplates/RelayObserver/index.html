@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>电波接力 · 3D 比赛回放</title>
+  <link rel="stylesheet" href="observer.css">
+  <script src="observer.js" defer></script>
+</head>
+<body>
+  <main id="observer-shell" data-state="loading">
+    <canvas id="unity-canvas" width="1280" height="800" tabindex="0" aria-label="3D 比赛回放。使用画面底部的时间轴、播放和暂停按钮操作。"></canvas>
+    <section id="loading" role="status" aria-live="polite">
+      <strong>电波接力 · 3D 回放</strong>
+      <p id="loading-message">正在准备比赛回放…</p>
+      <progress id="loading-progress" max="1" value="0"></progress>
+      <p id="loading-help">首次打开需下载 3D 场景，请稍候。</p>
+    </section>
+    <button id="fullscreen" type="button" title="全屏观看">全屏</button>
+  </main>
+</body>
+</html>

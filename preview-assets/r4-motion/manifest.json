@@ -1,0 +1,67 @@
+{
+  "schema": "tsr-local-observer-candidate-v1",
+  "status": "preview-only",
+  "unity": "6000.6.8f1",
+  "resources": [
+    {
+      "path": "Build/6e7cf9b196571bb67592d36551533404.wasm.gz",
+      "bytes": 6042511,
+      "sha256": "4674b64cd8040ee98496469ffffb0a4b4dd3f0b0b1e36f17a7bb213404ed7f60"
+    },
+    {
+      "path": "Build/72407abd2d258d3766d46980a9037189.framework.js.gz",
+      "bytes": 70317,
+      "sha256": "f4bb660d9a5f1a667816f57d6a5ea6ebbaea74b0c13fe5838d899304d1e77330"
+    },
+    {
+      "path": "Build/7b592bad88cd660ca9da116861e0b14c.data.gz",
+      "bytes": 3617931,
+      "sha256": "22a4403938b7c80ad9f8659bd432a180f70a72525825258bc164af20f3659525"
+    },
+    {
+      "path": "Build/9575f400860e1ab74d4fbf2bd5f54f58.loader.js",
+      "bytes": 27914,
+      "sha256": "865e5f3b0a859c4ca42ad9b0ae47022a83b2442f544a715a4751aadedab6bbd5"
+    },
+    {
+      "path": "index.html",
+      "bytes": 2676,
+      "sha256": "df9ef84c18b26493e38f60162b73826c8ff1bb13dfdcb3ddbf1275986a1ec7ff"
+    },
+    {
+      "path": "monitor-20261219.css",
+      "bytes": 5087,
+      "sha256": "df8dfa7dfbf8fb8f892a189382393776d1934ef64b62742ba5c6e4570cee0cd8"
+    },
+    {
+      "path": "monitor-20261219.js",
+      "bytes": 16077,
+      "sha256": "7efe93e24f71e8ccdb4d42ad808542235fdef2d18f490313dee31f5f213a3b79"
+    },
+    {
+      "path": "observer-config.json",
+      "bytes": 462,
+      "sha256": "aa9839fd0e2e602edd95412263df9c4a7290751779226a1a2efa5cd215333df4"
+    },
+    {
+      "path": "ThirdParty/KayKit-Valley-CC0.txt",
+      "bytes": 1071,
+      "sha256": "18c35a487baeffbdbe8256c0c7154a688321fe955b351c78773fab0a978cc02c"
+    },
+    {
+      "path": "ThirdParty/KayKit-Valley-SOURCE.json",
+      "bytes": 1668,
+      "sha256": "10542830e98b393f8675fd71d9e5bff818f1326efe308b22fedb480ddfb2954a"
+    },
+    {
+      "path": "ThirdParty/ObserverFont-OFL.txt",
+      "bytes": 4481,
+      "sha256": "e35ffdebb2225b49814c31889cbb3ce69cb3509e6a9f431edaba5e1a6de8cd15"
+    },
+    {
+      "path": "ThirdParty/ObserverFont-SOURCE.json",
+      "bytes": 667,
+      "sha256": "85a1499cbe3a85927f30924306492bc6b791a49eed0bf62e09b6c54e271bbee3"
+    }
+  ]
+}

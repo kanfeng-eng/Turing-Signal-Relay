@@ -34,3 +34,12 @@
 /src/storage/Migrations/** -text
 /src/storage/EvaluationProcessor.cs -text
 /src/storage/SandboxClient.cs -text
+
+*.zip binary
+*.gz binary
+/preview-assets/** -text
+/downloads/** -text
+/examples/replays/** -text
+/archive/** -text
+/docs/diorama/** -text
+/observer/Assets/WebGLTemplates/RelayObserver/** -text

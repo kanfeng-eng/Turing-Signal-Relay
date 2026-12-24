@@ -21,6 +21,11 @@ namespace TuringSignalRelay
 
         private ObserverController controller;
         private ObserverMap map;
+        private System.Action refreshModes;
+        private CanvasScaler scaler;
+        private Canvas canvas;
+        private float textScale;
+        private Vector2 lastCanvasSize;
         private ObserverGraph graph;
         private Font font, figures;
         private Text source, motionLabel, clock, phase, playing, elapsed, recent, notice;
@@ -61,8 +66,9 @@ namespace TuringSignalRelay
 #endif
             var canvasObject = new GameObject("ObserverCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasObject.transform.SetParent(transform, false);
-            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            canvas = canvasObject.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 800);
             scaler.matchWidthOrHeight = 0;
@@ -104,7 +110,7 @@ namespace TuringSignalRelay
                 gains[side] = Label(team, "", 10, 32, 62, 18, 13, teamColor);
                 gains[side].font = figures;
             }
-            clock = Label(center, "15:00", 144, 4, 132, 32, 29, Ink, TextAnchor.MiddleCenter);
+            clock = Label(center, "15:00", 144, 0, 132, 39, 26, Ink, TextAnchor.MiddleCenter);
             clock.font = figures;
             Label(center, "比赛剩余", 144, 38, 132, 18, 12, Muted, TextAnchor.MiddleCenter);
 
@@ -119,7 +125,23 @@ namespace TuringSignalRelay
             perspective[2] = Button(root, "Blue view", "蓝方视角", 231, 87, 89, 34, () => controller.SelectSide(1));
             Button(root, "Reset camera", "重置镜头", 332, 87, 89, 34, () => map.ResetCamera());
             phase = Label(root, "", 440, 87, 780, 34, 14, Muted, TextAnchor.MiddleRight);
+#if UNITY_WEBGL && !UNITY_EDITOR
             Horizontal(phase.rectTransform, 446, 16);
+#else
+            Horizontal(phase.rectTransform, 644, 16);
+            var quality = Button(root, "Quality", "普通浏览", 428, 87, 102, 34, () => map.SelectQuality(!map.Quality.Finals));
+            var director = Button(root, "Director", "导播关", 537, 87, 94, 34, () => map.Director.Enable(!map.Director.Enabled));
+            void RefreshModes()
+            {
+                SetText(quality.GetComponentInChildren<Text>(), map.Quality.Finals ? "决赛演播" : "普通浏览");
+                SetText(director.GetComponentInChildren<Text>(), map.Director.Enabled ? "导播开" : "导播关");
+                SurfaceColor(quality, map.Quality.Finals, Signal);
+                SurfaceColor(director, map.Director.Enabled, Signal);
+            }
+            quality.onClick.AddListener(RefreshModes);
+            director.onClick.AddListener(RefreshModes);
+            refreshModes = RefreshModes;
+#endif
         }
 
         private void BuildBattlefield(RectTransform root)
@@ -134,11 +156,32 @@ namespace TuringSignalRelay
             map = mapArea.gameObject.AddComponent<ObserverMap>();
             map.MotionEnabled = motionEnabled;
             map.Initialize(controller, font);
+            refreshModes?.Invoke();
             // Keep the battlefield caption above the map without intercepting clicks.
             var legend = Rect(mapArea, "Battlefield legend", 9, 9, 282, 31);
             Surface(legend, new Color32(10, 20, 31, 235));
             Label(legend, "战场", 9, 0, 49, 31, 15, Ink).fontStyle = FontStyle.Bold;
             Label(legend, "拖动平移  ·  滚轮缩放  ·  点击查看单位", 56, 0, 218, 31, 12, Muted);
+            Text style = null, labels = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The web font is a static subset. Use only glyphs available in that atlas.
+            const string tableName = "对照 A", originalName = "对照 B";
+#else
+            const string tableName = "沙盘版", originalName = "旧模型";
+#endif
+            style = Button(mapArea, "Table style", tableName, 0, 9, 81, 31, () =>
+            {
+                map.Diorama = !map.Diorama;
+                style.text = map.Diorama ? tableName : originalName;
+            }).GetComponentInChildren<Text>();
+            Right((RectTransform)style.transform.parent, 99);
+            style.transform.parent.gameObject.SetActive(map.GetComponent<ObserverWorld3D>().LegacyAvailable);
+            labels = Button(mapArea, "Map labels", "标记开", 0, 9, 82, 31, () =>
+            {
+                map.Labels = !map.Labels;
+                labels.text = map.Labels ? "标记开" : "标记关";
+            }).GetComponentInChildren<Text>();
+            Right((RectTransform)labels.transform.parent, 9);
         }
 
         private void BuildSidebar(RectTransform root)
@@ -304,6 +347,39 @@ namespace TuringSignalRelay
         {
             if (controller == null || timeline == null || controller.Playback.Frames.Count == 0)
                 return;
+            if (scaler.enabled)
+            {
+                var size = ((RectTransform)canvas.transform).rect.size;
+                if (lastCanvasSize != size && size.x > 0)
+                {
+                    lastCanvasSize = size;
+                    var panel = (RectTransform)sidebarScroll.transform;
+                    var board = (RectTransform)map.transform;
+                    bool portrait = size.y > size.x * 1.32f;
+                    // A tall viewport can fit both a square map and a readable, scrollable data panel.
+                    float panelScale = portrait ? (size.x - 32) / 324 : 1;
+                    float panelHeight = portrait ? (size.y - 275) * .49f : size.y - 265;
+                    panel.anchorMin = panel.anchorMax = new Vector2(1, 0);
+                    panel.pivot = new Vector2(1, 0);
+                    panel.anchoredPosition = new Vector2(-16, 133);
+                    panel.sizeDelta = new Vector2(324, panelHeight / panelScale);
+                    panel.localScale = Vector3.one * panelScale;
+                    board.offsetMax = new Vector2(portrait ? -16 : -353, -132);
+                    board.offsetMin = new Vector2(16, portrait ? 143 + panelHeight : 133);
+                }
+                // Keep the full toolbar on narrow buffers. Rebuild dynamic glyphs at the new pixel density.
+                float referenceWidth = Mathf.Clamp(canvas.pixelRect.width, 960, 1280);
+                scaler.referenceResolution = new Vector2(referenceWidth, 800);
+                if (textScale != canvas.scaleFactor)
+                {
+                    textScale = canvas.scaleFactor;
+                    foreach (var label in canvas.GetComponentsInChildren<Text>(true))
+                    {
+                        label.cachedTextGenerator.Invalidate();
+                        label.SetVerticesDirty();
+                    }
+                }
+            }
             var frame = controller.Frame;
             bool changedSource = controller.SourceVersion != sourceVersion;
             bool seeked = controller.Playback.SeekVersion != seekVersion;
@@ -373,6 +449,7 @@ namespace TuringSignalRelay
             {
                 SetText(scores[side], Points(frame.scoreHalfPoints[side]));
                 if (!continuous || frame.scoreHalfPoints[side] == displayedFrame.scoreHalfPoints[side]) continue;
+                if (!scoreChanged) Array.Clear(deltas, 0, deltas.Length);
                 deltas[side] = frame.scoreHalfPoints[side] - displayedFrame.scoreHalfPoints[side];
                 scoreChanged = true;
             }
@@ -491,7 +568,7 @@ namespace TuringSignalRelay
             {
                 Color team = side == 0 ? Red : Blue;
                 bool active = deltas[side] != 0 && intensity > 0;
-                scoreCards[side].color = Color.Lerp(Raised, team, active ? intensity * .27f : 0);
+                scoreCards[side].color = Color.Lerp(Raised, team, active ? Mathf.Sin(intensity * Mathf.PI) * .27f : 0);
                 gains[side].color = new Color(team.r, team.g, team.b, Mathf.Clamp01(intensity * 3));
                 SetText(gains[side], active ? (deltas[side] > 0 ? "+" : "") + Points(deltas[side]) : "");
             }

@@ -66,7 +66,8 @@ namespace TuringSignalRelay
                     entities = sample.models, scoreHalfPoints = sample.scores
                 };
                 frame.Validate();
-                while (frames.Count < sample.tick) frames.Add(frames[frames.Count - 1]);
+                while (frames.Count < sample.tick)
+                    frames.Add(ObserverMotion.Between(frames[previous], frame, frames.Count, data.ownSide));
                 frames.Add(frame);
                 previous = sample.tick;
             }

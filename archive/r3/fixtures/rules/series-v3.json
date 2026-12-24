@@ -1,0 +1,26 @@
+{
+  "seriesRulesVersion": "signal-relay-series-3",
+  "featureSet": "relay-frontline-v3",
+  "normalGames": 2,
+  "durationTicks": 9000,
+  "ticksPerSecond": 10,
+  "frontline": {
+    "firstTick": 1800,
+    "periodTicks": 900,
+    "windowTicks": 750,
+    "waves": 8,
+    "holdTicks": 80,
+    "minimumConnectedUnits": 2,
+    "requiresStrictConnectedMajority": true,
+    "minimumY": 45,
+    "maximumY": 50,
+    "boundsX": {"center": [45, 50], "west": [35, 39], "east": [56, 60]},
+    "rewardHalfPoints": {"center": 180, "flank": 120, "centerAt7200": 240},
+    "captureOncePerRegionAndWave": true
+  },
+  "plainRequiresPickupAndSubmission": true,
+  "plainAndSecretExpireAfterGraceWindow": true,
+  "legacyPublicUrgentAndAssaultReplaced": true,
+  "compare": ["total-score", "best-game-score", "frontline-captures"],
+  "decisiveFeatureSet": "relay-duel-v2"
+}

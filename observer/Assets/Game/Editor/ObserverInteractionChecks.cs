@@ -26,7 +26,8 @@ namespace TuringSignalRelay.Editor
                 var maps = root.GetComponentsInChildren<ObserverMap>();
                 var map = Array.Find(maps, value => !value.Mini);
                 var mini = Array.Find(maps, value => value.Mini);
-                foreach (var size in new[] { new Vector2(960, 600), new Vector2(1024, 768), new Vector2(1280, 800), new Vector2(1920, 1080), new Vector2(2560, 1440) })
+                foreach (var size in new[] { new Vector2(960, 600), new Vector2(1024, 768), new Vector2(1280, 800), new Vector2(1920, 1080), new Vector2(2560, 1440),
+                    new Vector2(1366, 768), new Vector2(3840, 2160), new Vector2(390, 844) })
                 {
                     canvasRect.sizeDelta = new Vector2(960, size.y * 960 / size.x);
                     Render(root);
@@ -61,30 +62,63 @@ namespace TuringSignalRelay.Editor
                 Render(root);
                 unit = (RectTransform)world.Find("Entity " + map.Selected);
                 Require((world.anchoredPosition + unit.anchoredPosition).magnitude < .1f, "Selected unit is not centered while following.");
-                var before = world.anchoredPosition;
-                input.position = RectTransformUtility.WorldToScreenPoint(null, map.transform.position) + new Vector2(40, 20);
+                var view3D = map.GetComponent<ObserverWorld3D>();
+                var camera = root.transform.Find("Relay 3D world/Tactical camera").GetComponent<Camera>();
+                var viewport = (RectTransform)map.transform;
+                Vector2 MapPoint(float x, float z) => view3D.Project(x - .5f, z - .5f);
+                Vector2 GroundAt(Vector2 local)
+                {
+                    var uv = new Vector3(.5f + local.x / viewport.rect.width, .5f + local.y / viewport.rect.height, 0);
+                    Ray ray = camera.ViewportPointToRay(uv);
+                    Require(new Plane(Vector3.up, 0).Raycast(ray, out float hit), "Pointer ray missed the board.");
+                    Vector3 point = camera.transform.parent.InverseTransformPoint(ray.GetPoint(hit));
+                    return new Vector2(point.x, point.z);
+                }
+                var before = unit.anchoredPosition;
+                Vector2 cursor = new Vector2(40, 20);
+                input.position = RectTransformUtility.WorldToScreenPoint(null, viewport.TransformPoint(viewport.rect.center + cursor));
                 input.delta = new Vector2(40, 20);
                 map.OnDrag(input);
                 Render(root);
-                Require(!map.Follow && (world.anchoredPosition - before).magnitude > 1, "Dragging did not pan or cancel follow.");
-                float width = ((RectTransform)world.Find("Terrain")).rect.width;
+                Require(!map.Follow && (unit.anchoredPosition - before - input.delta).magnitude < .1f, "Drag did not pan exactly or cancel follow.");
+                var terrain = (RectTransform)world.Find("Terrain");
+                var anchor = GroundAt(cursor);
+                float initialSize = camera.orthographicSize;
+                float extent = (MapPoint(49, 48) - MapPoint(48, 48)).magnitude;
                 input.scrollDelta = new Vector2(0, 1);
                 map.OnScroll(input);
                 Render(root);
-                Require(((RectTransform)world.Find("Terrain")).rect.width > width, "Scroll did not zoom.");
+                Require(camera.orthographicSize < initialSize && (MapPoint(49, 48) - MapPoint(48, 48)).magnitude > extent &&
+                    terrain.rect.size == viewport.rect.size, "Scroll must magnify the camera projection inside a fixed viewport.");
+                Require((GroundAt(cursor) - anchor).magnitude < .005f, "Zoom moved the point under the cursor.");
+                Require(((RectTransform)world.Find("Selected vision")).anchoredPosition == view3D.Project(controller.Frame.entities[0], .2f),
+                    "Selected vision ring drifted.");
+                Require((unit.anchoredPosition - view3D.Project(controller.Frame.entities[0], 1.6f)).magnitude < .01f, "Unit label drifted.");
+                input.scrollDelta = Vector2.up * 30;
+                map.OnScroll(input);
+                Render(root);
+                Require((GroundAt(cursor) - anchor).magnitude < .005f && Mathf.Abs(camera.orthographicSize * 4 - initialSize) < .001f,
+                    "Max zoom drifted from the cursor.");
+                input.scrollDelta = Vector2.down * 30;
+                map.OnScroll(input);
+                Render(root);
+                Require((GroundAt(cursor) - anchor).magnitude < .005f && Mathf.Abs(camera.orthographicSize * .5f - initialSize) < .001f,
+                    "Min zoom drifted from the cursor.");
                 var miniRect = (RectTransform)mini.transform;
                 Vector2 miniCenter = RectTransformUtility.WorldToScreenPoint(null, miniRect.TransformPoint(miniRect.rect.center));
                 input.position = miniCenter;
                 mini.OnPointerClick(input);
                 Render(root);
-                Require(world.anchoredPosition.magnitude < .1f, "Minimap center did not center the main map.");
+                Require(MapPoint(48, 48).magnitude < .1f, "Minimap center did not center the main map.");
                 input.position = miniCenter + new Vector2(25, 0);
                 mini.OnPointerClick(input);
                 Render(root);
-                Require(world.anchoredPosition.magnitude > 1, "Minimap did not reposition the main map.");
+                float miniScale = Mathf.Min(miniRect.rect.width, miniRect.rect.height) / 96;
+                Require(MapPoint(48, 48).magnitude > 1 && MapPoint(48 + 25 / miniScale, 48).magnitude < .1f,
+                    "Minimap did not center the clicked board point.");
                 map.ResetCamera();
                 Render(root);
-                Require(world.anchoredPosition.magnitude < .1f, "Reset did not center the map.");
+                Require(MapPoint(48, 48).magnitude < .1f && Mathf.Abs(camera.orthographicSize - initialSize) < .001f, "Reset did not restore framing.");
                 var panelAtEnd = root.GetComponentInChildren<ScrollRect>();
                 Array.Find(root.GetComponentsInChildren<Button>(), button => button.name == "终局分账").onClick.Invoke();
                 Render(root);
@@ -110,6 +144,16 @@ namespace TuringSignalRelay.Editor
                 map.FollowEvents = true;
                 Render(root);
                 Require(map.Selected == controller.Frame.eventFocusId && map.Follow, "Event follow did not select its target.");
+                // The pulse, ring and followed unit must share the current projection, including after a zoom.
+                map.MotionEnabled = true;
+                controller.Playback.Playing = true;
+                controller.Playback.Advance(.11);
+                controller.Frame.eventFocusId = controller.Frame.entities[0].id;
+                Render(root);
+                var pulse = world.Find("Battlefield event pulse").GetComponent<ObserverRangeRing>();
+                Require(pulse.enabled && (pulse.rectTransform.anchoredPosition - view3D.Project(controller.Frame.entities[0], .2f)).magnitude < .01f,
+                    "Event pulse drifted from its target.");
+                controller.Playback.Playing = false;
                 var replacement = JsonUtility.FromJson<ObserverFrame>(JsonUtility.ToJson(controller.Frame));
                 replacement.tick = 0;
                 replacement.entities[0].id = 100000;
@@ -144,7 +188,7 @@ namespace TuringSignalRelay.Editor
                 controller.ConnectionSettings("file:///tmp/snapshot.json", "");
                 controller.ToggleConnection();
                 Require(!controller.IsLive && controller.Error.Length > 0, "Non-HTTP snapshot URL was accepted.");
-                Debug.Log("OBSERVER_INTERACTION_CHECKS_PASSED sizes=5 selection drag zoom minimap follow visibility replay-reset token http-https");
+                Debug.Log("OBSERVER_INTERACTION_CHECKS_PASSED sizes=8 selection drag zoom minimap follow visibility replay-reset token http-https");
             }
             finally
             {

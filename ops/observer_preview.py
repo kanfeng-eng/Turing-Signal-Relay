@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"preview-assets"
-FIXED={"observer-config.json","observer.css","observer.js","index.html","ThirdParty/ObserverFont-OFL.txt",
+FIXED={"observer-config.json","monitor-20261219.css","monitor-20261219.js","index.html","ThirdParty/ObserverFont-OFL.txt",
        "ThirdParty/ObserverFont-SOURCE.json","ThirdParty/KayKit-Valley-CC0.txt","ThirdParty/KayKit-Valley-SOURCE.json"}
 KIND={"loaderUrl": "loader.js", "frameworkUrl": "framework.js.gz", "codeUrl":"wasm.gz", "dataUrl":"data.gz"}
 def need(ok,what):

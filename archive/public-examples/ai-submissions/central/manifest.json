@@ -1,0 +1,7 @@
+{
+  "schema": "tsr-submission-v1",
+  "name": "中央争夺",
+  "version": "1.0.0",
+  "entry": "ai.cpp",
+  "description": "较早派通信员进入中央区域，兼顾建设、运报与枢纽任务。"
+}

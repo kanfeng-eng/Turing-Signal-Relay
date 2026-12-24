@@ -1,0 +1,183 @@
+{
+  "name": "@tabler/core",
+  "version": "1.8.0",
+  "license": "MIT",
+  "repository": "https://github.com/tabler/tabler",
+  "release": "https://github.com/tabler/tabler/releases/tag/%40tabler%2Fcore%401.8.0",
+  "tarball": "https://registry.npmjs.org/@tabler/core/-/core-1.8.0.tgz",
+  "tarballIntegrity": "sha512-WOO3RCmKrmwkLPv4klECnWJgz5/7CjuIBm2FAp7c8I9UUNmlF4lwBSyq8Dx6E4E96qm+gVzYCZMP0nYcyR3WNw==",
+  "tarballSha256": "fd25c509918c4ef5c8e94b614c7d6200f7abccc30aa20e42be7690c91eb8dc3c",
+  "files": [
+    {
+      "sourcePath": "package/dist/css/tabler.min.css",
+      "file": "tabler.min.css",
+      "upstreamSha256": "7a66d4d69373c2f9cf5f04911115f951eb7e4d45bcf75b620c68cccaa358b734",
+      "sha256": "cbb6195fe43dca7ea14583dbb56edd859c98b311b2180dce8cbbab6acc81090c",
+      "bytes": 737648,
+      "changes": "Localize embedded SVG backgrounds for same-origin CSP; remove remote font @import and absent source maps"
+    },
+    {
+      "sourcePath": "package/dist/js/tabler.min.js",
+      "file": "tabler.min.js",
+      "upstreamSha256": "b4b8fafba9edd86c91c9ceee7299f2c6c05b5d56085369237609ac53d5f2f87f",
+      "sha256": "0a24027edf99381ee62fe0bdb7fcd87d8a786b70eb50d098f956304fd8c424ea",
+      "bytes": 207014,
+      "changes": "Remove absent source map reference"
+    },
+    {
+      "sourceUrl": "https://raw.githubusercontent.com/tabler/tabler/b950175211a4c1b9e6e36651e76b848d2633c673/LICENSE",
+      "file": "LICENSE",
+      "sha256": "4f88a82d13be3c5c63a12c5631eae914aa4381b6dc17641bf1ab85f3f8f6c8a5",
+      "bytes": 1090,
+      "changes": "Unmodified"
+    },
+    {
+      "file": "shape-05f3c25b160a890a.svg",
+      "sha256": "05f3c25b160a890acfc11afe4fad0cfd23bcc98c20a53c4bd1adf119795e12a2",
+      "bytes": 296,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-126e9f7444c4562d.svg",
+      "sha256": "126e9f7444c4562d5df43439f9ae7e47b315edaadd3cb50dd648bf337768daf4",
+      "bytes": 230,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-129bdba5c3f549ee.svg",
+      "sha256": "129bdba5c3f549eef901f1ef3d32887dbef6510b3dd72abc3a54f4896ae0ffc9",
+      "bytes": 314,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-1587731f74e6b7a3.svg",
+      "sha256": "1587731f74e6b7a3b2c2c58c4e9eec64e06e94aa965766a67d076d8581f2e367",
+      "bytes": 238,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-182547f7b5f0ca2a.svg",
+      "sha256": "182547f7b5f0ca2ae3dd1cbd71259b8c1d3686d1bc505ae04c98a65f61821390",
+      "bytes": 215,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-187f636ad6f0ee56.svg",
+      "sha256": "187f636ad6f0ee56ca09d3d0937528f95d9007b35b6e0d48fd88f4830eda2603",
+      "bytes": 213,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-38df7acdc70c39b6.svg",
+      "sha256": "38df7acdc70c39b64177ea5034021287a2a63b7f7aa822f52abbe73f60271b7a",
+      "bytes": 212,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-3eba79008d43f735.svg",
+      "sha256": "3eba79008d43f735d410d0ed1149de31bb0ad3854275daece89123588384fb83",
+      "bytes": 196,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-4bd4c42cb52b9100.svg",
+      "sha256": "4bd4c42cb52b91006af7f35a885daf3b56b832584145c388693d59db4a62574f",
+      "bytes": 226,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-4c8dad1d0ed3277e.svg",
+      "sha256": "4c8dad1d0ed3277edc5d6f02c68f5c61ea80ffc0566afc19b74cf6e492d51731",
+      "bytes": 201,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-56c42dd0b55969ec.svg",
+      "sha256": "56c42dd0b55969ecb11b6b35ea85cb9a90ac41297a099f887120772f088bf7a2",
+      "bytes": 176,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-761b1bf912da6cd5.svg",
+      "sha256": "761b1bf912da6cd53cd12af0c03b492e54f9feae9ce3cfb3986f0a7eeeac34d4",
+      "bytes": 268,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-7b55aa47593e2e4a.svg",
+      "sha256": "7b55aa47593e2e4a0b58770c5c5df678e2ed218cd352f1c3d5b89797e269dafb",
+      "bytes": 227,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-81ede1c48ac8087e.svg",
+      "sha256": "81ede1c48ac8087e549b52c299036deefa49efdde28986d19e4b19aa9b24aaca",
+      "bytes": 214,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-87e5aada8815224e.svg",
+      "sha256": "87e5aada8815224e5f04a2bc295b7becd974a6caa140870730451763a9397b70",
+      "bytes": 196,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-934d2e0bef8fa058.svg",
+      "sha256": "934d2e0bef8fa058278fcd52e729806003ee662d0a402a85be1538302d2d483c",
+      "bytes": 179,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-94cb892a86cace05.svg",
+      "sha256": "94cb892a86cace056901f1567e39010d6d73bcd12d37c5ed5b7bda18025e49a9",
+      "bytes": 108,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-9d52e07f03978327.svg",
+      "sha256": "9d52e07f03978327e85e5a8bf89fa998381b6946c7e2eef5d612a20cff8a6185",
+      "bytes": 225,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-a800b983ec142509.svg",
+      "sha256": "a800b983ec142509e3b5774f42d9c6706bdcbc1d19d2c44d82d319ccbebbd565",
+      "bytes": 185,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-e48674ed1de70fbe.svg",
+      "sha256": "e48674ed1de70fbea59ed4248f217295a2e081df54be623f8b5b6da5d271afc8",
+      "bytes": 109,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    },
+    {
+      "file": "shape-f7bd06eff909d39d.svg",
+      "sha256": "f7bd06eff909d39d98bfff0277e5cfbbf8b717451a49486d90461bb54fe7c571",
+      "bytes": 177,
+      "sourcePath": "Embedded SVG from package/dist/css/tabler.min.css",
+      "changes": "Decode as same-origin SVG asset"
+    }
+  ],
+  "excluded": "All dist/libs demo plugins, including ApexCharts; no external fonts or CDN dependencies"
+}

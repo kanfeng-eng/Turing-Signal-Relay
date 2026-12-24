@@ -1,0 +1,190 @@
+/* Competition desk: a neutral reading surface and amber as the next-action signal. */
+.platform-app, .auth-app {
+  --desk-ink: #292a30;
+  --desk-muted: #5e626c;
+  --desk-surface: #fff;
+  --desk-ground: #f6f6f8;
+  --desk-line: #e3e3e8;
+  --desk-amber: #ab570a;
+  --desk-wash: #fff2df;
+  --desk-ease: cubic-bezier(.2,.75,.25,1);
+}
+.platform-app { background: var(--desk-ground); color: var(--desk-ink); }
+.platform-app .relay-sidebar { background: #25262b; overflow-y: auto; overscroll-behavior: contain; }
+.platform-app .sidebar-caption, .platform-app .sidebar-bottom small { color: #b4b5bf; }
+.platform-app .relay-nav>a { color: #e0e0e5; min-height: 44px; }
+.platform-app .relay-nav>a[aria-current=page] { background: #3d3429; color: #ffcf91; }
+.platform-app .relay-nav>a[aria-current=page]:before { background: #ffb95e; }
+.platform-app .relay-topbar { border-color: var(--desk-line); }
+.platform-app .page-heading h1 { color: var(--desk-ink); }
+.platform-app .page-heading p:last-child { color: var(--desk-muted); }
+.platform-app .card, .platform-app .summary-card { border-color: var(--desk-line); box-shadow: none; }
+.platform-app .btn-primary, .auth-app .login-panel button[type=submit] {
+  background: var(--desk-amber); border-color: var(--desk-amber); color: white;
+}
+.platform-app .btn-primary:not(:disabled):hover, .auth-app .login-panel button[type=submit]:hover {
+  background: #8e4708; border-color: #8e4708; color: white;
+}
+.platform-app .btn-primary:focus-visible, .auth-app .login-panel button:focus-visible {
+  outline: 2px solid var(--desk-ink); outline-offset: 3px;
+}
+.platform-app .relay-nav>a:focus-visible { outline: 2px solid #ffcf91; outline-offset: -2px; }
+.platform-app .relay-main:focus, .auth-app .auth-main:focus { outline: none; }
+.platform-app .relay-footer, .platform-app .relay-footer a { color: var(--desk-muted); }
+.platform-app .topbar-user .logout-link { color: var(--desk-muted); }
+.platform-app[data-page="/Index"] .summary-card strong { font-variant-numeric: tabular-nums; }
+.platform-app .relay-route.desk-route { display: block; padding: 0; background: var(--desk-surface); }
+.platform-app .desk-route .card-header { min-height: 0; }
+.platform-app .desk-route .desk-steps {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0; padding: 0; margin: 0;
+}
+.platform-app .desk-route .desk-steps li { display: block; }
+.platform-app .desk-route .desk-steps li+li { border-inline-start: 1px solid var(--desk-line); }
+.platform-app .desk-step {
+  display: grid; grid-template-columns: 29px minmax(0, 1fr);
+  gap: 4px 10px; align-items: start; padding: 15px 16px; height: 100%;
+  color: var(--desk-ink); position: relative; text-decoration: none;
+}
+.platform-app .desk-step:hover, .platform-app .desk-step:focus-visible { background: var(--desk-wash); text-decoration: none; }
+.platform-app .desk-step:focus-visible { outline: 2px solid var(--desk-amber); outline-offset: -3px; }
+.platform-app .desk-step-index {
+  width: 29px; height: 29px; display: grid; place-items: center; grid-row: span 2;
+  border: 1px solid #f2ddbf; border-radius: 50%; background: var(--desk-wash);
+  color: #86450d; font: 700 12px/1 ui-monospace, Consolas, monospace;
+}
+.platform-app .desk-route li strong { font-size: 14px; line-height: 1.4; }
+.platform-app .desk-route li small { font-size: 12px; color: var(--desk-muted); line-height: 1.55; white-space: normal; }
+.platform-app .desk-retry { margin: 0 0 18px; }
+.platform-app .match-item:hover, .platform-app .match-item:focus-visible { background: #f6f7f9; text-decoration: none; }
+.platform-app .match-item:focus-visible { outline-offset: -2px; }
+.platform-app .sidebar-close { display: none; }
+@media (max-width: 1160px) {
+  .platform-app .desk-route .desk-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-app .desk-route .desk-steps li:nth-child(3) { border-inline-start: 0; }
+  .platform-app .desk-route .desk-steps li:nth-child(n+3) { border-top: 1px solid var(--desk-line); }
+}
+@media (max-width: 767px) {
+  .platform-app .relay-sidebar { visibility: hidden; }
+  .platform-app.nav-open .relay-sidebar { visibility: visible; }
+  .platform-app .sidebar-close { display: inline-flex; color: white; align-self: flex-end; min-width: 44px; min-height: 44px; margin: -14px 0 5px; }
+  .platform-app .sidebar-close:hover { background: #ffffff20; }
+  .platform-app .mobile-menu { min-width: 44px; min-height: 44px; }
+  .platform-app.nav-open { overflow: hidden; }
+}
+@media (max-width: 380px) {
+  .platform-app .desk-route .desk-steps { grid-template-columns: minmax(0, 1fr); }
+  .platform-app .desk-route .desk-steps li+li { border-inline-start: 0; border-top: 1px solid var(--desk-line); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .platform-app .desk-step, .platform-app .match-item, .platform-app .btn-primary, .auth-app .login-panel button[type=submit] {
+    transition: background-color 150ms var(--desk-ease), border-color 150ms var(--desk-ease), transform 150ms var(--desk-ease);
+  }
+  .platform-app .btn-primary:active:not(:disabled), .auth-app .login-panel button[type=submit]:active { transform: translateY(1px); }
+  .platform-app .desk-route { animation: desk-in 240ms var(--desk-ease) both; }
+  @keyframes desk-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .platform-app .relay-sidebar { transition: transform 220ms var(--desk-ease), visibility 0s 220ms; }
+  .platform-app.nav-open .relay-sidebar { transition-delay: 0s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-app .relay-sidebar, .platform-app .relay-nav>a, .platform-app .desk-route,
+  .platform-app .desk-step, .platform-app .match-item { animation: none; transition: none; }
+}
+
+/* Motion and type: the workflow sits in its own native scroll area on phones. */
+.platform-app, .auth-app {
+  --desk-ui-font: system-ui, "PingFang SC", "Microsoft YaHei UI", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+  --desk-meta-size: .8125rem;
+  --desk-ui-size: .875rem;
+  --desk-body-size: .9375rem;
+  --desk-title-size: clamp(1.625rem, 1.42rem + .9vw, 2rem);
+}
+.platform-app .relay-workspace, .platform-app .relay-sidebar, .auth-app {
+  font-family: var(--desk-ui-font);
+  font-size: var(--desk-body-size);
+  line-height: 1.65;
+}
+.platform-app .page-heading h1 {
+  font-size: var(--desk-title-size);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: 0;
+}
+.platform-app .card-title {
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.platform-app .page-heading p:last-child, .platform-app .quick-start p, .auth-app .panel-heading p, .auth-app .account-help p {
+  font-size: var(--desk-body-size);
+  line-height: 1.65;
+  color: var(--desk-muted);
+}
+.platform-app .relay-nav>a, .platform-app .form-label, .platform-app .form-control, .platform-app .form-select,
+.platform-app .btn:not(.btn-sm), .platform-app .desk-route li strong, .platform-app .relay-table td {
+  font-size: var(--desk-ui-size);
+}
+.platform-app .desk-route li strong { line-height: 1.45; }
+.platform-app .card-subtitle, .platform-app .summary-card>div>span, .platform-app .summary-card small,
+.platform-app .desk-route li small, .platform-app .form-hint {
+  font-size: var(--desk-meta-size);
+  line-height: 1.55;
+  color: var(--desk-muted);
+}
+.platform-app .summary-card strong, .platform-app .desk-step-index { font-variant-numeric: tabular-nums; }
+.platform-app .relay-table th { font-size: var(--desk-meta-size); color: var(--desk-muted); }
+.auth-app .login-panel input, .auth-app .login-panel button { font-size: 1rem; }
+.platform-app .desk-sliding-hint, .platform-app .desk-scroll-controls { display: none; }
+@media (max-width: 620px) {
+  .platform-app .desk-route .card-header { gap: 8px; align-items: center; }
+  .platform-app .desk-route .card-header>div:first-child { min-width: 0; }
+  .platform-app .desk-sliding-hint { display: block; margin: 5px 0 0; color: var(--desk-muted); font-size: var(--desk-meta-size); }
+  .platform-app .desk-scroll-controls {
+    display: flex; flex: 0 0 auto; gap: 4px;
+  }
+  .platform-app .desk-scroll-controls .icon-button {
+    width: 44px; height: 44px; padding: 0; border: 1px solid var(--desk-line);
+    color: var(--desk-ink); font-size: 24px; line-height: 1; border-radius: 50%;
+  }
+  .platform-app .desk-scroll-controls .icon-button[aria-disabled="true"] { color: var(--desk-muted); background: var(--desk-ground); cursor: default; }
+  .platform-app .desk-scroll-controls .icon-button:focus-visible { outline: 2px solid var(--desk-amber); outline-offset: 1px; }
+  .platform-app .desk-route .desk-steps {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 67%;
+    gap: 8px; padding: 10px 12px 9px; overflow-x: auto;
+    scroll-padding-inline: 12px; scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain; scrollbar-width: thin;
+  }
+  .platform-app .desk-route .desk-steps li:nth-child(n) {
+    scroll-snap-align: start; min-width: 0; border: 1px solid var(--desk-line); border-radius: 8px; overflow: hidden;
+  }
+  .platform-app .desk-step { padding: 12px; min-height: 76px; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .platform-app .desk-step-index { transition: transform 160ms var(--desk-ease); }
+  .platform-app .desk-step:hover .desk-step-index { transform: translateX(3px); }
+}
+
+.auth-app .registration-workspace { max-width: 530px; width: 100%; margin: 0 auto; padding: 24px 16px; }
+.auth-app .registration-panel { margin: 0; width: 100%; }
+.auth-app .registration-panel h1 { font-size: var(--desk-title-size); line-height: 1.32; margin: 5px 0 10px; }
+.auth-app .registration-panel .registration-hint { margin: 5px 0 12px; color: var(--desk-muted); font-size: var(--desk-meta-size); }
+.auth-app .registration-panel label { margin-top: 10px; }
+.auth-app .registration-panel .transport-note { margin-top: 20px; }
+@media (max-width: 480px) {
+    .auth-app .registration-workspace { padding-inline: 0; }
+}
+
+.auth-app .login-registration .registration-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 46px; margin-top: 9px; padding: 8px 14px;
+  border: 1px solid #c9a575; border-radius: 7px;
+  color: #754209; background: #fff4e3; text-decoration: none;
+  font-size: 1rem; font-weight: 650; line-height: 1.4;
+}
+.auth-app .login-registration .registration-link:hover { background: #ffe8c6; border-color: var(--desk-amber); }
+.auth-app .login-registration .registration-link:focus-visible { outline: 2px solid var(--desk-amber); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-app .login-registration .registration-link { transition: background-color 150ms var(--desk-ease), border-color 150ms var(--desk-ease); }
+}

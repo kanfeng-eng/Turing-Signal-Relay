@@ -7,7 +7,11 @@
   const help = document.getElementById('loading-help');
   const params = new URLSearchParams(location.search);
   const match = params.get('match');
-  const ownOnly = params.get('view') === 'own';
+  const autoplay = params.get('autoplay') === '1';
+  let autoPlayed = false;
+  const view = params.get('view');
+  const ownOnly = view === 'own';
+  const simple = ownOnly || view === 'public';
   const game = params.get('game') || '1';
   let instance = null;
   let ready = false;
@@ -23,7 +27,80 @@
   const sessionClock = document.getElementById('session-clock');
   const sessionProgress = document.getElementById('session-progress');
   const scopeLabel = document.getElementById('scope-label');
-  scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : match ? '完整回放' : '演示') : '回放';
+  scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : simple ? '公共精简' : match ? '完整回放' : '演示') : '回放';
+  const quality = document.getElementById('quality');
+  const director = document.getElementById('director');
+  const fallback = document.getElementById('fallback');
+  const radar = document.getElementById('radar');
+  let finals = params.get('quality') === 'finals';
+  let directing = false;
+  let lost = false, snapshot = null, controlsReady = false;
+
+  function applyMode(button) {
+    const high = button === quality;
+    const on = high ? finals : directing;
+    button.setAttribute('aria-pressed', String(on));
+    button.textContent = high ? (on ? '决赛演播' : '普通浏览') : (on ? '导播开' : '导播关');
+    instance.SendMessage('ObserverRoot', 'PresentationCommand',
+      high ? (on ? 'finals' : 'ordinary') : (on ? 'director-on' : 'director-off'));
+    if (high) requestCanvasSize();
+  }
+  function enableControls() {
+    if (!ready || !instance || controlsReady || lost) return;
+    controlsReady = true;
+    quality.disabled = false;
+    director.disabled = simple;
+    if (simple) director.title = '精简数据仅提供全景和手动操作';
+    applyMode(quality);
+  }
+  quality.addEventListener('click', () => { finals = !finals; applyMode(quality); });
+  director.addEventListener('click', () => { directing = !directing; applyMode(director); });
+
+  function drawRadar() {
+    if (!snapshot || radar.hidden) return;
+    radar.width = canvas.width; radar.height = canvas.height;
+    const ctx = radar.getContext('2d');
+    const [w,h,red,blue] = snapshot.info;
+    const unit = Math.min(radar.width / (w + 6), radar.height / (h + 16));
+    const x = (radar.width - w * unit) / 2, y = (radar.height - h * unit) / 2 + unit * 3;
+    ctx.fillStyle = '#203743'; ctx.fillRect(x, y, w*unit, h*unit);
+    ctx.strokeStyle = '#496573';
+    for (let i=0; i<=8; i++) {
+      ctx.beginPath(); ctx.moveTo(x + w*unit*i/8,y); ctx.lineTo(x + w*unit*i/8,y+h*unit);
+      ctx.moveTo(x,y + h*unit*i/8); ctx.lineTo(x+w*unit,y+h*unit*i/8); ctx.stroke();
+    }
+    ctx.textAlign='center'; ctx.fillStyle='#e6dfd3';
+    ctx.font = 'bold ' + Math.max(12,unit*3.4) + 'px sans-serif';
+    ctx.fillText('2D 战术快照 · ' + clock(snapshot.tick) + '    红 ' + red/2 + '   蓝 ' + blue/2,
+      radar.width/2, y-unit*4, radar.width-12);
+    for (const [side,kind,px,py] of snapshot.units) {
+      const cx=x+px*unit/100, cy=y+(h-py/100)*unit;
+      const r=unit*1.45;
+      ctx.fillStyle=side===0?'#ff9272':'#81cef9';
+      ctx.beginPath();
+      if (side===0) ctx.arc(cx,cy,r,0,Math.PI*2);
+      else ctx.rect(cx-r,cy-r,2*r,2*r);
+      ctx.fill();
+    }
+  }
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    lost = true;
+    quality.disabled = director.disabled = true;
+    loading.hidden = false; progress.hidden = true;
+    loading.querySelector('strong').textContent = '3D 图形上下文已丢失';
+    label.textContent = snapshot ? '可查看丢失前最后一帧的可见单位与比分。' : '尚无可用的比赛快照。';
+    help.textContent = '刷新页面可重新加载 3D 回放。';
+    fallback.hidden = !snapshot;
+    notify('error', { message: '3D 图形上下文已丢失' });
+  });
+  fallback.addEventListener('click', () => {
+    if (!snapshot) return;
+    loading.hidden = true; radar.hidden = false;
+    shell.dataset.state = 'radar'; shell.dataset.playing = 'false';
+    status.textContent = '2D 快照'; sessionClock.textContent = clock(snapshot.tick);
+    drawRadar();
+  });
   const clock = tick => {
     if (!Number.isFinite(tick)) return '--:--';
     const seconds = Math.floor(Math.max(0, tick) / 10);
@@ -90,12 +167,13 @@
     const cssWidth = feed.clientWidth;
     const cssHeight = feed.clientHeight;
     if (!cssWidth || !cssHeight) return;
-    const scale = Math.min(3, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1), 3840 / cssWidth, 2160 / cssHeight, Math.sqrt(4500000 / (cssWidth * cssHeight)));
+    const scale = Math.min(3, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1), 3840 / cssWidth, 2160 / cssHeight, Math.sqrt((finals ? 8294400 : 4500000) / (cssWidth * cssHeight)));
     const width = Math.max(1, Math.floor(cssWidth * scale));
     const height = Math.max(1, Math.floor(cssHeight * scale));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     canvas.dataset.renderSize = width + '×' + height;
+    drawRadar();
   }
   function requestCanvasSize() {
     if (scheduledResize) return;
@@ -124,6 +202,7 @@
   }
 
   function fail(message) {
+    if (lost) return;
     loading.hidden = false;
     label.textContent = message;
     help.textContent = '请返回比赛结果页，确认登录状态后重新打开回放。';
@@ -132,7 +211,8 @@
   }
 
   function loadReplay() {
-    if (!ready || !instance || !replay || sent) return;
+    enableControls();
+    if (!ready || !instance || !replay || sent || lost) return;
     sent = true;
     label.textContent = '正在校验完整对局并生成 3D 回放…';
     notify('loading', { message: label.textContent });
@@ -158,7 +238,20 @@
   }
 
   window.addEventListener('tsr-unity-message', event => {
+    if (lost) return;
     const data = event.detail;
+    if (data.state === 'radar') {
+      if (match && shell.dataset.frames !== String(data.frames)) return;
+      const [info,...units] = data.message.split('|').map(row => row.split(',').map(Number));
+      snapshot = { tick:data.tick, info, units };
+      shell.dataset.viewport = info.slice(4,7).join('x');
+      shell.dataset.tier = String(info[7]);
+      shell.dataset.finals = String(info[8]);
+      shell.dataset.lod = String(info[9]);
+      shell.dataset.director = String(info[10]);
+      quality.title = ['原生分辨率','降低渲染比例','关闭柔和投影','简化模型'][info[7]];
+      return;
+    }
     if (data.state === 'ready') {
       ready = true;
       readyData = data;
@@ -168,11 +261,15 @@
     } else if (data.state === 'error') fail(data.message);
     else if (data.state === 'loaded' || data.state === 'playback') {
       showPlayback(data);
+      if (autoplay && !autoPlayed && instance && data.state === 'loaded' && !data.playing) {
+        autoPlayed = true;
+        instance.SendMessage('ObserverRoot', 'ReplayCommand', 'play');
+      }
     }
   });
 
   window.addEventListener('message', event => {
-    if (event.origin !== location.origin || event.source !== window.parent) return;
+    if (lost || event.origin !== location.origin || event.source !== window.parent) return;
     const data = event.data;
     if (!data || data.type !== 'tsr-observer-command') return;
     if (data.command === 'exit-focus') { if (focusedFallback) setFocusMode(false); return; }
@@ -183,11 +280,12 @@
   });
 
   async function start() {
+    if (view !== null && !simple && view !== 'full') throw new Error('不支持此回放视角。');
     if (game !== '1' && game !== '2' && game !== '3') throw new Error('局次必须为 1、2 或攻防决胜 3。');
     if (match !== null) {
       if (!match || match.length > 160 || /[\x00-\x1f/\\]/.test(match)) throw new Error('比赛编号无效。');
       label.textContent = '正在读取第 ' + game + ' 局比赛回放…';
-      const endpoint = ownOnly ? '/view-replay/' + game : '/artifacts/replay-' + game;
+      const endpoint = view === 'public' ? '/public-replay/' + game : ownOnly ? '/view-replay/' + game : '/artifacts/replay-' + game;
       const response = await fetch('/api/matches/' + encodeURIComponent(match) + endpoint,
         { credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' } });
       if (response.status === 401) throw new Error('登录已过期，请重新登录后打开回放。');
@@ -197,13 +295,13 @@
       if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error('服务器未返回有效回放，请先确认登录状态。');
       replay = await response.text();
       const header = JSON.parse(replay);
-      if (ownOnly ? (header.type !== 'tsr-view-replay-v1' || ![0,1].includes(header.ownSide)) : (header.type !== 'relay-replay' && header.type !== 'observer-recording')) throw new Error('服务器返回了不支持的回放格式。');
+      if (simple ? (header.type !== 'tsr-view-replay-v1' || ![0,1].includes(header.ownSide)) : (header.type !== 'relay-replay' && header.type !== 'observer-recording')) throw new Error('服务器返回了不支持的回放格式。');
     }
     label.textContent = '正在下载并启动 3D 观战场景…';
     const configResponse = await fetch('observer-config.json', { credentials: 'same-origin' });
     if (!configResponse.ok) throw new Error('3D 场景配置加载失败。');
     const config = await configResponse.json();
-    if (ownOnly && config.ownReplaySupported !== true) throw new Error('本队 3D 回放资源尚未更新。');
+    if (simple && config.ownReplaySupported !== true) throw new Error('本队 3D 回放资源尚未更新。');
     const script = document.createElement('script');
     script.src = config.loaderUrl;
     await new Promise((resolve, reject) => {

@@ -1,0 +1,130 @@
+{
+  "Windows-P3": [
+    {
+      "seconds": 60.001,
+      "samples": 25100,
+      "fps": 418.32,
+      "p95": 3.7456,
+      "median": 2.0064,
+      "tick": [
+        "1710",
+        "2310"
+      ],
+      "rt": "1138x568x2",
+      "drawsMax": 31,
+      "trianglesMax": 70634,
+      "textureBytesMax": 24561594
+    },
+    {
+      "seconds": 60.001,
+      "samples": 20874,
+      "fps": 347.9,
+      "p95": 3.876,
+      "median": 2.9115,
+      "tick": [
+        "1710",
+        "2310"
+      ],
+      "rt": "1138x568x2",
+      "drawsMax": 31,
+      "trianglesMax": 70634,
+      "textureBytesMax": 24561594
+    },
+    {
+      "seconds": 60.001,
+      "samples": 20348,
+      "fps": 339.13,
+      "p95": 3.9116,
+      "median": 2.9684,
+      "tick": [
+        "1710",
+        "2310"
+      ],
+      "rt": "1138x568x2",
+      "drawsMax": 31,
+      "trianglesMax": 70634,
+      "textureBytesMax": 24561594
+    }
+  ],
+  "Windows-current": [
+    {
+      "seconds": 60.001,
+      "samples": 19304,
+      "fps": 321.73,
+      "p95": 3.9602,
+      "median": 3.0299,
+      "tick": [
+        "1710",
+        "2310"
+      ],
+      "rt": "1138x568x2",
+      "drawsMax": 31,
+      "trianglesMax": 70634,
+      "textureBytesMax": 24561594
+    }
+  ],
+  "Edge-P3": [
+    {
+      "seconds": 60.014,
+      "samples": 8643,
+      "fps": 144.02,
+      "p95": 7.0,
+      "median": 6.9,
+      "tick": [
+        "1708",
+        "2308"
+      ],
+      "rt": "1138x488x2",
+      "drawsMax": 58,
+      "trianglesMax": 45933,
+      "textureHandlesMax": 36
+    },
+    {
+      "seconds": 60.0,
+      "samples": 8641,
+      "fps": 144.02,
+      "p95": 7.0,
+      "median": 6.9,
+      "tick": [
+        "1708",
+        "2308"
+      ],
+      "rt": "1138x488x2",
+      "drawsMax": 58,
+      "trianglesMax": 45933,
+      "textureHandlesMax": 36
+    },
+    {
+      "seconds": 60.007,
+      "samples": 8641,
+      "fps": 144.0,
+      "p95": 7.0,
+      "median": 6.9,
+      "tick": [
+        "1708",
+        "2308"
+      ],
+      "rt": "1138x488x2",
+      "drawsMax": 58,
+      "trianglesMax": 45933,
+      "textureHandlesMax": 36
+    }
+  ],
+  "Edge-current": [
+    {
+      "seconds": 60.007,
+      "samples": 8642,
+      "fps": 144.02,
+      "p95": 7.0,
+      "median": 6.9,
+      "tick": [
+        "1708",
+        "2308"
+      ],
+      "rt": "1138x488x2",
+      "drawsMax": 58,
+      "trianglesMax": 45933,
+      "textureHandlesMax": 36
+    }
+  ]
+}

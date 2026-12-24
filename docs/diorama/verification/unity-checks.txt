@@ -1,0 +1,32 @@
+MOTION_GUARDS_OK fog identity speed river reappearance teleport score
+MOTION_WINDOW full straight id=1 tick=120 min=0.01851845 max=0.0185194 turn=0 slip=0
+MOTION_WINDOW sparse straight id=1 tick=120 min=0.01851845 max=0.0185194 turn=0 slip=0
+MOTION_WINDOW full turn id=4 tick=1270 min=0.01041412 max=0.01388931 turn=7.500031 slip=0
+MOTION_WINDOW sparse turn id=4 tick=1270 min=0.01041412 max=0.01388931 turn=7.500031 slip=0.0001822585
+MOTION_WINDOW full start id=3 tick=737 min=0 max=0.01813126 turn=0 slip=1.490116E-08
+MOTION_WINDOW sparse start id=3 tick=730 min=0 max=0.005439758 turn=0 slip=0
+MOTION_WINDOW full stop id=0 tick=115 min=0 max=0.01813316 turn=0 slip=0
+MOTION_WINDOW sparse stop id=0 tick=120 min=0 max=0.009066582 turn=0 slip=0
+MOTION_CHECKS_PASSED dense+sparse 1x/2x/4x pause step seek 3x reload
+P25_CLOCK_OK time=180 off=0
+P2_VERIFIED regular steps=9000 progress=234 hash=78187a0da5844bcf485a3ecdc32e35668aabead2889abda7ad9ed0ed064df0e2
+P2_VERIFIED attack steps=309 progress=310 hash=670e5f0e98472924da350271f6ea9a779308fdf7c1969fb5291c1dd35a796f86
+P2_VERIFIED defense steps=1800 progress=1801 hash=ee828b1867044f2afd61b6dd49595697609691e58203647313448913a4e94870
+P2_TIME_OK slip=0 pool=14 lines=10
+P2_LOD 0 2328 478
+P2_LOD 1 1896 610
+P2_LOD 2 1776 534
+P2_POSES_PASSED roles=3 seek=3x hold=true score=4
+P2_CLICK px=0
+P2_CHECKS_PASSED
+OBSERVER_INTERACTION_CHECKS_PASSED sizes=8 selection drag zoom minimap follow visibility replay-reset token http-https
+OBSERVER_3D_CHECKS_PASSED
+P3_CUTS_OK opening crossing link front wings visibility idle cooldown reduced-motion fallback
+P3_TAKEOVER drag synchronous_ms=2.4330
+P3_TAKEOVER wheel synchronous_ms=0.6088
+P3_TAKEOVER select synchronous_ms=1.1553
+P3_TAKEOVER minimap synchronous_ms=0.0305
+P3_DUEL_OK attack
+P3_DUEL_OK defense
+P3_DIRECTOR_CHECKS_PASSED
+DIORAMA_BUILD_OK 165638893

@@ -1,0 +1,11 @@
+{
+    "loaderUrl": "Build/b7ad00352c80d5c1884a9208e657cc8f.loader.js",
+    "dataUrl": "Build/9d8c23092b70007e45be359476e5ab45.data.gz",
+    "frameworkUrl": "Build/72407abd2d258d3766d46980a9037189.framework.js.gz",
+    "codeUrl": "Build/837411ec7ae6d525bea3156fee5461da.wasm.gz",
+    "streamingAssetsUrl": "StreamingAssets",
+    "companyName": "Turing Signal Relay",
+    "productName": "电波接力",
+    "productVersion": "1.0",
+    "ownReplaySupported": true
+}

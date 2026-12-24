@@ -1,0 +1,27 @@
+{
+  "seriesRulesVersion": "signal-relay-series-2",
+  "approvedDate": "2026-12-04",
+  "normalGames": 2,
+  "comparisonOrder": ["total-score", "best-game-score", "urgent-deliveries"],
+  "decisive": {
+    "featureSet": "relay-duel-v2",
+    "durationTicks": 1800,
+    "ticksPerSecond": 10,
+    "attackerSide": 0,
+    "defenderSide": 1,
+    "requiredMobileUnitsInHub": 1,
+    "attackerHomeNetworkCoversHub": true,
+    "defenderHomeNetworkCoversAnyHubTile": false,
+    "continuousHoldTicks": 100,
+    "interruptionResetsProgress": true,
+    "goalOnDeadlineWins": true,
+    "timeoutWinner": "defender",
+    "rolesAnnouncedBeforeStart": true,
+    "subsequentArrangedMeetingsAlternateRoles": true,
+    "normalScoreUnchanged": true
+  },
+  "participantFault": "existing-forfeit-rules",
+  "bothFault": "both-forfeit",
+  "infrastructureFault": "retry-or-judge",
+  "historicalMatches": "retain-signal-relay-series-1"
+}

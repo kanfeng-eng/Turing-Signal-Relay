@@ -1,0 +1,224 @@
+using System.Security.Cryptography;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using TuringSignalRelay.Evaluation;
+
+namespace TuringSignalRelay.Platform;
+
+public sealed record MatchRequest(string TeamASubmissionId, string TeamBSubmissionId, int Seed, string RequestKey);
+
+public static class ContestApi
+{
+    private static bool CanView(ClaimsPrincipal user, ContestUser? account, ContestMatch match) =>
+        MatchPrivacy.CanView(user, account?.TeamId, match);
+
+    public static void Map(WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api/matches") ||
+                context.Request.Path.StartsWithSegments("/Results"))
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers.CacheControl = "private, no-store";
+                    return Task.CompletedTask;
+                });
+            await next(context);
+        });
+        app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "relay-contest" }));
+        app.MapGet("/api/csrf", (HttpContext context, IAntiforgery antiforgery) =>
+            Results.Ok(new { token = antiforgery.GetAndStoreTokens(context).RequestToken })).RequireAuthorization();
+        app.MapGet("/api/submissions", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
+            var account = await users.GetUserAsync(user);
+            return Results.Ok(await db.Submissions.AsNoTracking().Where(x => user.IsInRole("Judge") || x.TeamId == account!.TeamId).OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync());
+        }).RequireAuthorization();
+        app.MapPost("/api/submissions", async (HttpContext context, UserManager<ContestUser> users, IAntiforgery antiforgery, ContestOperations operations) => {
+            try
+            {
+                await antiforgery.ValidateRequestAsync(context);
+                var account = await users.GetUserAsync(context.User);
+                if (account?.TeamId == null) return Results.Forbid();
+                var form = await context.Request.ReadFormAsync(context.RequestAborted);
+                var file = form.Files.GetFile("source");
+                if (form.Files.Count != 1 || file == null || file.FileName != "ai.cpp") return Results.BadRequest(new { error = "请上传一个名为ai.cpp的源文件。" });
+                await using var input = file.OpenReadStream();
+                var result = await operations.SubmitAsync(account.TeamId, form["note"].ToString(), input, context.RequestAborted, uploaderUserId: account.Id);
+                return Results.Accepted("/api/submissions/" + result.Id, result);
+            }
+            catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "请刷新页面后重试。" }); }
+            catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
+        }).RequireAuthorization().DisableAntiforgery();
+        app.MapGet("/api/submissions/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
+            var item = await db.Submissions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
+            var account = await users.GetUserAsync(user);
+            return item == null || (!user.IsInRole("Judge") && item.TeamId != account?.TeamId) ? Results.NotFound() : Results.Ok(item);
+        }).RequireAuthorization();
+        app.MapGet("/api/submissions/{id}/source", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, CancellationToken cancellation) => {
+            var item = await db.Submissions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
+            var account = await users.GetUserAsync(user);
+            if (item == null || (!user.IsInRole("Judge") && item.TeamId != account?.TeamId)) return Results.NotFound();
+            try
+            {
+                byte[] bytes = await SourceScanner.ReadSourceAsync(paths, item, cancellation);
+                return Results.File(bytes, "text/plain; charset=utf-8", "ai.cpp");
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return Results.NotFound(); }
+            catch (InvalidDataException) { return Results.Problem("源码校验失败。"); }
+            catch (IOException) { return Results.Problem("源码文件暂时不可用。", statusCode: StatusCodes.Status503ServiceUnavailable); }
+        }).RequireAuthorization();
+        app.MapPost("/api/matches", async (MatchRequest request, HttpContext context, IAntiforgery antiforgery, ContestOperations operations) => {
+            try
+            {
+                await antiforgery.ValidateRequestAsync(context);
+                var match = await operations.CreateMatchAsync(request.TeamASubmissionId, request.TeamBSubmissionId, request.Seed, request.RequestKey, context.RequestAborted);
+                return Results.Accepted("/api/matches/" + match.Id, match);
+            }
+            catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "请刷新页面后重试。" }); }
+            catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
+        }).RequireAuthorization(policy => policy.RequireRole("Judge"));
+        app.MapGet("/api/matches", async (ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
+            var account = await users.GetUserAsync(user);
+            var matches = await db.Matches.AsNoTracking().Where(x => user.IsInRole("Judge") || x.TeamAId == account!.TeamId || x.TeamBId == account.TeamId)
+                .OrderByDescending(x => x.CreatedUtc).Take(100).ToListAsync();
+            return Results.Ok(matches.Select(MatchReadView));
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, CancellationToken cancellation) => {
+            var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
+            var account = await users.GetUserAsync(user);
+            if (match == null || !CanView(user, account, match)) return Results.NotFound();
+            object? result = null;
+            if (match.Status == "completed")
+            {
+                try
+                {
+                    var raw = await ContestJson.ReadAsync<TuringSignalRelay.RelaySeriesResult>(paths.File(match.ResultDirectory, "series.result.json"), cancellation);
+                    if (raw == null) throw new InvalidDataException("Invalid match result.");
+                    result = MatchPrivacy.CanReadFull(user, account?.TeamId, match) ? raw : MatchPrivacy.ScoreSummary(raw);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or JsonException)
+                {
+                    return Results.Problem("比赛结果文件暂时不可用。", statusCode: StatusCodes.Status503ServiceUnavailable);
+                }
+            }
+            return Results.Ok(new { match = MatchReadView(match), result });
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/view-replay/{game:int}", async (string id, int game, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths, bool? download) => {
+                var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
+                var account = await users.GetUserAsync(context.User);
+                if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
+                if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
+                int? side = MatchPrivacy.CanReadFull(context.User, account?.TeamId, match)
+                    ? null : MatchPrivacy.OwnSide(match, account?.TeamId, game);
+                if (side == null && !MatchPrivacy.CanReadFull(context.User, account?.TeamId, match)) return Results.Forbid();
+                if (download == true && side == null) return Results.Forbid();
+                context.Response.Headers.CacheControl = "private, no-store";
+                return await ViewReplay.ReadAsync(paths, match, game, side, context.RequestAborted, download == true);
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/own-replay/{game:int}/download", async (string id, int game, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths) => {
+                var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
+                var account = await users.GetUserAsync(context.User);
+                if (match == null || !CanView(context.User, account, match)) return Results.NotFound();
+                if (!MatchPrivacy.ValidGame(match, game)) return Results.BadRequest();
+                if (MatchPrivacy.OwnSide(match, account?.TeamId, game) is not int side) return Results.Forbid();
+                context.Response.Headers.CacheControl = "private, no-store";
+                return await ViewReplay.ReadAsync(paths, match, game, side, context.RequestAborted, download: true);
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/artifacts", async (string id, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db) => {
+            var match = await db.Matches.SingleOrDefaultAsync(x => x.Id == id);
+            if (match == null || !CanView(user, await users.GetUserAsync(user), match)) return Results.NotFound();
+            if (!MatchPrivacy.CanReadFull(user, (await users.GetUserAsync(user))?.TeamId, match)) return Results.Forbid();
+            return Results.Ok(await db.Artifacts.Where(x => x.MatchId == id).Select(x => new { x.Name, x.Sha256, x.Bytes }).ToListAsync());
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/artifacts/{name}", async (string id, string name, ClaimsPrincipal user, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, CancellationToken cancellation) => {
+            var match = await db.Matches.SingleOrDefaultAsync(x => x.Id == id);
+            if (match == null || !CanView(user, await users.GetUserAsync(user), match)) return Results.NotFound();
+            if (!MatchPrivacy.CanReadFull(user, (await users.GetUserAsync(user))?.TeamId, match)) return Results.Forbid();
+            var artifact = await db.Artifacts.SingleOrDefaultAsync(x => x.MatchId == id && x.Name == name);
+            if (artifact == null) return Results.NotFound();
+            FileStream? stream = null;
+            try
+            {
+                stream = new FileStream(paths.File(artifact.RelativePath), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                if (stream.Length != artifact.Bytes || Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellation)) != artifact.Sha256)
+                    return Results.Problem("比赛产物校验失败。");
+                stream.Position = 0;
+                var download = Results.File(stream, "application/json", name + ".json");
+                stream = null; // ASP.NET closes the stream after writing the response.
+                return download;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return Results.NotFound(); }
+            catch (IOException) { return Results.Problem("比赛产物暂时不可用。", statusCode: StatusCodes.Status503ServiceUnavailable); }
+            finally { if (stream != null) await stream.DisposeAsync(); }
+        }).RequireAuthorization();
+        app.MapPost("/api/matches/{id}/spectator-token", async (string id, HttpContext context, UserManager<ContestUser> users, ContestDb db, IAntiforgery antiforgery, IDataProtectionProvider protection) => {
+            try { await antiforgery.ValidateRequestAsync(context); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest(); }
+            var match = await db.Matches.SingleOrDefaultAsync(x => x.Id == id);
+            if (match == null || !CanView(context.User, await users.GetUserAsync(context.User), match)) return Results.NotFound();
+            if (!MatchPrivacy.CanReadFull(context.User, (await users.GetUserAsync(context.User))?.TeamId, match)) return Results.Forbid();
+            string token = protection.CreateProtector(MatchPrivacy.SnapshotProtector).ToTimeLimitedDataProtector().Protect(id, TimeSpan.FromHours(1));
+            return Results.Ok(new { token, expiresInSeconds = 3600 });
+        }).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/logs/{game:int}/own", (string id, int game, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths) =>
+            ReadLogsAsync(id, game, null, context, users, db, paths)).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/logs/{game:int}/{side:int}", (string id, int game, int side, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths) =>
+            ReadLogsAsync(id, game, side, context, users, db, paths)).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/logs/{game:int}/download", (string id, int game, HttpContext context,
+            UserManager<ContestUser> users, ContestDb db, ContestPaths paths) =>
+            ReadLogsAsync(id, game, null, context, users, db, paths, download: true)).RequireAuthorization();
+        app.MapGet("/api/matches/{id}/snapshot", async (string id, int? game, HttpContext context, UserManager<ContestUser> users, ContestDb db, ContestPaths paths, IDataProtectionProvider protection) => {
+            var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
+            if (match == null) return Results.NotFound();
+            bool allowed = MatchPrivacy.CanReadFull(context.User, (await users.GetUserAsync(context.User))?.TeamId, match);
+            string bearer = context.Request.Headers.Authorization.ToString();
+            if (!allowed && bearer.StartsWith("Bearer ", StringComparison.Ordinal))
+            {
+                try { allowed = protection.CreateProtector(MatchPrivacy.SnapshotProtector).ToTimeLimitedDataProtector().Unprotect(bearer[7..]) == id; }
+                catch (System.Security.Cryptography.CryptographicException) { }
+            }
+            if (!allowed) return Results.Unauthorized();
+            if (match.Status == "disqualified") return Results.StatusCode(StatusCodes.Status410Gone);
+            if (game is < 1 or > 3 || (game == 3 && !TuringSignalRelay.RelayDuelDefinition.UsesDecisiveGame(match.SeriesRulesVersion))) return Results.BadRequest();
+            string file = paths.File(match.ResultDirectory, "game-" + (game ?? 1), "snapshot.json");
+            if (match.ResultDirectory.Length == 0 || !File.Exists(file)) return Results.Accepted();
+            return Results.Json(ContestJson.Read<TuringSignalRelay.ObserverSnapshotResponse>(file), ContestJson.Options);
+        });
+    }
+
+    // Practice RequestKey is the invitation ID; no reader needs it to show a match.
+    private static object MatchReadView(ContestMatch item) => new
+    {
+        item.Id, item.TeamASubmissionId, item.TeamBSubmissionId, item.TeamAId, item.TeamBId, item.Seed,
+        item.SeriesRulesVersion, item.DecisiveAttackerTeam,
+        requestKey = item.Kind == "practice" ? null : item.RequestKey,
+        item.Status, item.Diagnostic, item.ResultDirectory, item.Kind, item.ScheduledUtc,
+        item.EventName, item.RoundName, item.CreatedUtc, item.Attempts
+    };
+
+    private static async Task<IResult> ReadLogsAsync(string id, int game, int? side, HttpContext context,
+        UserManager<ContestUser> users, ContestDb db, ContestPaths paths, bool download = false)
+    {
+        var match = await db.Matches.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, context.RequestAborted);
+        var user = await users.GetUserAsync(context.User);
+        if (match == null || !MatchPrivacy.CanView(context.User, user?.TeamId, match)) return Results.NotFound();
+        if (!MatchPrivacy.ValidGame(match, game) || side is < 0 or > 1) return Results.BadRequest();
+        int? own = MatchPrivacy.OwnSide(match, user?.TeamId, game);
+        int? selected = side ?? own;
+        if (selected == null || (!MatchPrivacy.CanReadFull(context.User, user?.TeamId, match) && selected != own))
+            return Results.Forbid();
+        if (match.ResultDirectory.Length == 0) return Results.NotFound();
+        string file = paths.File(match.ResultDirectory, "game-" + game, "ai-" + selected + ".stderr.txt");
+        if (!File.Exists(file)) return Results.NotFound();
+        context.Response.Headers.CacheControl = "private, no-store";
+        return Results.File(await File.ReadAllBytesAsync(file, context.RequestAborted), "text/plain; charset=utf-8",
+            fileDownloadName: download ? $"game-{game}-own-ai.stderr.txt" : null);
+    }
+}

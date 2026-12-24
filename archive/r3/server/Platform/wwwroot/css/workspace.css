@@ -1,0 +1,263 @@
+/* Administrative typography. Layout and component behavior remain in site.css. */
+:root {
+  --relay-ink: #213547;
+  --relay-muted: #5e6e7c;
+  --relay-bg: #f4f6f9;
+  --relay-line: #dce4eb;
+  --tblr-body-color: var(--relay-ink);
+  --tblr-body-bg: var(--relay-bg);
+  --tblr-font-sans-serif: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --workspace-data-font: "Cascadia Mono", "SFMono-Regular", Consolas, "Microsoft YaHei", monospace;
+}
+
+body { font-size: 14px; line-height: 1.65; }
+.platform-app :is(h1, h2, h3) { letter-spacing: 0; font-weight: 600; }
+.platform-app .page-heading h1 { font-size: 24px; line-height: 1.4; margin: 0 0 8px; }
+.platform-app .page-heading { margin-bottom: 24px; align-items: flex-start; gap: 20px; }
+.platform-app .page-heading > div { min-width: 0; }
+.platform-app .page-heading p:last-child { font-size: 14px; line-height: 1.65; max-width: 78ch; }
+.platform-app .page-heading > .btn { margin-top: 2px; }
+.platform-app .page-eyebrow { font-size: 12px; letter-spacing: .04em; line-height: 1.5; }
+.platform-app .relay-main { max-width: 1520px; padding: 28px 32px; }
+.platform-app .relay-topbar { height: 64px; padding: 0 32px; }
+.platform-app .topbar-location { font-size: 13px; gap: 12px; }
+.platform-app .topbar-location strong { font-size: 14px; color: #34495b; font-weight: 600; }
+.platform-app .topbar-user { font-size: 13px; }
+.platform-app .role-label { font-size: 12px; color: var(--relay-muted); }
+.platform-app .logout-link { color: var(--relay-muted); }
+.platform-app .sidebar-caption { font-size: 12px; letter-spacing: .05em; color: #a8c1ce; }
+.platform-app .relay-nav > a { padding-top: 11px; padding-bottom: 11px; }
+.platform-app .relay-brand small { font-size: 9px; letter-spacing: .1em; }
+.platform-app .sidebar-bottom { font-size: 12px; }
+.platform-app .sidebar-bottom small { font-size: 12px; color: #a8c1ce; }
+.platform-app .relay-footer { padding: 18px 32px; font-size: 12px; color: var(--relay-muted); }
+.platform-app .relay-footer a { color: var(--relay-muted); }
+
+/* One title scale, one body scale, and a readable secondary scale. */
+.platform-app .card { margin-bottom: 20px; border-radius: 8px; box-shadow: none; }
+.platform-app .card-header { padding: 18px 22px; min-height: 72px; gap: 16px; }
+.platform-app .card-title { font-size: 16px; line-height: 1.5; font-weight: 600; }
+.platform-app .card-subtitle { font-size: 13px; line-height: 1.65; margin-top: 5px; color: var(--relay-muted); }
+.platform-app .card-body { padding: 22px; }
+.platform-app .btn { font-size: 13px; font-weight: 500; min-height: 38px; padding: 8px 14px; }
+.platform-app .btn-sm { font-size: 12px; min-height: 34px; padding: 6px 12px; }
+.platform-app .text-button, .platform-app .text-link { font-size: 13px; line-height: 1.6; }
+.platform-app .back-link { font-size: 13px; margin-bottom: 12px; }
+.platform-app .form-label { font-size: 14px; line-height: 1.5; font-weight: 500; color: #34495b; margin-bottom: 8px; }
+.platform-app .form-control, .platform-app .form-select { font-size: 14px; line-height: 1.5; min-height: 40px; }
+.platform-app .form-control::placeholder { font-size: 13px; color: #667787; }
+.platform-app .form-hint { font-size: 12px; line-height: 1.75; color: var(--relay-muted); margin-top: 8px; }
+.platform-app .form-grid { gap: 20px 24px; }
+.platform-app .form-stack { gap: 20px; }
+.platform-app .form-grid > *, .platform-app .form-stack > * { min-width: 0; }
+.platform-app .compact-select { font-size: 13px; min-height: 36px; max-width: 260px; }
+.platform-app .alert, .platform-app .validation-summary-errors { font-size: 13px; line-height: 1.75; }
+.platform-app .loading-copy, .platform-app .empty-inline { font-size: 13px; color: var(--relay-muted); }
+.platform-app .empty-state { padding: 32px 24px; }
+.platform-app .empty-state :is(h2, h3) { font-size: 16px; font-weight: 600; color: #34495b; }
+.platform-app .empty-state p { font-size: 13px; line-height: 1.75; color: var(--relay-muted); }
+.platform-app .app-notice { font-size: 14px; }
+
+.platform-app .summary-grid { gap: 16px; margin-bottom: 20px; }
+.platform-app .summary-card { padding: 20px; gap: 14px; }
+.platform-app .summary-card > div > span { font-size: 13px; color: var(--relay-muted); }
+.platform-app .summary-card strong { font-size: 30px; letter-spacing: 0; font-variant-numeric: tabular-nums; margin: 7px 0 5px; }
+.platform-app .summary-card small { font-size: 12px; line-height: 1.6; color: var(--relay-muted); }
+.platform-app .summary-icon { width: 38px; height: 38px; border-radius: 8px; }
+.platform-app .relay-route { flex-direction: row; padding: 20px 22px; gap: 24px; }
+.platform-app .route-intro { min-width: 132px; padding-right: 20px; }
+.platform-app .route-intro .page-eyebrow { font-size: 12px; margin-bottom: 5px; }
+.platform-app .route-intro strong { font-size: 14px; }
+.platform-app .relay-route li strong { font-size: 13px; }
+.platform-app .relay-route li small { font-size: 12px; color: var(--relay-muted); line-height: 1.6; white-space: normal; }
+.platform-app .content-grid { gap: 20px; }
+.platform-app .quick-start .card-body { padding: 22px; }
+.platform-app .quick-start h2 { font-size: 17px; line-height: 1.5; margin-bottom: 10px; }
+.platform-app .quick-start p { font-size: 13px; color: var(--relay-muted); line-height: 1.75; }
+.platform-app .resource-link { font-size: 13px; gap: 12px; line-height: 1.65; color: #355d75; }
+.platform-app .match-item { gap: 14px; padding: 16px 0; }
+.platform-app .match-item-content strong { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.platform-app .match-item-content small { font-size: 12px; line-height: 1.6; color: var(--relay-muted); margin-top: 4px; }
+
+/* Keep data readable on small screens; the table scrolls inside its card. */
+.platform-app .table-responsive { overscroll-behavior-x: contain; }
+.platform-app .relay-table { font-size: 14px; min-width: 620px; }
+.platform-app .relay-table th { font-size: 12px; line-height: 1.6; letter-spacing: 0; font-weight: 600; color: #526475; background: #f6f8fb; padding: 12px 20px; }
+.platform-app .relay-table td { font-size: 14px; color: #34495b; padding: 16px 20px; line-height: 1.65; }
+.platform-app .relay-table td > strong { font-size: 14px; line-height: 1.6; font-weight: 600; }
+.platform-app .relay-table td > small { font-size: 12px; line-height: 1.65; color: var(--relay-muted); margin-top: 4px; }
+.platform-app .relay-table td .mono { font-size: 12px; }
+.platform-app .relay-table summary, .platform-app .relay-table td > .text-link { font-size: 13px; line-height: 1.7; }
+.platform-app .relay-table summary { color: #355d75; }
+.platform-app .record-primary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
+.platform-app .record-name { font-size: 14px; line-height: 1.65; font-weight: 600; color: #213547; overflow-wrap: anywhere; }
+.platform-app .record-secondary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
+.platform-app .record-id { font: 12px/1.6 var(--workspace-data-font); color: var(--relay-muted); }
+.platform-app .version-tag { font: 12px/1.6 var(--workspace-data-font); padding: 1px 6px; border: 1px solid #dce4eb; border-radius: 4px; background: #f6f8fb; color: #526475; }
+.platform-app .cell-date { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.platform-app .status-chip, .platform-app .kind-chip { font-size: 12px; line-height: 1.6; padding: 3px 8px; font-weight: 500; }
+.platform-app .status-chip, .platform-app .kind-chip { color: #526475; }
+.platform-app :is(.status-ready, .status-completed, .status-approved, .status-accepted) { color: #236342; background: #eaf5ef; }
+.platform-app :is(.status-compiling, .status-running) { color: #245b7a; background: #eaf2f9; }
+.platform-app :is(.status-queued, .status-pending) { color: #805b18; background: #fff4db; }
+.platform-app :is(.status-failed, .status-disqualified) { color: #943c38; background: #fcefed; }
+.platform-app :is(.status-declined, .status-expired, .status-cancelled) { color: #596777; }
+.platform-app .kind-practice { color: #355d75; }
+.platform-app .kind-official { color: #69518c; }
+.platform-app .diagnostic-output { font: 12px/1.8 var(--workspace-data-font); max-width: 100%; color: #34495b; padding: 14px; }
+.platform-app .upload-card .card-body { padding: 24px; gap: 32px; }
+.platform-app .upload-copy h2 { font-size: 18px; line-height: 1.5; margin-bottom: 10px; }
+.platform-app .upload-copy p { font-size: 14px; color: var(--relay-muted); line-height: 1.75; }
+.platform-app .upload-form input::file-selector-button { font-size: 13px; color: #355d75; }
+.platform-app .legacy-upload { font-size: 13px; line-height: 1.65; color: var(--relay-muted); }
+
+.platform-app .team-identity h2 { font-size: 22px; line-height: 1.5; overflow-wrap: anywhere; }
+.platform-app .team-identity p, .platform-app .team-meta > div { font-size: 13px; color: var(--relay-muted); }
+.platform-app .team-meta strong { font-size: 16px; color: #34495b; }
+.platform-app .team-overview .card-body > h2 { font-size: 17px; }
+.platform-app .team-overview .muted-text { font-size: 14px; line-height: 1.75; }
+.platform-app .team-grid { gap: 16px; padding: 22px; }
+.platform-app .team-card h3 { font-size: 15px; line-height: 1.6; }
+.platform-app .team-card small, .platform-app .team-card .team-facts { font-size: 12px; color: var(--relay-muted); line-height: 1.65; }
+.platform-app .team-card .team-facts { flex-wrap: wrap; gap: 6px 12px; }
+.platform-app .role-note { font-size: 13px; color: var(--relay-muted); line-height: 1.75; padding: 12px 22px; }
+.platform-app .search-field { width: 260px; }
+.platform-app .search-field input { font-size: 14px; }
+.platform-app .search-field > svg { top: 12px; }
+.platform-app .member-invitation strong, .platform-app .invitation-top strong { font-size: 14px; line-height: 1.6; }
+.platform-app .member-invitation small, .platform-app .invitation-item p { font-size: 12px; color: var(--relay-muted); line-height: 1.75; }
+.platform-app .invitation-columns h3 { font-size: 14px; color: #34495b; }
+.platform-app .invitation-item .btn { font-size: 12px; min-height: 34px; padding: 6px 12px; }
+.platform-app .count-badge { font-size: 12px; color: #355d75; }
+.platform-app .relay-dialog p { font-size: 14px; }
+.platform-app .relay-dialog .form-hint { font-size: 12px; }
+.platform-app .dialog-heading h2 { font-size: 20px; line-height: 1.5; }
+.platform-app .dialog-heading .page-eyebrow { font-size: 12px; }
+
+/* Match objectives are separate from scores, replays, and technical logs. */
+.platform-app .page-heading .match-id { font-size: 12px; color: var(--relay-muted); overflow-wrap: anywhere; }
+.platform-app .match-scoreboard { padding: 24px; margin-bottom: 20px; }
+.platform-app .score-team-name { font-size: 15px; line-height: 1.6; }
+.platform-app .score-team small, .platform-app .score-center > span, .platform-app .score-center small { font-size: 12px; line-height: 1.65; color: var(--relay-muted); letter-spacing: 0; }
+.platform-app .score-team strong { font-size: 36px; font-variant-numeric: tabular-nums; }
+.platform-app .notice { background: #edf5f9; border: 1px solid #d5e5ed; border-radius: 6px; color: #355d75; font-size: 14px; line-height: 1.75; padding: 12px 16px; margin-bottom: 20px; }
+.platform-app .duel-rules { border-left: 3px solid #16818a; }
+.platform-app .duel-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 18px 0 16px; }
+.platform-app .duel-roles > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.platform-app .duel-roles dt { font-size: 12px; white-space: nowrap; font-weight: 500; color: var(--relay-muted); }
+.platform-app .duel-roles dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.platform-app .rule-summary { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 16px 24px; font-size: 13px; line-height: 1.75; }
+.platform-app .rule-summary p { margin: 0; }
+.platform-app .rule-summary strong { color: #34495b; }
+.platform-app .rule-footnote { font-size: 12px; color: var(--relay-muted); line-height: 1.75; margin: 12px 0 0; }
+.platform-app .duel-result .card-body { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.platform-app .duel-result p { font-size: 14px; line-height: 1.75; margin: 8px 0 0; }
+.platform-app .observer-placeholder h3 { font-size: 20px; line-height: 1.5; }
+.platform-app .observer-placeholder p { font-size: 13px; line-height: 1.75; color: #a9c2cf; }
+.platform-app .replay-controls output { font: 12px/1.6 var(--workspace-data-font); color: #526475; }
+.platform-app .replay-controls .btn, .platform-app .replay-controls .text-button { font-size: 12px; }
+.platform-app .artifact-links { gap: 12px 20px; padding: 16px 22px; }
+.platform-app .artifact-links a { font-size: 13px; line-height: 1.65; }
+.platform-app .fault-reason { font-size: 12px; line-height: 1.75; color: #943c38; }
+.platform-app .log-toolbar .form-select, .platform-app .log-toolbar .btn { font-size: 13px; min-height: 38px; }
+.platform-app .log-output { font: 12px/1.85 var(--workspace-data-font); color: #d1e2ec; padding: 18px; tab-size: 4; }
+.platform-app .native-observer, .platform-app .native-observer p { font-size: 13px; line-height: 1.75; color: var(--relay-muted); }
+.platform-app .native-observer textarea { font: 12px/1.75 var(--workspace-data-font); }
+.platform-app .scan-finding, .platform-app .scan-finding code { font-size: 12px; line-height: 1.75; }
+.platform-app .match-bottom-grid .relay-table { min-width: 420px; }
+
+/* The sign-in screen shares the same readable form scale. */
+.auth-app .eyebrow { font-size: 13px; letter-spacing: .04em; }
+.auth-app .signal-intro h1 { font-size: 36px; line-height: 1.45; letter-spacing: 0; }
+.auth-app .lead { font-size: 15px; color: var(--relay-muted); line-height: 1.9; }
+.auth-app .signal-map figcaption, .auth-app .map-legend { font-size: 12px; color: #526475; letter-spacing: 0; }
+.auth-app .map-label { font-size: 12px; fill: #526475; }
+.auth-app .map-note { color: var(--relay-muted); }
+.auth-app .match-format { font-size: 12px; color: var(--relay-muted); line-height: 1.7; }
+.auth-app .match-format b { font-size: 14px; color: #355d75; }
+.auth-app .utility-label { font-size: 12px; letter-spacing: .04em; color: var(--relay-muted); }
+.auth-app .panel-heading h2 { font-size: 24px; line-height: 1.5; }
+.auth-app .panel-heading p { font-size: 14px; color: var(--relay-muted); line-height: 1.75; margin-bottom: 26px; }
+.auth-app .login-panel form > label { font-size: 14px; color: #34495b; }
+.auth-app .login-panel form > input { font-size: 14px; height: 44px; color: #213547; }
+.auth-app .login-panel input::placeholder { font-size: 13px; color: #667787; }
+.auth-app .login-panel form > button { font-size: 14px; font-weight: 500; }
+.auth-app .account-help strong { font-size: 13px; color: #34495b; }
+.auth-app .account-help p, .auth-app .transport-note { font-size: 12px; color: var(--relay-muted); line-height: 1.75; }
+.auth-app .auth-header > a:last-child { font-size: 13px; color: #355d75; }
+.auth-app .auth-footer, .auth-app .auth-footer span { font-size: 12px; color: var(--relay-muted); }
+
+@media (max-width: 1200px) {
+  .platform-app .relay-main { padding: 24px; }
+  .platform-app .relay-topbar { padding: 0 24px; }
+  .platform-app .summary-card { padding: 18px 16px; gap: 10px; }
+  .platform-app .relay-route { display: block; }
+  .platform-app .route-intro { padding: 0 0 14px; margin-bottom: 16px; border-right: 0; border-bottom: 1px solid var(--relay-line); }
+  .platform-app .relay-route ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+}
+
+@media (max-width: 992px) {
+  .platform-app .duel-result .card-body { align-items: flex-start; flex-direction: column; gap: 14px; }
+  .platform-app .match-scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .platform-app .match-scoreboard .score-team { grid-row: 1; }
+  .platform-app .score-center { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--relay-line); padding-top: 14px; }
+  .platform-app .score-center > span, .platform-app .score-center > strong { display: none; }
+  .platform-app .score-center small { font-size: 13px; color: #34495b; }
+  .platform-app .score-team strong { font-size: 32px; }
+  .auth-app .signal-intro h1 { font-size: 30px; }
+  .auth-app .lead { font-size: 14px; }
+  .auth-app .login-workspace { gap: 32px; }
+  .auth-app .match-format { gap: 10px; flex-wrap: wrap; }
+}
+
+@media (max-width: 767px) {
+  .platform-app .relay-main { padding: 22px 16px; }
+  .platform-app .relay-topbar { height: 60px; padding: 0 16px; }
+  .platform-app .topbar-location { font-size: 12px; gap: 8px; }
+  .platform-app .topbar-location strong { font-size: 13px; }
+  .platform-app .logout-link { font-size: 12px; }
+  .platform-app .page-heading h1 { font-size: 22px; line-height: 1.5; }
+  .platform-app .page-heading p:last-child { font-size: 13px; line-height: 1.75; }
+  .platform-app .page-heading > .btn { margin-top: 14px; }
+  .platform-app .card-header { padding: 16px 18px; }
+  .platform-app .card-body { padding: 18px; }
+  .platform-app .card-subtitle { font-size: 12px; }
+  .platform-app .summary-card { padding: 16px 14px; gap: 10px; }
+  .platform-app .summary-card > div > span { font-size: 12px; }
+  .platform-app .summary-card small { font-size: 12px; }
+  .platform-app .summary-card strong { font-size: 28px; }
+  .platform-app .summary-icon { width: 30px; height: 30px; }
+  .platform-app .relay-route { padding: 18px; }
+  .platform-app .relay-route ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
+  .platform-app .content-grid { gap: 0; }
+  .platform-app .relay-table th { padding: 12px 16px; }
+  .platform-app .relay-table td { font-size: 13px; padding: 14px 16px; }
+  .platform-app .upload-card .card-body { padding: 20px; gap: 18px; }
+  .platform-app .upload-actions { align-items: flex-start; flex-wrap: wrap; }
+  .platform-app .upload-actions > .btn { margin-left: auto; }
+  .platform-app .team-grid { grid-template-columns: 1fr; padding: 18px; gap: 14px; }
+  .platform-app .team-card { padding: 18px; }
+  .platform-app .team-card .btn { font-size: 13px; min-height: 38px; }
+  .platform-app .search-field { width: 100%; }
+  .platform-app .team-identity h2 { font-size: 20px; }
+  .platform-app .team-meta { flex-wrap: wrap; gap: 18px 24px; }
+  .platform-app .match-scoreboard { padding: 20px 16px; gap: 16px; }
+  .platform-app .score-team-name { font-size: 13px; }
+  .platform-app .score-team small, .platform-app .score-center small, .platform-app .score-center > span { font-size: 12px; }
+  .platform-app .score-center small { font-size: 13px; }
+  .platform-app .score-team strong { font-size: 30px; }
+  .platform-app .duel-roles, .platform-app .rule-summary { grid-template-columns: 1fr; gap: 12px; }
+  .platform-app .page-heading .match-id { display: block; margin: 10px 0 0; }
+  .platform-app .replay-controls { gap: 8px; }
+  .platform-app .replay-controls .btn { min-height: 34px; padding: 6px 10px; }
+  .platform-app .relay-footer { padding: 18px 16px; }
+  .platform-app .relay-footer > div { gap: 14px; flex-wrap: wrap; }
+  .auth-app .signal-intro h1 { font-size: 30px; }
+  .auth-app .panel-heading h2 { font-size: 22px; }
+  .auth-app .auth-header > a:last-child { font-size: 12px; }
+}
+
+@media (max-width: 480px) {
+  .platform-app .judge-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-app .judge-summary .summary-card:last-child { grid-column: 1 / -1; }
+}

@@ -20,6 +20,61 @@ namespace TuringSignalRelay
 
         private GameObject sceneRoot, arena, scenery, backdropRoot, actorRoot;
         private Camera sceneCamera;
+        private Light key;
+        internal TableField Field { get; private set; }
+        internal readonly ObserverQuality Quality = new ObserverQuality();
+        private bool targetFinals;
+        private int targetStep;
+        internal bool UsingField { get; private set; }
+
+        internal void UseField(bool enabled)
+        {
+            if (UsingField == enabled) return;
+            UsingField = enabled;
+            if (enabled && Field == null) Field = new TableField(sceneRoot.transform);
+            if (Field != null)
+            {
+                Field.Invalidate();
+                Field.Root.gameObject.SetActive(enabled);
+            }
+            arena.SetActive(!enabled);
+            foreach (var link in links) link.gameObject.SetActive(!enabled);
+            if (skyPlate != null) skyPlate.gameObject.SetActive(!enabled);
+            key.transform.localRotation = enabled ? Quaternion.Euler(38, 135, 0) : Quaternion.Euler(43, -43, 0);
+            key.shadows = enabled ? LightShadows.None : LightShadows.Soft;
+            sceneCamera.backgroundColor = enabled ? BenchMesh.C(0xe6dfd3) : new Color32(158, 181, 176, 255);
+            if (!enabled && scenery != null)
+            {
+                sceneCamera.transform.localRotation = Quaternion.Euler(55, 20, 0);
+                framing = legacyFraming;
+                ApplyFraming();
+            }
+        }
+        private Rect legacyFraming;
+        private int[] fieldCells;
+        private Rect fieldArea;
+
+        internal void DrawField(ObserverFrame frame, ObserverFrame next, int side, float fraction, int sourceVersion,
+            float magnification, ObserverPlayback replay, bool motion, bool playing, bool live, bool hold, int seek)
+        {
+            UseField(true);
+            bool duel = frame.rulesVersion.Contains(RelayDuelDefinition.FeatureSet);
+            if (fieldCells != frame.terrain || !duel)
+            {
+                fieldCells = duel ? frame.terrain : null;
+                fieldArea = duel ? ObserverValley.FrameArea(frame.width, frame.height, frame.terrain, true) :
+                    new Rect(0, 0, frame.width, frame.height);
+            }
+            var area = fieldArea;
+            if (framing != area || sceneCamera.transform.localRotation != Quaternion.Euler(55, 8, 0))
+            {
+                framing = area;
+                sceneCamera.transform.localRotation = Quaternion.Euler(55, 8, 0);
+                ApplyFraming();
+            }
+            Field.ApplyQuality(Quality);
+            Field.Sample(frame, next, side, fraction, sourceVersion, area, magnification, replay, motion, playing, live, hold, seek);
+        }
         private RenderTexture image;
         private Mesh terrain, backdropMesh, skyMesh, boardRelief;
         private Transform skyPlate;
@@ -27,25 +82,30 @@ namespace TuringSignalRelay
         private Material estuaryPalette;
         private Rect framing;
         private float viewWidth = 96f, viewHeight = 96f;
+        private float fitSize, zoom = 1, resizeSince;
+        private Vector2 pan, screenPixels;
+        private Vector2Int pendingSize;
         private readonly Dictionary<int, Actor> actors = new Dictionary<int, Actor>();
         private readonly HashSet<int> visibleActors = new HashSet<int>();
         private readonly List<LineRenderer> links = new List<LineRenderer>();
         private readonly List<Material> materials = new List<Material>();
         private GameObject character;
+        internal bool LegacyAvailable => character != null;
         private Material red, blue, neutral, yellow, signal, linkMaterial;
         private Material[] terrainMaterials;
         private int width, height, mapSourceVersion;
         private int[] terrainCells;
         private static int sceneNumber;
         private int previousTick = -1;
+        private ObserverFrame previousScene;
         private float liveReceivedAt, displayTime;
         public RenderTexture Image { get { return image; } }
         public float ProjectedUnitScale { get { return viewHeight / (sceneCamera.orthographicSize * 2); } }
+        public float GroundForeshortening => Mathf.Abs(sceneCamera.transform.forward.y);
 
         public void Initialize()
         {
             character = Resources.Load<GameObject>("Relay3D/Character");
-            if (character == null) throw new InvalidOperationException("Prepare the Relay3D character assets before starting the observer.");
             sceneRoot = new GameObject("Relay 3D world");
             sceneRoot.transform.SetParent(transform.root, false);
             sceneRoot.transform.localPosition = new Vector3(10000 + 300 * sceneNumber++, 0, 0);
@@ -58,9 +118,9 @@ namespace TuringSignalRelay
             sceneCamera.cullingMask = 1 << 31;
             sceneCamera.nearClipPlane = .1f;
             sceneCamera.farClipPlane = 250;
-            SetTarget(1536, 1536);
             sceneCamera.aspect = 1f;
             var light = new GameObject("Long March | warm morning key").AddComponent<Light>();
+            key = light;
             light.transform.SetParent(sceneRoot.transform, false);
             light.transform.localRotation = Quaternion.Euler(43, -43, 0);
             light.type = LightType.Directional;
@@ -99,42 +159,127 @@ namespace TuringSignalRelay
 
         private void SetTarget(int pixelsX, int pixelsY)
         {
-            if (image != null && image.width == pixelsX && image.height == pixelsY) return;
+            if (image != null && image.width == pixelsX && image.height == pixelsY && targetFinals == Quality.Finals) return;
+            targetFinals = Quality.Finals;
             if (image != null)
             {
                 sceneCamera.targetTexture = null;
                 image.Release();
                 Dispose(image);
             }
-            image = new RenderTexture(pixelsX, pixelsY, 24) { name = "Relay 3D viewport", antiAliasing = 2 };
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) image.Create();
+            var descriptor = new RenderTextureDescriptor(pixelsX, pixelsY, RenderTextureFormat.Default, 24) {
+                msaaSamples = Quality.Finals ? 4 : 2, useMipMap = false, autoGenerateMips = false
+            };
+            descriptor.msaaSamples = Mathf.Max(1, SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor));
+            image = new RenderTexture(descriptor) { name = "Relay 3D viewport", anisoLevel = Quality.Finals ? 16 : 1 };
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+                while (!image.Create() && image.antiAliasing > 1) image.antiAliasing /= 2;
             sceneCamera.targetTexture = image;
         }
 
-        public bool SetViewport(float newWidth, float newHeight)
+        public static Vector2Int TargetSize(Vector2 pixels, bool webGL, bool finals = false)
         {
-            if (newWidth <= 0 || newHeight <= 0 || float.IsNaN(newWidth + newHeight) || float.IsInfinity(newWidth + newHeight)) return false;
-            if (Mathf.Abs(viewWidth - newWidth) < .01f && Mathf.Abs(viewHeight - newHeight) < .01f) return false;
-            viewWidth = newWidth;
-            viewHeight = newHeight;
-            float aspect = viewWidth / viewHeight;
-            int PixelSide(float value) => Mathf.Clamp(Mathf.RoundToInt(value / 64) * 64, 192, 1536);
-            SetTarget(PixelSide(1536 * Mathf.Min(1, aspect)), PixelSide(1536 * Mathf.Min(1, 1 / aspect)));
-            sceneCamera.aspect = aspect;
+            float limit = webGL ? 1920f : 2560f;
+            float scale = Mathf.Min(1, limit / Mathf.Max(pixels.x, pixels.y));
+            if (finals) scale = Mathf.Min(1, Mathf.Min(3840f / pixels.x, 2160f / pixels.y));
+            else if (webGL) scale = Mathf.Min(scale, Mathf.Sqrt(2500000f / (pixels.x * pixels.y)));
+            int Even(float n) => Mathf.Max(2, 2 * Mathf.FloorToInt(n * scale * .5f));
+            return new Vector2Int(Even(pixels.x), Even(pixels.y));
+        }
+
+        // The canvas already includes OS scaling and the WebGL drawing buffer's DPR.
+        public bool SetViewport(Vector2 size, Vector2 pixels)
+        {
+            if (size.x <= 0 || size.y <= 0 || pixels.x <= 0 || pixels.y <= 0 ||
+                !float.IsFinite(size.x + size.y + pixels.x + pixels.y)) return false;
+            bool changed = viewWidth != size.x || viewHeight != size.y || screenPixels != pixels;
+            viewWidth = size.x;
+            viewHeight = size.y;
+            screenPixels = pixels;
+            var target = TargetSize(pixels, Application.platform == RuntimePlatform.WebGLPlayer, Quality.Finals);
+            if (Quality.Step > 0)
+                target = Vector2Int.Max(new Vector2Int(2, 2), Vector2Int.FloorToInt((Vector2)target * (.5f * Quality.Scale)) * 2);
+            bool profile = targetFinals != Quality.Finals || targetStep != Quality.Step;
+            targetStep = Quality.Step;
+            if (target != pendingSize)
+            {
+                pendingSize = target;
+                resizeSince = Time.realtimeSinceStartup;
+            }
+            if (profile || image == null || image.width != target.x || image.height != target.y)
+            {
+                // Reframe immediately, but reuse the existing texture through small resize steps.
+                if (profile || image == null || Mathf.Abs(image.width - target.x) >= Mathf.Max(64, image.width / 4) ||
+                    Mathf.Abs(image.height - target.y) >= Mathf.Max(64, image.height / 4) ||
+                    Time.realtimeSinceStartup - resizeSince >= .12f)
+                {
+                    SetTarget(target.x, target.y);
+                    changed = true;
+                }
+            }
+            if (!changed) return false;
+            sceneCamera.aspect = viewWidth / viewHeight;
             if (framing.width > 0) ApplyFraming();
             return true;
         }
 
         private void ApplyFraming()
         {
-            var focal = new Vector3(framing.center.x,0,framing.center.y);
+            var center = new Vector3(framing.center.x, 0, framing.center.y);
+            fitSize = ObserverValley.Fit(sceneCamera, center, framing.width, framing.height);
+            var focal = center + new Vector3(pan.x, 0, pan.y);
             sceneCamera.transform.localPosition = focal + sceneCamera.transform.localRotation * Vector3.back * 130;
-            sceneCamera.orthographicSize = ObserverValley.Fit(sceneCamera, focal, framing.width, framing.height);
+            sceneCamera.orthographicSize = fitSize / zoom;
             if(skyPlate!=null) skyPlate.localScale = new Vector3(sceneCamera.orthographicSize*sceneCamera.aspect*1.005f,sceneCamera.orthographicSize*1.005f,1f);
+        }
+
+        // Intersect a parallel camera ray with the board in scene-local coordinates.
+        private Vector2 OnBoard(Vector3 point)
+        {
+            Vector3 forward = sceneCamera.transform.localRotation * Vector3.forward;
+            point -= forward * (point.y / forward.y);
+            return new Vector2(point.x, point.z);
+        }
+
+        internal Vector2 GroundDelta(Vector2 local, float magnification)
+        {
+            if (fitSize == 0) return Vector2.zero;
+            return OnBoard(sceneCamera.transform.localRotation * (Vector3)local) * (2 * fitSize / (viewHeight * magnification));
+        }
+
+        internal Vector2 FocusOffset(ObserverEntity entity)
+        {
+            Vector3 position = UsingField ? Field.Position(entity) : actors[entity.id].LastPosition;
+            position.y = entity.kind <= 2 ? 1.6f : 0;
+            return OnBoard(position) - framing.center;
+        }
+
+        internal Vector2 BoardCenter => framing.center;
+
+        internal bool SetCamera(float magnification, Vector2 offset)
+        {
+            if (zoom == magnification && pan == offset) return false;
+            zoom = magnification;
+            pan = offset;
+            ApplyFraming();
+            return true;
+        }
+
+        internal void RenderCamera()
+        {
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) sceneCamera.Render();
         }
 
         public void Draw(ObserverFrame frame, ObserverFrame next, int side, float fraction, int sourceVersion, bool animateLive = false, bool hold = false)
         {
+            UpdateScene(frame, next, side, fraction, sourceVersion, animateLive, hold);
+            RenderCamera();
+        }
+
+        internal void UpdateScene(ObserverFrame frame, ObserverFrame next, int side, float fraction, int sourceVersion, bool animateLive, bool hold)
+        {
+            if (!LegacyAvailable) throw new InvalidOperationException("Prepare Relay3D assets before rendering the legacy scene.");
+            UseField(false);
             if (scenery == null || mapSourceVersion != sourceVersion ||
                 width != frame.width || height != frame.height || terrainCells != frame.terrain)
             {
@@ -164,9 +309,11 @@ namespace TuringSignalRelay
                     actor.From = actor.LastPosition = position;
                     actor.Positioned = true;
                 }
-                else if (changed) actor.From = Math.Abs(frame.tick - previousTick) <= 30 ? actor.LastPosition : position;
-                var following = next == null ? null : Array.Find(next.entities, value => value.id == entity.id);
-                if (following != null && frame.Visible(following, side))
+                else if (changed) actor.From = animateLive && ObserverMotion.Connected(previousScene,
+                    TableField.Lookup(previousScene, entity.id), frame, entity, side) ? actor.LastPosition : position;
+                var following = TableField.Lookup(next, entity.id);
+                if (!ObserverMotion.Connected(frame, entity, next, following, side)) following = null;
+                if (following != null)
                     position = Vector3.Lerp(position, Position(following), fraction);
                 if (animateLive)
                     position = Vector3.Lerp(actor.From, position, Mathf.Clamp01((Time.realtimeSinceStartup - liveReceivedAt) / .35f));
@@ -229,9 +376,9 @@ namespace TuringSignalRelay
                 line.startColor = line.endColor = link.connected ? new Color(.4f, .95f, .77f) : Color.gray;
             }
             previousTick = frame.tick;
+            previousScene = frame;
             displayTime = time;
             terrainMaterials[2].mainTextureOffset = new Vector2(time*.0045f,-time*.003f);
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null) sceneCamera.Render();
         }
 
         public Vector2 Project(float x, float y, float elevation = 0)
@@ -242,6 +389,11 @@ namespace TuringSignalRelay
 
         public Vector2 Project(ObserverEntity entity, float elevation)
         {
+            if (UsingField)
+            {
+                var p = Field.Position(entity);
+                return Project(p.x - .5f, p.z - .5f, elevation);
+            }
             if (!actors.TryGetValue(entity.id, out var actor)) return Project(entity.x, entity.y, elevation);
             Vector3 position = actor.Root.transform.localPosition;
             return Project(position.x - .5f, position.z - .5f, elevation);
@@ -255,7 +407,7 @@ namespace TuringSignalRelay
             var center = new Vector3(width / 2f, 0, height / 2f);
             sceneCamera.transform.localRotation = Quaternion.Euler(55, 20, 0);
             bool duel = frame.rulesVersion.Contains(RelayDuelDefinition.FeatureSet);
-            framing = ObserverValley.FrameArea(width, height, frame.terrain, duel);
+            legacyFraming = framing = ObserverValley.FrameArea(width, height, frame.terrain, duel);
             ApplyFraming();
             backdropRoot = new GameObject("Backdrop");
             backdropRoot.transform.SetParent(arena.transform, false);
@@ -444,6 +596,7 @@ namespace TuringSignalRelay
             Dispose(scenery); Dispose(backdropRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(boardRelief);
             boardRelief = null;
             previousTick = -1;
+            previousScene = null;
         }
 
         private static void Dispose(UnityEngine.Object value)
@@ -457,6 +610,7 @@ namespace TuringSignalRelay
 
         private void OnDestroy()
         {
+            Field?.Dispose();
             Dispose(sceneRoot); Dispose(terrain); Dispose(backdropMesh); Dispose(skyMesh); Dispose(boardRelief);
             if(meadowSwatches!=null) foreach(var tex in meadowSwatches) Dispose(tex);
             foreach (var material in materials) Dispose(material);

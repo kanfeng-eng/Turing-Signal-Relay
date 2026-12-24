@@ -1,0 +1,33 @@
+@page
+@model AiVersionsModel
+@{ ViewData["Title"] = "AI 版本管理"; }
+<div class="page-heading"><div><h1>AI 版本管理</h1><p>本人上传的版本可为全队从新对战列表移除；旧版本缺少上传者记录，只能从你自己的选择列表隐藏。两种操作都能恢复，不删除源码或比赛记录。</p></div><a asp-page="/History" class="btn btn-outline-primary">返回 AI 版本</a></div>
+<nav class="d-flex gap-2 mb-3" aria-label="版本来源">
+<a asp-route-legacy="false" asp-route-archived="false" class="btn @(!Model.Legacy ? "btn-primary" : "btn-outline-secondary")">本人上传</a>
+<a asp-route-legacy="true" asp-route-archived="false" class="btn @(Model.Legacy ? "btn-primary" : "btn-outline-secondary")">旧版本</a>
+</nav>
+<nav class="d-flex gap-2 mb-3" aria-label="版本筛选">
+<a asp-route-legacy="@Model.Legacy" asp-route-archived="false" class="btn @(Model.Archived ? "btn-outline-secondary" : "btn-primary")">@(Model.Legacy ? "在我的列表显示" : "未移除")</a>
+<a asp-route-legacy="@Model.Legacy" asp-route-archived="true" class="btn @(Model.Archived ? "btn-primary" : "btn-outline-secondary")">@(Model.Legacy ? "我已隐藏" : "已移除")</a>
+</nav>
+@if (Model.Versions.Count == 0)
+{
+    <p>@(Model.Legacy ? "此列表没有旧版本。" : "此列表没有你上传的版本。")
+    @if (!Model.Legacy) { <a asp-route-legacy="true" asp-route-archived="false">查看本队旧版本</a> }</p>
+}
+else {
+<div class="table-responsive"><table class="table table-vcenter relay-table"><thead><tr><th>AI 名称 / 版本</th><th>提交时间（北京时间）</th><th>编译状态</th><th>操作</th></tr></thead><tbody>
+@foreach (var item in Model.Versions) {
+var action = Model.Legacy ? (Model.Archived ? "ShowLegacy" : "HideLegacy") : (Model.Archived ? "Restore" : "Archive");
+var label = Model.Legacy ? (Model.Archived ? "恢复到我的列表" : "从我的选择中隐藏") : (Model.Archived ? "恢复版本" : "从版本列表移除");
+<tr><td><strong>@(string.IsNullOrEmpty(item.DisplayName) ? string.IsNullOrEmpty(item.Note) ? "AI 版本" : item.Note : item.DisplayName)</strong> @item.Version <small class="record-id">@item.Id[..Math.Min(8,item.Id.Length)]</small></td>
+<td>@item.CreatedUtc.AddHours(8).ToString("MM-dd HH:mm")</td><td>@WorkspaceModel.StatusLabel(item.Status)</td>
+<td><form method="post" asp-page-handler="@action" asp-route-legacy="@Model.Legacy" asp-route-archived="@Model.Archived" asp-route-number="@Model.Number"><input type="hidden" name="id" value="@item.Id" />
+<button type="submit" class="btn btn-sm btn-outline-secondary">@label</button></form></td></tr>
+}
+</tbody></table></div>
+}
+<nav class="d-flex gap-2" aria-label="分页">
+@if (Model.Number > 1) { <a asp-route-number="@(Model.Number-1)" asp-route-legacy="@Model.Legacy" asp-route-archived="@Model.Archived">上一页</a> }
+@if (Model.More) { <a asp-route-number="@(Model.Number+1)" asp-route-legacy="@Model.Legacy" asp-route-archived="@Model.Archived">下一页</a> }
+</nav>

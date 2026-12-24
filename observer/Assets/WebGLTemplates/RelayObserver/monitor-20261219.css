@@ -17,9 +17,9 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden}
 #observer-shell[data-state=loaded] .state-tag::before{background:var(--signal)}
 #observer-shell[data-state=error] .state-tag{color:#ffd0c5}
 #observer-shell[data-state=error] .state-tag::before{background:#ff9f8d}
-#fullscreen{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:1px solid #5c8591;border-radius:5px;padding:5px 9px;background:#203743;color:#f0fafb;font:inherit;font-size:.84rem;font-weight:700;white-space:nowrap;cursor:pointer}
-#fullscreen:hover{background:#2b4c56}
-#fullscreen:focus-visible,#unity-canvas:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+.tools button,#fallback{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:1px solid #5c8591;border-radius:5px;padding:5px 9px;background:#203743;color:#f0fafb;font:inherit;font-size:.84rem;font-weight:700;white-space:nowrap;cursor:pointer}
+.tools button:hover,#fallback:hover{background:#2b4c56}
+.tools button:focus-visible,#fallback:focus-visible,#unity-canvas:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
 #fullscreen svg{width:16px;height:16px;flex:none}
 .escape-key,.exit-hint{display:none}
 #observer-shell[data-fullscreen]:not([data-fullscreen=off]) .escape-key{display:block;border:1px solid #6b8791;border-radius:3px;padding:0 4px;font-size:.68rem}
@@ -41,3 +41,10 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden}
 @media(prefers-reduced-motion:no-preference){#fullscreen{transition:background-color .15s ease}}
 
 .monitor-tag{border-color:#796646;color:#f0d397}
+.tools{display:flex;align-items:center;gap:6px}
+.tools button[aria-pressed=true]{color:#ddfff2;background:#185145;border-color:#56bfa6}
+.tools button:disabled{opacity:.6;cursor:default}
+#fallback[hidden],#radar[hidden]{display:none}
+#radar{position:absolute;inset:0;width:100%;height:100%;background:#101e2c}
+@media(max-width:740px){.monitor-meta,.monitor-caption{display:none}.monitor-head{grid-template-columns:1fr auto}.tools{gap:4px}.tools button{padding-inline:6px}}
+@media(max-width:445px){.monitor-channel{display:none}.monitor-head{grid-template-columns:1fr}.tools{justify-content:space-between}}

@@ -1,0 +1,62 @@
+@page
+@inject IConfiguration Configuration
+@{ ViewData["Title"] = "对战大厅"; }
+<div class="page-heading"><div><h1>对战大厅</h1><p>测试本队的 AI 版本，或邀请其他队伍练习。队长和队员都可以操作。</p></div><button type="button" data-action="refresh-lobby" class="btn btn-outline-secondary"><svg aria-hidden="true"><use href="/images/relay-icons.svg#refresh" /></svg>刷新大厅</button></div>
+<div id="lobby-error" class="alert alert-danger" role="alert" hidden></div>
+<section class="card">
+    <div class="card-header"><div><h2 class="card-title">队内自测</h2><p class="card-subtitle">选择本队两个已编译的 AI 版本，直接排队对战。</p></div></div>
+    <div class="card-body" id="self-test-status">
+        <p id="self-test-note" class="muted-text mb-0" role="status">正在读取本队版本…</p>
+        <a id="self-test-upload" asp-page="/History" asp-fragment="upload" class="text-link mt-2" hidden>上传 AI 版本</a>
+        <a id="self-test-active" class="text-link mt-2" hidden>查看当前练习</a>
+    </div>
+    <form id="self-test-form" class="card-body form-grid" hidden>
+        <div><label for="self-test-first" class="form-label">版本 A</label><select id="self-test-first" class="form-select" required></select></div>
+        <div><label for="self-test-second" class="form-label">版本 B</label><select id="self-test-second" class="form-select" required></select></div>
+        <div class="form-span">
+            <div id="self-test-error" class="alert alert-danger" role="alert" hidden></div>
+            <div class="form-footer-inline"><p class="form-hint">队内自测、跨队约战与挑战官方 AI 共用本队练习名额。</p><button type="submit" class="btn btn-primary">开始队内自测</button></div>
+        </div>
+    </form>
+</section>
+@if (!User.IsInRole("Judge") && Configuration.GetValue<bool>("OfficialAi:Enabled"))
+{
+<section class="card" id="official-ai-card">
+    <div class="card-header"><div><h2 class="card-title">挑战官方 AI</h2><p class="card-subtitle">选一个本队版本和官方对手，直接进入练习队列。</p></div></div>
+    <div class="card-body"><p id="official-ai-status" role="status">正在读取可用的官方对手…</p>
+        <form id="official-ai-form" class="form-grid" hidden>
+            <div><label for="official-ai-own" class="form-label">本队 AI</label><select id="official-ai-own" class="form-select" required></select></div>
+            <div><label for="official-ai-opponent" class="form-label">官方对手</label><select id="official-ai-opponent" class="form-select" required></select></div>
+            <div class="form-span"><p class="form-hint">与其他练习共用本队的排队名额，不计入正式成绩。比赛只显示本队日志。</p>
+                <div id="official-ai-error" class="alert alert-danger" role="alert" hidden></div>
+                <button type="submit" class="btn btn-primary">开始挑战</button>
+            </div>
+        </form>
+    </div>
+</section>
+}
+<details class="card lobby-invitations" id="lobby-inbox">
+    <summary class="card-header"><span class="card-title">约战信箱</span><span class="muted-text">展开查看收到的约战和已对战</span></summary>
+    <div class="card-body">
+        <div class="button-group" id="lobby-inbox-tabs" aria-label="信箱分类" hidden>
+            <button type="button" id="inbox-invitations-tab" class="btn btn-outline-primary" aria-controls="inbox-invitations" aria-pressed="true">收到的约战</button>
+            <button type="button" id="inbox-played-tab" class="btn btn-outline-primary" aria-controls="inbox-played" aria-pressed="false">已对战</button>
+        </div>
+        <p id="inbox-current-match" class="mt-3" role="status" hidden></p>
+        <div id="inbox-invitations">
+            <div><h3>收到的约战 <span id="incoming-count" class="count-badge">—</span></h3><div id="battle-incoming" aria-live="polite"><p class="loading-copy">正在读取约战…</p></div><nav id="inbox-incoming-pages" aria-label="收到的约战分页"></nav></div>
+            <details class="mt-3"><summary>发出的约战</summary><div id="battle-outgoing"><p class="loading-copy">正在读取约战…</p></div></details>
+        </div>
+        <section id="inbox-played" class="mt-3" aria-label="已对战" hidden>
+            <div id="inbox-played-list" aria-live="polite"></div><nav id="inbox-played-pages" aria-label="已对战分页"></nav>
+            <a asp-page="/Results" class="text-link">查看完整比赛记录 →</a>
+        </section>
+        <details class="mt-3" id="inbox-legacy" hidden>
+            <summary>旧版队伍待处理约战</summary>
+            <p class="muted-text">这部分是功能上线前的队伍邀请，仍由队伍成员按原规则处理，不计入个人信箱。</p>
+            <div class="invitation-columns"><div><h3>旧收到</h3><div id="battle-legacy-incoming"></div></div><div><h3>旧发出</h3><div id="battle-legacy-outgoing"></div></div></div>
+        </details>
+    </div>
+</details>
+<section class="card"><div class="card-header"><div><h2 class="card-title">参赛队伍</h2><p class="card-subtitle">选择对手，先在练习中检验你的策略。</p></div><label class="search-field"><svg aria-hidden="true"><use href="/images/relay-icons.svg#search" /></svg><input id="team-search" type="search" class="form-control" placeholder="搜索队伍名称" aria-label="搜索队伍名称"></label></div><div id="lobby-role-note" class="role-note" hidden></div><div id="lobby-teams" class="team-grid"><p class="loading-copy">正在读取参赛队伍…</p></div></section>
+<dialog id="battle-dialog" class="relay-dialog"><form id="battle-form"><div class="dialog-heading"><div><p class="page-eyebrow" id="battle-mode">发起约战</p><h2 id="battle-title">选择参赛版本</h2></div><button type="button" class="icon-button" data-action="close-dialog" aria-label="关闭"><svg aria-hidden="true"><use href="/images/relay-icons.svg#close" /></svg></button></div><p id="battle-description" class="muted-text"></p><label class="form-label" for="battle-submission">我方 AI 版本</label><select class="form-select" id="battle-submission" name="submissionId" required><option value="">请选择已编译版本</option></select><p class="form-hint">比赛锁定本次选择；以后提交新版本不会改变已安排的对局。</p><div id="battle-dialog-error" class="alert alert-danger" role="alert" hidden></div><div class="dialog-actions"><button type="button" class="btn btn-outline-secondary" data-action="close-dialog">取消</button><button type="submit" class="btn btn-primary" id="battle-submit">发送约战邀请</button></div></form></dialog>

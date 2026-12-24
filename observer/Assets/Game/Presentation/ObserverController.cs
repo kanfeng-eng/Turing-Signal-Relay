@@ -247,6 +247,16 @@ namespace TuringSignalRelay
             ReportWeb("loaded");
         }
         [UnityEngine.Scripting.Preserve]
+        public void PresentationCommand(string command)
+        {
+            foreach (var map in GetComponentsInChildren<ObserverMap>())
+            {
+                if (map.Mini) continue;
+                if (command == "ordinary" || command == "finals") map.SelectQuality(command == "finals");
+                if (command == "director-on" || command == "director-off") map.Director.Enable(command == "director-on");
+            }
+        }
+        [UnityEngine.Scripting.Preserve]
         public void ReplayCommand(string command)
         {
             if (Playback.Frames.Count == 0 || IsLive) return;
