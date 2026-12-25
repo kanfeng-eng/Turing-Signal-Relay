@@ -6,6 +6,7 @@ import { ApiError, failure } from './api'
 import type { Session } from './api'
 import { apiGet } from './r4-modules-api'
 import { ContestantMessagesBanner } from './contestant-messages'
+import './finals.css'
 
 export type IconName = 'menu' | 'close' | 'search' | 'grid' | 'history' | 'arrow' | 'chip' | 'download' | 'logout' | 'external' | 'back' | 'radio' | 'expand' | 'users' | 'trophy' | 'mail' | 'flame' | 'file' | 'shield' | 'play' | 'sidebar'
 const lines: Record<IconName, string> = {
@@ -92,8 +93,33 @@ function Brand() {
     </div>
   )
 }
-function Nav({ close, judge = false, showPreliminary = false }: { close?: () => void; judge?: boolean; showPreliminary?: boolean }) {
+function Nav({
+  close,
+  judge = false,
+  showPreliminary = false,
+  showFinals = false,
+  finalsHotfixOpen = false,
+  finalsInitialFrozen = false,
+}: {
+  close?: () => void
+  judge?: boolean
+  showPreliminary?: boolean
+  showFinals?: boolean
+  finalsHotfixOpen?: boolean
+  finalsInitialFrozen?: boolean
+}) {
   return <nav className="side-nav" aria-label="赛事导航">
+    {showFinals && <>
+      <span className="group-label fn-nav-group">2026 总决赛</span>
+      <Link to="/finals" className="side-link side-link-finals" activeProps={{'aria-current':'page'}} title="总决赛专区"
+        data-testid={close ? 'mobile-nav-finals' : 'nav-finals'} onClick={close}>
+        <Icon name="trophy"/>
+        <span className="fn-nav-label">总决赛专区</span>
+        <span className={`fn-nav-badge ${finalsHotfixOpen ? 'fn-nav-badge-hot' : ''}`}>
+          {finalsHotfixOpen ? '热修中' : finalsInitialFrozen ? '已封版' : '交稿'}
+        </span>
+      </Link>
+    </>}
     <span className="group-label">工作台</span>
     <Link to="/lobby" className="side-link" activeProps={{ 'aria-current': 'page' }}
       data-testid={close ? "mobile-nav-lobby" : "nav-lobby"} title="对战大厅" onClick={close}><Icon name="grid"/><span>对战大厅</span></Link>
@@ -165,7 +191,16 @@ export function Shell({ session, children, onLogout }: { session: Session; child
     staleTime: 60_000,
     retry: false,
   })
+  const finalsAccess = useQuery({
+    queryKey: ['finals-access', session.username, session.isJudge],
+    queryFn: ({ signal }) => apiGet<{ canAccess: boolean; hotfixPhase?: string; initialFrozen?: boolean }>('/api/finals/access', signal),
+    staleTime: 60_000,
+    retry: false,
+  })
   const showPreliminary = prelimCfg.data?.publicEnabled === true
+  const showFinals = finalsAccess.data?.canAccess === true
+  const finalsHotfixOpen = finalsAccess.data?.hotfixPhase === 'open' || finalsAccess.data?.hotfixPhase === 'grace'
+  const finalsInitialFrozen = finalsAccess.data?.initialFrozen === true
   useEffect(() => {
     if (drawer && dialog.current && !dialog.current.open) dialog.current.showModal()
     if (!drawer && dialog.current?.open) dialog.current.close()
@@ -179,7 +214,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
   return <div className={'workspace' + (rail ? ' rail-small' : '')}>
     <a href="#main-content" className="skip-link">跳到主要内容</a>
     <aside className="desktop-rail">
-      <Brand/><Nav judge={session.isJudge} showPreliminary={showPreliminary}/>
+      <Brand/><Nav judge={session.isJudge} showPreliminary={showPreliminary} showFinals={showFinals} finalsHotfixOpen={finalsHotfixOpen} finalsInitialFrozen={finalsInitialFrozen}/>
       <Button variant="ghost" className="rail-toggle" onClick={() => setRail(v => !v)} aria-label={rail ? '展开导航' : '收起导航'}>
         <Icon name="sidebar"/><span>{rail ? '展开' : '收起导航'}</span>
       </Button>
@@ -189,7 +224,7 @@ export function Shell({ session, children, onLogout }: { session: Session; child
       onCancel={() => setDrawer(false)}>
       <div className="drawer-head"><Brand/>
         {drawer && <Button variant="ghost" aria-label="关闭导航" onClick={() => setDrawer(false)}><Icon name="close"/></Button>}
-      </div>{drawer && <Nav judge={session.isJudge} showPreliminary={showPreliminary} close={() => setDrawer(false)} />}
+      </div>{drawer && <Nav judge={session.isJudge} showPreliminary={showPreliminary} showFinals={showFinals} finalsHotfixOpen={finalsHotfixOpen} finalsInitialFrozen={finalsInitialFrozen} close={() => setDrawer(false)} />}
     </dialog>
     <div className="workspace-body">
       <header className="utility">

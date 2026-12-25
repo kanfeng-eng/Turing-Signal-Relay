@@ -1,0 +1,705 @@
+/* Swiss Editorial Grand Finals Submission & Halftime Hotfix Portal (/finals & /judge) */
+/* Strictly zero inline styles (CSP style-src 'self') and zero horizontal overflow on 390px mobile */
+
+.fn-page {
+  display: grid;
+  gap: 20px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+.fn-mono {
+  font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.fn-hero {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 10px;
+  padding: 20px 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.fn-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fn-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.fn-hero h1 {
+  margin: 0;
+  font-size: clamp(21px, 2.8vw, 27px);
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.fn-note {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.fn-rules-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fn-rule-cell {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  display: grid;
+  gap: 4px;
+}
+
+.fn-rule-cell small {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.fn-rule-cell strong {
+  font-size: 13.5px;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.fn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #f8fafc;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.fn-pill-ok {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.fn-pill-warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.fn-pill-hot {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.fn-pill-info {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.fn-countdown-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.fn-countdown-bar-hotfix {
+  background: #1c1917;
+  border-color: #d97706;
+}
+
+.fn-countdown-bar-grace {
+  background: #451a03;
+  border-color: #f59e0b;
+}
+
+.fn-countdown-label {
+  display: grid;
+  gap: 3px;
+}
+
+.fn-countdown-label small {
+  color: #cbd5e1;
+  font-size: 12px;
+}
+
+.fn-countdown-label strong {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.fn-countdown-clock {
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fde68a;
+}
+
+.fn-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.fn-card {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: #ffffff;
+  display: grid;
+  gap: 10px;
+}
+
+.fn-card-muted {
+  background: #f8fafc;
+}
+
+.fn-card-active {
+  border-color: #10b981;
+  background: #f0fdf4;
+}
+
+.fn-card-warn {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.fn-card h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.fn-kv {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.fn-kv-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px dashed rgba(15, 23, 42, 0.08);
+  padding-bottom: 5px;
+}
+
+.fn-kv-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.fn-hash {
+  font-size: 12px;
+  word-break: break-all;
+  color: #334155;
+  background: rgba(15, 23, 42, 0.04);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.fn-form {
+  display: grid;
+  gap: 12px;
+}
+
+.fn-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.fn-form input[type="file"],
+.fn-form input[type="text"],
+.fn-form input[type="number"],
+.fn-form input[type="datetime-local"],
+.fn-form select,
+.fn-form textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 400;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.fn-form textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+.fn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fn-attempt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.fn-attempt-item {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  display: grid;
+  gap: 6px;
+}
+
+.fn-attempt-item-ok {
+  border-color: #6ee7b7;
+  background: #f0fdf4;
+}
+
+.fn-attempt-item-fail {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.fn-attempt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fn-diag {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.05);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow-y: auto;
+  color: #7f1d1d;
+}
+
+.fn-replay-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+}
+
+.fn-replay-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fn-replay-meta strong {
+  color: #1e3a8a;
+  font-size: 14.5px;
+}
+
+.fn-replay-meta small {
+  color: #1e40af;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.fn-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fn-info-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.fn-finalists-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fn-seed-chip {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #ffffff;
+  display: grid;
+  gap: 2px;
+}
+
+.fn-seed-chip small {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.fn-seed-chip strong {
+  font-size: 13px;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.fn-versions-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px solid #1d4ed8;
+  background: #eff6ff;
+  color: #1e3a8a;
+  margin-bottom: 14px;
+}
+
+.fn-versions-banner-text {
+  display: grid;
+  gap: 3px;
+}
+
+.fn-versions-banner-text strong {
+  font-size: 14.5px;
+  color: #0f172a;
+}
+
+.fn-versions-banner-text span {
+  font-size: 13px;
+  color: #1e40af;
+}
+
+/* Judge Finals Panel */
+.fn-judge-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.fn-judge-kpi {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  display: grid;
+  gap: 3px;
+}
+
+.fn-judge-kpi small {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.fn-judge-kpi strong {
+  font-size: 20px;
+  color: #0f172a;
+}
+
+.fn-judge-section {
+  border-top: 1px solid rgba(15, 23, 42, 0.1);
+  padding-top: 14px;
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.fn-judge-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.fn-check-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.fn-judge-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.fn-judge-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.fn-judge-table th,
+.fn-judge-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  vertical-align: top;
+}
+
+.fn-judge-table th {
+  font-size: 12px;
+  color: #475569;
+  background: #f8fafc;
+  white-space: nowrap;
+}
+
+.fn-compact-meta {
+  font-size: 12px;
+  color: #64748b;
+  margin: 2px 0 0;
+}
+
+.fn-collapsed-note {
+  margin: 0;
+  color: #64748b;
+  font-size: 13.5px;
+}
+
+.fn-history-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.fn-proxy-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px dashed rgba(15, 23, 42, 0.25);
+  background: #fffbeb;
+  display: grid;
+  gap: 8px;
+}
+
+/* Dedicated Prominent Sidebar Section & Lobby Hero for Grand Finals */
+.fn-nav-group {
+  color: #f5c451;
+  letter-spacing: 0.12em;
+}
+
+.side-link-finals {
+  border: 1px solid rgba(245, 196, 81, 0.45);
+  background: rgba(245, 196, 81, 0.11);
+  color: #fef3c7;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.side-link-finals:hover {
+  border-color: rgba(245, 196, 81, 0.8);
+  background: rgba(245, 196, 81, 0.2);
+  color: #ffffff;
+}
+
+.side-link-finals[aria-current="page"] {
+  border-color: #f5c451;
+  background: #f5c451;
+  color: #14171f;
+}
+
+.fn-nav-label {
+  flex: 1 1 auto;
+}
+
+.fn-nav-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.24);
+  color: #fde68a;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.side-link-finals[aria-current="page"] .fn-nav-badge {
+  background: rgba(20, 23, 31, 0.16);
+  color: #14171f;
+}
+
+.fn-nav-badge-hot {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.side-link-finals[aria-current="page"] .fn-nav-badge-hot {
+  background: #991b1b;
+  color: #ffffff;
+}
+
+.rail-small .fn-nav-badge {
+  display: none;
+}
+
+.fn-lobby-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: #141c2b;
+  border: 1px solid rgba(245, 196, 81, 0.48);
+  border-left: 4px solid #f5c451;
+  color: #f8fafc;
+}
+
+.fn-lobby-hero-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.fn-lobby-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fn-lobby-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #f5c451;
+}
+
+.fn-lobby-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.18);
+  border: 1px solid rgba(245, 196, 81, 0.5);
+  color: #fde68a;
+}
+
+.fn-lobby-tag-hot {
+  background: #dc2626;
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.fn-lobby-hero-copy h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  color: #ffffff;
+}
+
+.fn-lobby-hero-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #cbd5e1;
+}
+
+.fn-lobby-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: #f5c451;
+  color: #14171f;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.fn-lobby-cta:hover {
+  background: #fbbf24;
+  color: #0f172a;
+}
+
+@media (max-width: 900px) {
+  .fn-rules-strip,
+  .fn-finalists-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fn-judge-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fn-judge-form-grid,
+  .fn-two-col,
+  .fn-info-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .fn-hero {
+    padding: 16px;
+  }
+  .fn-rules-strip,
+  .fn-finalists-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fn-countdown-bar {
+    padding: 12px;
+  }
+}

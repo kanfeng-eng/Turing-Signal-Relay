@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import { validId } from './api'
@@ -6,11 +7,13 @@ import type { Session } from './api'
 import { scope, useExpireOnUnauthorized } from './auth'
 import { partyGet, partyPost, partyId, partyError } from './party-api'
 import type { ManagedVersion } from './party-api'
+import { getFinalsAccess } from './finals-api'
 import { Heading, Panel, Button, Empty, Pending, ErrorNotice, Status, Icon, formatTime } from './ui'
 import { ActivityHeatmap } from './heatmap'
 import { FinalEntryPanel } from './final-entry-panel'
 import { DossierInviteBanner } from './dossier-invite'
 import './party.css'
+import './finals.css'
 
 type Page = { versions: ManagedVersion[]; page: number; more: boolean }
 type Action = 'archive' | 'restore' | 'hide' | 'show'
@@ -40,6 +43,13 @@ export function VersionsPage({ session }: { session: Session }) {
     queryKey: [...scope(session), 'hidden-version-ids'],
     queryFn: ({ signal }) => partyGet<string[]>('/api/me/hidden-legacy-versions', signal),
     enabled: usable && !archived,
+  })
+  const finalsAccess = useQuery({
+    queryKey: [...scope(session), 'finals-access'],
+    queryFn: ({ signal }) => getFinalsAccess(signal),
+    enabled: usable,
+    staleTime: 60_000,
+    retry: false,
   })
   const write = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: Record<string, unknown> | FormData; success: string }) => partyPost(path, body),
@@ -88,6 +98,19 @@ export function VersionsPage({ session }: { session: Session }) {
       </a>
     </div>
     <ActivityHeatmap session={session} />
+    {usable && finalsAccess.data?.isFinalist && (
+      <section className="fn-versions-banner" aria-label="线下八强总决赛专属交稿入口">
+        <div className="fn-versions-banner-text">
+          <strong>
+            总决赛专区已开放（{finalsAccess.data.isTest ? '测试号' : `#${finalsAccess.data.seed} ${finalsAccess.data.pool}`}）
+          </strong>
+          <span>请于周日 19:00 前前往「总决赛专区」锁定决赛初始版本。</span>
+        </div>
+        <Link to="/finals" className="button button-primary">
+          <Icon name="trophy" />前往总决赛专区
+        </Link>
+      </section>
+    )}
     <DossierInviteBanner session={session} />
     {usable && <FinalEntryPanel session={session} />}
     {!usable ? <Empty title={session.isJudge ? '裁判账号不上传版本' : '你还没有加入队伍'}>请先确认参赛身份和队伍。</Empty> : <>

@@ -14,7 +14,8 @@ public sealed class OfficialAiOperations(ContestDb db, ContestOperations matches
     public const string Feature = "OfficialAi:Enabled";
     public static bool IsNonLeaderboardEvent(string? eventName) =>
         string.Equals(eventName, "seed-retest", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(eventName, EvoHuntEvent, StringComparison.OrdinalIgnoreCase);
+        string.Equals(eventName, EvoHuntEvent, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(eventName, "finals-hotfix-smoke", StringComparison.OrdinalIgnoreCase);
     private static readonly string[] DisplayOrder = ["poeT-Evo", "poeT", "poeM", "poem", "乐色", "NPC", "人上人", "顶级", "夯爆了"];
     private static int Rank(string name) => Array.IndexOf(DisplayOrder, name) is var i && i >= 0 ? i : int.MaxValue;
 

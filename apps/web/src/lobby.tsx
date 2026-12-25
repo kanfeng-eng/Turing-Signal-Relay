@@ -8,8 +8,10 @@ import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status, form
 import { FinalEntryPanel } from './final-entry-panel'
 import { DossierInviteBanner } from './dossier-invite'
 import { partyGet } from './party-api'
+import { getFinalsAccess } from './finals-api'
 import type { TrialsOverviewData } from './r4-modules-api'
 import './r4-modules.css'
+import './finals.css'
 
 export function LobbyPage({ session }: { session: Session }) {
   const [query, setQuery] = useState('')
@@ -33,6 +35,13 @@ export function LobbyPage({ session }: { session: Session }) {
     enabled: session.teamId !== null && !session.isJudge,
     retry: false,
   })
+  const finalsAccess = useQuery({
+    queryKey: [...scope(session), 'lobby-finals-access'],
+    queryFn: ({ signal }) => getFinalsAccess(signal),
+    enabled: session.teamId !== null && !session.isJudge,
+    staleTime: 60_000,
+    retry: false,
+  })
   useExpireOnUnauthorized(versions.error)
   const pages = versions.data ? Math.max(1, Math.ceil(versions.data.total / versions.data.pageSize)) : 1
   const changeSearch = (value: string) => { setQuery(value); setPage(1) }
@@ -40,6 +49,37 @@ export function LobbyPage({ session }: { session: Session }) {
   return <>
     <Heading channel="比赛准备" title="对战大厅" detail="先选定本队的 AI 版本，再回看比赛中的表现。"
       right={<Link to="/matches" search={{}} className="button button-secondary"><Icon name="history"/>我的比赛</Link>} />
+    {finalsAccess.data?.isFinalist && (
+      <section className="fn-lobby-hero" aria-label="2026 总决赛专属入口">
+        <div className="fn-lobby-hero-copy">
+          <div className="fn-lobby-hero-top">
+            <span className="fn-lobby-eyebrow">
+              2026 GRAND FINALS · {finalsAccess.data.isTest ? '测试号' : `#${finalsAccess.data.seed} ${finalsAccess.data.pool}`}
+            </span>
+            <span className={`fn-lobby-tag ${finalsAccess.data.hotfixPhase === 'open' ? 'fn-lobby-tag-hot' : ''}`}>
+              {finalsAccess.data.hotfixPhase === 'open'
+                ? '四强 25 分钟热修开放中'
+                : finalsAccess.data.hotfixPhase === 'grace'
+                  ? '热修在途烟测宽限中'
+                  : finalsAccess.data.initialFrozen
+                    ? '初始版本已封版'
+                    : '周日 19:00 截稿'}
+            </span>
+          </div>
+          <h2>总决赛专属交稿与热修入口</h2>
+          <p>
+            {finalsAccess.data.hotfixPhase === 'open' && finalsAccess.data.hotfixEligible
+              ? '四强中场热修已开启，请进入下载回放并提交热修版本。'
+              : '请于 12 月 27 日（周日）19:00 前在此锁定决赛初始版本。'}
+          </p>
+        </div>
+        <Link to="/finals" className="fn-lobby-cta">
+          <Icon name="trophy" />
+          <span>进入总决赛专区</span>
+          <Icon name="arrow" />
+        </Link>
+      </section>
+    )}
     <DossierInviteBanner session={session} />
     {myResets.length > 0 && (
       <div role="alert" className="notice notice-error">

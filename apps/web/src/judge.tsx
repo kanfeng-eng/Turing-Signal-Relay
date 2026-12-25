@@ -10,6 +10,7 @@ import { Button, Empty, ErrorNotice, Heading, Icon, Panel, Pending, Status } fro
 import { cancelPlan, describeBeijing, fromBeijingInput, newRequestKey, savePlan, scheduleRows, teamRows, toBeijingInput } from './judge-api'
 import type { JudgeTeam, Plan, ScheduleItem } from './judge-api'
 import { JudgeServerStatusPanel } from './judge-server-status'
+import { JudgeFinalsPanel } from './judge-finals'
 import { JudgeFinalEntryPanel } from './judge-final-entry'
 import { JudgeDossiersPanel } from './judge-dossiers'
 import { JudgeMessagesPanel } from './judge-messages'
@@ -93,6 +94,7 @@ export function JudgePage({session}:{session:Session}) {
       detail="正式排期使用北京时间；提交前核对参赛版本和时段。"
       right={
         <div className="inline-actions">
+          <a href="#judge-finals-panel" className="button button-secondary"><Icon name="trophy"/>总决赛封版与热修</a>
           <a href="#judge-messages-panel" className="button button-secondary"><Icon name="radio"/>裁判来信</a>
           <a href="#judge-survey-panel" className="button button-secondary"><Icon name="file"/>协作调研</a>
           <a href="#judge-dossiers-panel" className="button button-secondary"><Icon name="file"/>查看结赛登记</a>
@@ -101,6 +103,7 @@ export function JudgePage({session}:{session:Session}) {
       }
     />
     <JudgeServerStatusPanel session={session}/>
+    <JudgeFinalsPanel session={session}/>
     <JudgeMessagesPanel session={session}/>
     <JudgeFinalEntryPanel session={session}/>
     <JudgeSurveyPanel session={session}/>

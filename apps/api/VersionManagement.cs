@@ -7,7 +7,7 @@ using TuringSignalRelay.Evaluation;
 namespace TuringSignalRelay.Platform;
 
 public sealed record VersionChange(int Status, string? Message = null);
-public sealed class VersionManagement(ContestDb db, UserManager<ContestUser> users, FinalEntryService finalEntry)
+public sealed class VersionManagement(ContestDb db, UserManager<ContestUser> users, FinalEntryService finalEntry, FinalsPortalService finalsPortal)
 {
     public async Task<VersionChange> ChangeLegacyAsync(ClaimsPrincipal principal,string id,bool hide,CancellationToken ct)
     {
@@ -47,7 +47,9 @@ public sealed class VersionManagement(ContestDb db, UserManager<ContestUser> use
         if (archive)
         {
             if (finalEntry.IsLockedSubmission(account.TeamId, id))
-                return new(409, "该版本已被锁定为本队最终参赛版本，请先更换最终参赛版本后再归档。");
+                return new(409, "该版本已被锁定为本队初赛最终参赛版本，请先更换后再归档。");
+            if (finalsPortal.IsProtectedSubmission(account.TeamId, id))
+                return new(409, "该版本已被锁定为总决赛参赛基线或中场热修记录，受系统保护不可归档。");
             var now = DateTime.UtcNow;
             if (version.Status is "queued" or "compiling" ||
                 await db.Matches.AnyAsync(x =>
