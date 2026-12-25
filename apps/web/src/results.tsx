@@ -106,7 +106,10 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
   if (detail.isPending) return <>{back}<Pending>正在读取比赛详情…</Pending></>
   if (detail.isError) return <>{back}<ErrorNotice error={detail.error} retry={() => void detail.refetch()}/></>
   const {match, totals, decision, winnerTeam, bestGame, frontlineCaptures, conditions, mysteryCommentary} = detail.data
-  const isMysteryPlayerView = match.kind === 'mystery-box' && !session.isJudge
+  const isMysteryMatch = match.kind === 'mystery-box'
+  const isMysteryPlayerView = isMysteryMatch && !session.isJudge
+  const isSelfTest = match.kind === 'self-test' && match.teamAId.length > 0 && match.teamAId === match.teamBId && session.teamId === match.teamAId
+  const canFull3d = match.status === 'completed' && !isMysteryMatch && (session.isJudge || isSelfTest)
   const tieDetail = decision === 'best-game-score' && bestGame
     ? `单局最高 ${formatScore(bestGame[0])} : ${formatScore(bestGame[1])}`
     : decision === 'frontline-captures' && frontlineCaptures
@@ -143,35 +146,39 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
         {decidingRound && <> · 决胜局 {decidingRound.redSeat} 方进攻、{decidingRound.blueSeat} 方防守</>}</p>
       {usesRandomPracticeSeed && <p>原版本重赛会保留双方的 AI 版本，但会重新抽取种子。种子会改变电报出现的位置；比较分差时，请先核对种子和每局阵营。</p>}
     </section>}
-    {isMysteryPlayerView ? (
+    {isMysteryMatch ? (
       <Panel
         title="加密短波战报"
-        caption="信号盲盒仅公布胜负、频段稀有度、4 维定性体检与 6 段短波战报；不留存回放与随机种子，且不可复测。"
+        caption="信号盲盒仅留存胜负、频段稀有度、4 维定性体检与 6 段短波战报；采用回放阅后即焚机制，不保存 2D/3D 回放文件。"
         action={<Link to="/playground" className="button button-secondary">返回信号盲盒</Link>}
       >
         {mysteryCommentary && mysteryCommentary.beats.length > 0 ? (
-          <div style={{ display: 'grid', gap: 14 }}>
+          <div className="mystery-report-stack">
             {mysteryCommentary.metrics.length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+              <div className="mystery-metrics-grid">
                 {mysteryCommentary.metrics.map(mt => (
-                  <div key={mt.key} style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'rgba(255,255,255,0.75)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 680 }}>
+                  <div key={mt.key} className="mystery-metric-card">
+                    <div className="mystery-metric-head">
                       <span>{mt.label}</span>
-                      <span style={{ color: 'var(--primary-dark)' }}>{mt.levelLabel}</span>
+                      <span className="mystery-metric-level">{mt.levelLabel}</span>
                     </div>
-                    <div className="muted" style={{ fontSize: '0.78rem', marginTop: 3 }}>{mt.hint}</div>
+                    <div className="muted mystery-metric-hint">{mt.hint}</div>
                   </div>
                 ))}
               </div>
             )}
-            <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 10 }}>
+            <ol className="mystery-beats-list">
               {mysteryCommentary.beats.map(b => (
                 <li key={b.phase}><strong>{b.label}：</strong>{b.text}</li>
               ))}
             </ol>
           </div>
         ) : (
-          <Empty title="正在等待短波战报">对局结算完成后，此处将显示 4 维体检与 6 段盲盒短波战报。</Empty>
+          <Empty title={session.isJudge ? '信号盲盒零回放归档' : '正在等待短波战报'}>
+            {session.isJudge
+              ? '本场为信号盲盒对局，回放文件已按隐私规则阅后即焚，上方已展示裁判可见的双方总分与结算结果。'
+              : '对局结算完成后，此处将显示 4 维体检与 6 段盲盒短波战报。'}
+          </Empty>
         )}
       </Panel>
     ) : !round ? <Panel title="单局记录"><Empty title="暂无单局记录">未完成或处理失败的比赛不会显示回放或下载。</Empty></Panel> : <>
@@ -184,7 +191,7 @@ export function ResultsPage({ id, game, from, select, session }: { id: string; g
         </span>
       </div>
       <div className="result-grid" key={id + ':' + round.game + ':' + round.ownSide}>
-        <Viewer matchId={id} round={round} session={session} canPublic3d={match.kind === 'official'}/>
+        <Viewer matchId={id} round={round} session={session} canFull3d={canFull3d} canPublic3d={match.kind === 'official'}/>
         <div className="result-aside">
           <Panel title={gameLabel(round.game) + ' · 阵营与比分'}>
             <div className="round-scores">

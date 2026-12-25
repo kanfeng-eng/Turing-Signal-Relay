@@ -53,11 +53,19 @@ type ChannelMode = 'featured' | 'latest' | 'own'
 type ViewMode = '2d' | '3d'
 
 const SPEEDS = [1, 2, 4, 8, 12, 16] as const
+const SPEEDS_3D = [0.5, 1, 1.5, 2, 3] as const
+const TV_CAMERA_PRESETS = [
+  { id: 'corridor', label: '双河走廊' },
+  { id: 'center', label: '中央前线' },
+  { id: 'west', label: '西翼' },
+  { id: 'east', label: '东翼' },
+  { id: 'board', label: '全盘' },
+] as const
 const CANVAS_SIZE = 672
 const MAP_PAD = 24
 const CELL_SIZE = 6.5
 const SECTORS_X = 'ABCDEFGHIJKL'
-const TERRAIN_PALETTE = ['#141c2f', '#22304d', '#174870', '#2b2d4e', '#353147', '#1e2842']
+const TERRAIN_PALETTE = ['#15202b', '#334454', '#164e63', '#24313f', '#3b332b', '#1e2c3a']
 
 function fmtClock(tick: number): string {
   const seconds = Math.floor(Math.max(0, tick) / 10)
@@ -224,7 +232,10 @@ export function PreliminaryLiveTv({
   const [frameIdx, setFrameIdx] = useState(0)
   const [switchCountdown, setSwitchCountdown] = useState<number | null>(null)
   const [stage3d, setStage3d] = useState<'loading' | 'loaded' | 'failed'>('loading')
-  const [tick3d, setTick3d] = useState<{ tick: number; duration: number; playing: boolean } | null>(null)
+  const [tick3d, setTick3d] = useState<{ tick: number; duration: number; playing: boolean; redHalf: number | null; blueHalf: number | null } | null>(null)
+  const [speed3d, setSpeed3d] = useState<number>(1.5)
+  const [pureStage3d, setPureStage3d] = useState<boolean>(true)
+  const [preset3d, setPreset3d] = useState<string>('corridor')
   const [attempt3d, setAttempt3d] = useState(0)
   const [tabVisible, setTabVisible] = useState(() => (typeof document === 'undefined' ? true : !document.hidden))
 
@@ -364,13 +375,35 @@ export function PreliminaryLiveTv({
     }
   }, [collapsed, viewMode, replayData, frameIdx, lastFrameIdx, switchCountdown, locked])
 
+  const send3dCommand = useCallback((payload: Record<string, unknown>) => {
+    iframeRef.current?.contentWindow?.postMessage({ type: 'tsr-observer-command', ...payload }, window.location.origin)
+  }, [])
+
   // Listen to 3D observer iframe messages
   useEffect(() => {
     if (collapsed || viewMode !== '3d' || !activeMatch) return
     const onMessage = (event: MessageEvent<unknown>) => {
       if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return
       if (!event.data || typeof event.data !== 'object') return
-      const msg = event.data as { type?: unknown; state?: unknown; tick?: unknown; durationTicks?: unknown; playing?: unknown }
+      const msg = event.data as {
+        type?: unknown
+        state?: unknown
+        tick?: unknown
+        durationTicks?: unknown
+        playing?: unknown
+        info?: unknown
+      }
+      if (msg.type === 'tsr-observer-radar' && Array.isArray(msg.info) && msg.info.length >= 4) {
+        const info = msg.info as number[]
+        setTick3d(prev => ({
+          tick: typeof msg.tick === 'number' ? msg.tick : (prev?.tick ?? 0),
+          duration: typeof msg.durationTicks === 'number' && msg.durationTicks > 0 ? msg.durationTicks : (prev?.duration ?? 9000),
+          playing: prev?.playing ?? true,
+          redHalf: Number.isFinite(info[2]) ? info[2]! : (prev?.redHalf ?? null),
+          blueHalf: Number.isFinite(info[3]) ? info[3]! : (prev?.blueHalf ?? null),
+        }))
+        return
+      }
       if (msg.type !== 'tsr-observer') return
       if (msg.state === 'error') {
         setStage3d('failed')
@@ -381,9 +414,21 @@ export function PreliminaryLiveTv({
         const t = typeof msg.tick === 'number' ? msg.tick : 0
         const d = typeof msg.durationTicks === 'number' ? msg.durationTicks : 0
         const p = Boolean(msg.playing)
-        setTick3d({ tick: t, duration: d, playing: p })
-        if (msg.state === 'loaded' && !p) {
-          iframeRef.current?.contentWindow?.postMessage({ type: 'tsr-observer-command', command: 'play' }, location.origin)
+        setTick3d(prev => ({
+          tick: t,
+          duration: d || (prev?.duration ?? 9000),
+          playing: p,
+          redHalf: prev?.redHalf ?? null,
+          blueHalf: prev?.blueHalf ?? null,
+        }))
+        if (msg.state === 'loaded') {
+          if (!session.isJudge) {
+            send3dCommand({ command: 'camera', preset: 'corridor' })
+          }
+          send3dCommand({ command: 'speed', value: speed3d })
+          if (!p) {
+            send3dCommand({ command: 'play' })
+          }
         }
         if (d > 0 && t >= d - 10 && !p && !locked) {
           setSwitchCountdown(curr => (curr === null ? 5 : curr))
@@ -392,13 +437,13 @@ export function PreliminaryLiveTv({
     }
     const timeout = window.setTimeout(() => {
       setStage3d(s => (s === 'loading' ? 'failed' : s))
-    }, 35_000)
+    }, 45_000)
     window.addEventListener('message', onMessage)
     return () => {
       window.clearTimeout(timeout)
       window.removeEventListener('message', onMessage)
     }
-  }, [collapsed, viewMode, activeMatch, locked, attempt3d])
+  }, [collapsed, viewMode, activeMatch, locked, attempt3d, session.isJudge, send3dCommand, speed3d])
 
   const advanceToNext = useCallback(() => {
     if (!activeMatch) return
@@ -456,14 +501,19 @@ export function PreliminaryLiveTv({
 
   const currentFrame = replayData?.frames[Math.min(frameIdx, lastFrameIdx)]
   const isFinished2d = Boolean(viewMode === '2d' && replayData && frameIdx >= lastFrameIdx && lastFrameIdx > 0)
-  const showFinalScore = !spoilerFree || isFinished2d
+  const isFinished3d = Boolean(viewMode === '3d' && tick3d && tick3d.duration > 0 && tick3d.tick >= tick3d.duration - 10 && !tick3d.playing)
+  const showFinalScore = !spoilerFree || isFinished2d || isFinished3d
 
   const liveRedScore = viewMode === '2d' && currentFrame
     ? currentFrame.scores[0]
-    : showFinalScore ? (gameMeta?.redScoreHalfPoints ?? null) : null
+    : viewMode === '3d' && tick3d?.redHalf !== null && tick3d?.redHalf !== undefined
+      ? tick3d.redHalf
+      : showFinalScore ? (gameMeta?.redScoreHalfPoints ?? null) : null
   const liveBlueScore = viewMode === '2d' && currentFrame
     ? currentFrame.scores[1]
-    : showFinalScore ? (gameMeta?.blueScoreHalfPoints ?? null) : null
+    : viewMode === '3d' && tick3d?.blueHalf !== null && tick3d?.blueHalf !== undefined
+      ? tick3d.blueHalf
+      : showFinalScore ? (gameMeta?.blueScoreHalfPoints ?? null) : null
 
   const scoreDiff = (liveRedScore !== null && liveBlueScore !== null) ? (liveRedScore - liveBlueScore) / 2 : 0
   const redMomentumPct = Math.max(12, Math.min(88, 50 + 38 * Math.tanh(scoreDiff / 70)))
@@ -565,9 +615,11 @@ export function PreliminaryLiveTv({
             </div>
           </div>
 
-          {/* Live Evaluation / Momentum Bar */}
+          {/* Live Evaluation / Momentum Bar (CSP-clean SVG, zero inline style) */}
           <div className="tv-momentum" title="实时得分势能条（红方 vs 蓝方）">
-            <div className="tv-momentum-red" style={{ width: `${redMomentumPct}%` }} />
+            <svg className="tv-momentum-svg" viewBox="0 0 1000 7" preserveAspectRatio="none" aria-hidden="true">
+              <rect className="tv-momentum-red-svg" x="0" y="0" width={Math.round(redMomentumPct * 10)} height="7" />
+            </svg>
             <div className="tv-momentum-mid" aria-hidden="true" />
           </div>
 
@@ -641,9 +693,12 @@ export function PreliminaryLiveTv({
                         allow="fullscreen 'self'"
                         allowFullScreen
                         src={'/observer/index.html?' + new URLSearchParams({
-                          view: 'public',
+                          view: session.isJudge ? 'full' : 'public',
                           match: activeMatch.id,
                           game: String(game),
+                          stage: '1',
+                          quality: 'finals',
+                          ...(session.isJudge ? { director: '1' } : {}),
                           autoplay: '1',
                         }).toString()}
                       />
@@ -660,7 +715,7 @@ export function PreliminaryLiveTv({
 
               {/* Playback Control Strip */}
               <div className="tv-controls">
-                {viewMode === '2d' && (
+                {viewMode === '2d' ? (
                   <>
                     <Button
                       variant="primary"
@@ -703,6 +758,84 @@ export function PreliminaryLiveTv({
                     >
                       轨迹
                     </button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="primary"
+                      disabled={stage3d !== 'loaded'}
+                      onClick={() => {
+                        const isPlaying = tick3d?.playing ?? false
+                        if (!isPlaying && tick3d && tick3d.duration > 0 && tick3d.tick >= tick3d.duration - 10) {
+                          send3dCommand({ command: 'seek-play', tick: 0 })
+                          setSwitchCountdown(null)
+                        } else {
+                          send3dCommand({ command: isPlaying ? 'pause' : 'play' })
+                        }
+                        setTick3d(prev => prev ? { ...prev, playing: !isPlaying } : prev)
+                      }}
+                    >
+                      {tick3d?.playing ? '暂停' : '播放'}
+                    </Button>
+                    <input
+                      type="range"
+                      className="tv-scrubber"
+                      min={0}
+                      max={Math.max(10, totalTick)}
+                      step={10}
+                      value={Math.min(activeTick, Math.max(10, totalTick))}
+                      disabled={stage3d !== 'loaded'}
+                      aria-label="3D 实况进度条"
+                      onChange={e => {
+                        const nextTick = Number(e.currentTarget.value)
+                        setSwitchCountdown(null)
+                        setTick3d(prev => prev ? { ...prev, tick: nextTick } : prev)
+                        send3dCommand({ command: 'seek', tick: nextTick, play: tick3d?.playing ?? true })
+                      }}
+                    />
+                    <label className="tv-speed-pick">
+                      倍速
+                      <select
+                        value={speed3d}
+                        disabled={stage3d !== 'loaded'}
+                        onChange={e => {
+                          const v = Number(e.currentTarget.value)
+                          setSpeed3d(v)
+                          send3dCommand({ command: 'speed', value: v })
+                        }}
+                      >
+                        {SPEEDS_3D.map(s => <option key={s} value={s}>{s}×</option>)}
+                      </select>
+                    </label>
+                    <div className="tv-3d-presets" role="group" aria-label="3D 镜头快切">
+                      {TV_CAMERA_PRESETS.map(p => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={'tv-mini-btn ' + (preset3d === p.id ? 'is-active' : '')}
+                          disabled={stage3d !== 'loaded'}
+                          onClick={() => {
+                            setPreset3d(p.id)
+                            if (session.isJudge) send3dCommand({ command: 'director', enabled: false })
+                            send3dCommand({ command: 'camera', preset: p.id })
+                          }}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className={'tv-mini-btn ' + (!pureStage3d ? 'is-active' : '')}
+                        disabled={stage3d !== 'loaded'}
+                        onClick={() => {
+                          const next = !pureStage3d
+                          setPureStage3d(next)
+                          send3dCommand({ command: 'stage', enabled: next })
+                        }}
+                      >
+                        {pureStage3d ? '详单' : '纯净'}
+                      </button>
+                    </div>
                   </>
                 )}
                 <button

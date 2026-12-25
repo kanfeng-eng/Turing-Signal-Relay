@@ -11,10 +11,15 @@
   let autoPlayed = false;
   const view = params.get('view');
   const ownOnly = view === 'own';
-  const simple = ownOnly || view === 'public';
+  let simple = ownOnly || view === 'public';
   const game = params.get('game') || '1';
-  let stage = params.get('stage') === '1';
-  if (stage) shell.dataset.stage = '1';
+  const urlBorderless = params.get('stage') === '1';
+  let stage = urlBorderless;
+  let standaloneStage = false;
+  if (urlBorderless) {
+    shell.dataset.stage = '1';
+    shell.dataset.chromeless = '1';
+  }
   let instance = null;
   let ready = false;
   let readyData = null;
@@ -29,8 +34,13 @@
   const status = document.getElementById('mode-state');
   const sessionClock = document.getElementById('session-clock');
   const sessionProgress = document.getElementById('session-progress');
+  const sessionSeek = document.getElementById('session-seek');
+  const footPlay = document.getElementById('foot-play');
+  const footSpeed = document.getElementById('foot-speed');
+  const stageToggle = document.getElementById('stage-toggle');
+  const camButtons = Array.from(document.querySelectorAll('.cam-preset'));
   const scopeLabel = document.getElementById('scope-label');
-  scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : simple ? '公共精简' : match ? '完整回放' : '演示') : '回放';
+  scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : simple ? '公开实况' : match ? '完整全视角' : '演示') : '回放';
   const quality = document.getElementById('quality');
   const director = document.getElementById('director');
   const fallback = document.getElementById('fallback');
@@ -38,11 +48,23 @@
   let finals = params.get('quality') === 'finals' || (stage && params.get('quality') !== 'ordinary');
   let directing = !simple && (params.get('director') === '1' || (stage && params.get('director') !== '0'));
   let lost = false, snapshot = null, controlsReady = false;
+  let isPlayingNow = false;
+  const speedSteps = [1, 1.5, 2, 3, 0.5];
+  let speedIdx = 0;
 
   function applyStageMode() {
-    shell.dataset.stage = stage ? '1' : '0';
+    const useStageInUnity = stage || standaloneStage;
+    if (urlBorderless) {
+      shell.dataset.stage = stage ? '1' : '0';
+    } else {
+      shell.dataset.standaloneStage = standaloneStage ? '1' : '0';
+      if (stageToggle) {
+        stageToggle.setAttribute('aria-pressed', String(standaloneStage));
+        stageToggle.textContent = standaloneStage ? '详单面板' : '纯净沙盘';
+      }
+    }
     if (instance) {
-      instance.SendMessage('ObserverRoot', 'PresentationCommand', stage ? 'stage-on' : 'stage-off');
+      instance.SendMessage('ObserverRoot', 'PresentationCommand', useStageInUnity ? 'stage-on' : 'stage-off');
       requestCanvasSize();
     }
   }
@@ -51,23 +73,82 @@
     const high = button === quality;
     const on = high ? finals : directing;
     button.setAttribute('aria-pressed', String(on));
-    button.textContent = high ? (on ? '决赛演播' : '普通浏览') : (on ? '导播开' : '导播关');
-    instance.SendMessage('ObserverRoot', 'PresentationCommand',
-      high ? (on ? 'finals' : 'ordinary') : (on ? 'director-on' : 'director-off'));
+    button.textContent = high ? (on ? '4K 超采' : '标准画质') : (on ? 'AI 导播 · 开' : 'AI 导播 · 关');
+    if (instance) {
+      instance.SendMessage('ObserverRoot', 'PresentationCommand',
+        high ? (on ? 'finals' : 'ordinary') : (on ? 'director-on' : 'director-off'));
+    }
     if (high) requestCanvasSize();
   }
+
   function enableControls() {
     if (!ready || !instance || controlsReady || lost) return;
     controlsReady = true;
     quality.disabled = false;
     director.disabled = simple;
-    if (simple) director.title = '精简数据仅提供全景和手动操作';
-    if (stage) applyStageMode();
+    if (stageToggle) stageToggle.disabled = false;
+    if (footPlay) footPlay.disabled = false;
+    if (footSpeed) footSpeed.disabled = false;
+    if (sessionSeek) sessionSeek.disabled = false;
+    for (const btn of camButtons) btn.disabled = false;
+    if (simple) director.title = '精简视图仅提供全景和手动机位';
+    if (stage || standaloneStage) applyStageMode();
     applyMode(quality);
     if (!simple) applyMode(director);
   }
+
   quality.addEventListener('click', () => { finals = !finals; applyMode(quality); });
   director.addEventListener('click', () => { directing = !directing; applyMode(director); });
+  if (stageToggle) {
+    stageToggle.addEventListener('click', () => {
+      standaloneStage = !standaloneStage;
+      if (standaloneStage && !finals) {
+        finals = true;
+        applyMode(quality);
+      }
+      applyStageMode();
+    });
+  }
+  for (const btn of camButtons) {
+    btn.addEventListener('click', () => {
+      const preset = btn.getAttribute('data-preset');
+      if (!instance || !preset) return;
+      if (!simple && directing) {
+        directing = false;
+        applyMode(director);
+      }
+      instance.SendMessage('ObserverRoot', 'PresentationCommand', 'camera-preset:' + preset);
+    });
+  }
+  if (footPlay) {
+    footPlay.addEventListener('click', () => {
+      if (!instance) return;
+      autoPlayed = true;
+      const curTick = Number(shell.dataset.tick || '0');
+      const maxTick = Number(shell.dataset.durationTicks || '9000');
+      if (!isPlayingNow && maxTick > 0 && curTick >= maxTick) {
+        instance.SendMessage('ObserverRoot', 'ReplayCommand', 'seek-play:0');
+      } else {
+        instance.SendMessage('ObserverRoot', 'ReplayCommand', isPlayingNow ? 'pause' : 'play');
+      }
+    });
+  }
+  if (footSpeed) {
+    footSpeed.addEventListener('click', () => {
+      if (!instance) return;
+      speedIdx = (speedIdx + 1) % speedSteps.length;
+      const val = speedSteps[speedIdx];
+      footSpeed.textContent = val + '×';
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', 'speed:' + val);
+    });
+  }
+  if (sessionSeek) {
+    sessionSeek.addEventListener('input', () => {
+      if (!instance) return;
+      const target = Math.max(0, Math.round(Number(sessionSeek.value)));
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', (isPlayingNow ? 'seek-play:' : 'seek:') + target);
+    });
+  }
 
   function drawRadar() {
     if (!snapshot || radar.hidden) return;
@@ -82,7 +163,7 @@
       ctx.beginPath(); ctx.moveTo(x + w*unit*i/8,y); ctx.lineTo(x + w*unit*i/8,y+h*unit);
       ctx.moveTo(x,y + h*unit*i/8); ctx.lineTo(x+w*unit,y+h*unit*i/8); ctx.stroke();
     }
-    ctx.textAlign='center'; ctx.fillStyle=stage ? '#2a251d' : '#e6dfd3';
+    ctx.textAlign='center'; ctx.fillStyle=(stage || standaloneStage) ? '#2a251d' : '#e6dfd3';
     ctx.font = 'bold ' + Math.max(12,unit*3.4) + 'px sans-serif';
     ctx.fillText('2D 战术快照 · ' + clock(snapshot.tick) + '    红 ' + red/2 + '   蓝 ' + blue/2,
       radar.width/2, y-unit*4, radar.width-12);
@@ -100,6 +181,7 @@
     event.preventDefault();
     lost = true;
     quality.disabled = director.disabled = true;
+    if (stageToggle) stageToggle.disabled = true;
     loading.hidden = false; progress.hidden = true;
     loading.querySelector('strong').textContent = '3D 图形上下文已丢失';
     label.textContent = snapshot ? '可查看丢失前最后一帧的可见单位与比分。' : '尚无可用的比赛快照。';
@@ -293,14 +375,22 @@
 
   function showPlayback(data) {
     loading.hidden = true;
+    isPlayingNow = Boolean(data.playing);
+    if (footPlay) footPlay.textContent = isPlayingNow ? '暂停' : '播放';
     shell.dataset.tick = String(data.tick);
     shell.dataset.durationTicks = String(data.durationTicks);
     shell.dataset.frames = String(data.frames);
     shell.dataset.playing = String(data.playing);
     if (Number.isFinite(data.tick) && Number.isFinite(data.durationTicks)) {
       sessionClock.textContent = clock(data.tick) + ' / ' + clock(data.durationTicks);
-      sessionProgress.max = Math.max(1, data.durationTicks);
-      sessionProgress.value = Math.max(0, data.tick);
+      const maxDur = Math.max(1, data.durationTicks);
+      const curVal = Math.max(0, data.tick);
+      sessionProgress.max = maxDur;
+      sessionProgress.value = curVal;
+      if (sessionSeek) {
+        sessionSeek.max = String(maxDur);
+        sessionSeek.value = String(curVal);
+      }
     }
     notify(data.state, data);
   }
@@ -321,7 +411,9 @@
         shell.dataset.zoom = String(info[11]);
         shell.dataset.pitch = String(info[14]);
         shell.dataset.shot = String(info[15]);
-        shell.dataset.stage = String(info[16]);
+        if (urlBorderless || !standaloneStage) {
+          shell.dataset.stage = String(info[16]);
+        }
         shell.dataset.speed = String(info[17]);
       }
       quality.title = ['原生分辨率','降低渲染比例','关闭柔和投影','简化模型'][info[7]];
@@ -350,7 +442,7 @@
     else if (data.state === 'loaded' || data.state === 'playback') {
       showPlayback(data);
       if (data.state === 'loaded') {
-        if (stage) applyStageMode();
+        if (stage || standaloneStage) applyStageMode();
         if (!simple && directing) applyMode(director);
         flushPendingCommands();
       }
@@ -373,15 +465,29 @@
     dispatchCommand(data);
   });
 
+  async function fetchReplayWithFallback(matchId) {
+    const base = '/api/matches/' + encodeURIComponent(matchId);
+    const primary = view === 'public' ? '/public-replay/' + game : ownOnly ? '/view-replay/' + game : '/artifacts/replay-' + game;
+    const opts = { credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' } };
+    let res = await fetch(base + primary, opts);
+    if (res.status === 404 && !simple) {
+      const fallbackRes = await fetch(base + '/public-replay/' + game, opts);
+      if (fallbackRes.ok) {
+        simple = true;
+        directing = false;
+        return fallbackRes;
+      }
+    }
+    return res;
+  }
+
   async function start() {
     if (view !== null && !simple && view !== 'full') throw new Error('不支持此回放视角。');
     if (game !== '1' && game !== '2' && game !== '3') throw new Error('局次必须为 1、2 或攻防决胜 3。');
     if (match !== null) {
       if (!match || match.length > 160 || /[\x00-\x1f/\\]/.test(match)) throw new Error('比赛编号无效。');
       label.textContent = '正在读取第 ' + game + ' 局比赛回放…';
-      const endpoint = view === 'public' ? '/public-replay/' + game : ownOnly ? '/view-replay/' + game : '/artifacts/replay-' + game;
-      const response = await fetch('/api/matches/' + encodeURIComponent(match) + endpoint,
-        { credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' } });
+      const response = await fetchReplayWithFallback(match);
       if (response.status === 401) throw new Error('登录已过期，请重新登录后打开回放。');
       if (response.status === 403) throw new Error('当前账号没有观看这场比赛的权限。');
       if (response.status === 404) throw new Error('回放尚未生成，或当前账号无权查看该比赛。');
