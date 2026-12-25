@@ -4,39 +4,99 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="same-origin">
-  <title>电波接力 · 回放监控台</title>
-  <link rel="stylesheet" href="monitor-20261219.css">
-  <script src="monitor-20261219.js" defer></script>
+  <title>电波接力 · 独立大屏观战台</title>
+  <link rel="stylesheet" href="monitor-20261219.css?v=20261225c">
+  <script src="monitor-20261219.js?v=20261225c" defer></script>
 </head>
 <body>
-  <main id="observer-shell" data-state="loading" data-fullscreen="off" tabindex="-1" aria-label="电波接力回放监控台">
+  <main id="observer-shell" data-state="loading" data-fullscreen="off" data-standalone-stage="1" tabindex="-1" aria-label="电波接力独立大屏观战台">
     <header class="monitor-head">
-      <div class="monitor-channel"><span class="channel-mark" aria-hidden="true"></span>
-        <div><span class="monitor-caption">电波接力 · 回放监控台</span><h1>3D 战场</h1></div>
-      </div>
-      <div class="monitor-meta">
+      <div class="monitor-channel">
+        <span class="channel-mark" aria-hidden="true"></span>
+        <div>
+          <span class="monitor-caption">Turing Signal Relay · 1:35 微缩沙盘</span>
+          <h1>独立大屏观战台</h1>
+        </div>
         <span id="scope-label" class="monitor-tag">回放</span>
         <span id="mode-state" class="state-tag" role="status">正在加载</span>
       </div>
-      <button id="fullscreen" type="button" aria-pressed="false">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg>
-        <span id="fullscreen-label">全屏</span><kbd class="escape-key" aria-hidden="true">Esc</kbd>
-      </button>
+
+      <div class="monitor-scoreboard" aria-label="实时比分">
+        <div class="score-pill is-red">
+          <span class="score-dot" aria-hidden="true"></span>
+          <span class="score-side-name">红方</span>
+          <strong id="live-red-score">0</strong>
+        </div>
+        <span class="score-vs">:</span>
+        <div class="score-pill is-blue">
+          <strong id="live-blue-score">0</strong>
+          <span class="score-side-name">蓝方</span>
+          <span class="score-sq" aria-hidden="true"></span>
+        </div>
+        <span id="lens-readout" class="lens-tag">双河走廊 · 2.05× · 47°</span>
+      </div>
+
+      <div class="tools">
+        <button id="stage-toggle" type="button" aria-pressed="true" disabled title="切换纯净 1:35 微缩沙盘与原版分账侧栏">纯净沙盘</button>
+        <button id="quality" type="button" aria-pressed="true" disabled>4K 超采</button>
+        <button id="director" type="button" aria-pressed="false" disabled>AI 导播</button>
+        <button id="fullscreen" type="button" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg>
+          <span id="fullscreen-label">全屏</span><kbd class="escape-key" aria-hidden="true">Esc</kbd>
+        </button>
+      </div>
     </header>
+
     <div class="monitor-feed">
       <canvas id="unity-canvas" width="1280" height="800" tabindex="0" aria-label="3D 战场与记分、战术小地图、事件和播放控制。"></canvas>
+      <canvas id="radar" hidden role="img" aria-label="最后可见的战术分布快照"></canvas>
       <section id="loading" role="status" aria-live="polite">
-        <strong>正在建立回放画面</strong>
+        <strong>正在建立 1:35 微缩电波沙盘</strong>
         <p id="loading-message">正在准备比赛回放…</p>
         <progress id="loading-progress" max="1" value="0" aria-label="回放加载进度"></progress>
-        <p id="loading-help">首次打开需下载 3D 场景，请稍候。</p>
+        <p id="loading-help">首次打开需下载 3D 微缩场景，请稍候。</p>
+        <button id="fallback" type="button" hidden>切换 2D 战术雷达</button>
       </section>
     </div>
+
     <footer class="monitor-foot">
-      <span class="monitor-foot-label">回放进度</span>
-      <progress id="session-progress" max="1" value="0" aria-label="回放进度"></progress>
-      <output id="session-clock" for="session-progress" aria-label="回放时间" aria-live="off">--:-- / --:--</output>
-      <span class="exit-hint">按 Esc 退出</span>
+      <div class="foot-transport">
+        <button id="foot-play" type="button" class="foot-primary-btn" disabled>▶ 播放</button>
+        <div class="foot-track">
+          <progress id="session-progress" max="1" value="0" aria-label="回放进度" hidden></progress>
+          <input id="session-seek" type="range" min="0" max="9000" step="10" value="0" disabled aria-label="拖动跳转回放进度">
+        </div>
+        <output id="session-clock" for="session-seek" aria-label="回放时间" aria-live="off">--:-- / --:--</output>
+        <div class="speed-pills" role="group" aria-label="播放倍速">
+          <button type="button" class="speed-pill" data-speed="0.5" disabled>0.5×</button>
+          <button type="button" class="speed-pill is-active" data-speed="1" disabled>1×</button>
+          <button type="button" class="speed-pill" data-speed="1.5" disabled>1.5×</button>
+          <button type="button" class="speed-pill" data-speed="2" disabled>2×</button>
+          <button type="button" class="speed-pill" data-speed="3" disabled>3×</button>
+        </div>
+      </div>
+
+      <div class="foot-cameras">
+        <div class="cam-presets" role="group" aria-label="战术机位快切">
+          <span class="foot-group-label">机位</span>
+          <button type="button" class="cam-preset is-active" data-preset="corridor" disabled>双河走廊</button>
+          <button type="button" class="cam-preset" data-preset="center" disabled>中央前线</button>
+          <button type="button" class="cam-preset" data-preset="west" disabled>西翼前线</button>
+          <button type="button" class="cam-preset" data-preset="east" disabled>东翼前线</button>
+          <button type="button" class="cam-preset" data-preset="red-hq" disabled>红方主营</button>
+          <button type="button" class="cam-preset" data-preset="blue-hq" disabled>蓝方主营</button>
+          <button type="button" class="cam-preset" data-preset="board" disabled>全盘 1×</button>
+        </div>
+        <div class="chapter-presets" role="group" aria-label="关键节点快跳">
+          <span class="foot-group-label">节点</span>
+          <button type="button" class="chapter-pill" data-tick="0" disabled>开局</button>
+          <button type="button" class="chapter-pill" data-tick="1800" disabled>首波前线</button>
+          <button type="button" class="chapter-pill" data-tick="3600" disabled>06:00 雷暴</button>
+          <button type="button" class="chapter-pill" data-tick="4800" disabled>08:00 强干扰</button>
+          <button type="button" class="chapter-pill" data-tick="8100" disabled>终局冲刺</button>
+        </div>
+        <span class="exit-hint">按 Esc 退出全屏</span>
+      </div>
     </footer>
   </main>
 </body>

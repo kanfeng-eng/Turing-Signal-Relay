@@ -25,18 +25,18 @@
     },
     {
       "path": "index.html",
-      "bytes": 3840,
-      "sha256": "61d059c8c97571adf58d4bc48892aa09aa095d3e397ef73f62f49320034e1ca0"
+      "bytes": 5994,
+      "sha256": "4529725f89f38ee4d4ae7b0dfe03a00efb8a4dd35925c0c8a587d36a711f6bf5"
     },
     {
       "path": "monitor-20261219.css",
-      "bytes": 6645,
-      "sha256": "4dbdf4b9f397c8bc4c4944e863b463f71c5625a587f6d6ca5912a7614754a682"
+      "bytes": 9409,
+      "sha256": "74b58e33bf437ddfd9696eec2cd6605be3d2ac317f2caf390deb9ce36ddd00a3"
     },
     {
       "path": "monitor-20261219.js",
-      "bytes": 23176,
-      "sha256": "d7efd3862bf6324eacf586bf2d58d9cf7f87dc73c615aaae55dd377780866394"
+      "bytes": 25826,
+      "sha256": "55c025aca04216402b5116118c23f39d35db8b9b73a14dc36b9b8a60536f4ade"
     },
     {
       "path": "observer-config.json",

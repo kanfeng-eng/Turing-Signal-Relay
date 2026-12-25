@@ -15,17 +15,23 @@
   const game = params.get('game') || '1';
   const urlBorderless = params.get('stage') === '1';
   let stage = urlBorderless;
-  let standaloneStage = false;
+  // Standalone full-screen tab defaults directly to our upgraded 1:35 Pure Diorama unless ?classic=1
+  let standaloneStage = !urlBorderless && params.get('classic') !== '1';
   if (urlBorderless) {
     shell.dataset.stage = '1';
     shell.dataset.chromeless = '1';
+  } else {
+    shell.dataset.standaloneStage = standaloneStage ? '1' : '0';
   }
+
   let instance = null;
   let ready = false;
   let readyData = null;
   let replay = null;
   let sent = false;
   const pendingCommands = [];
+
+  const SHOT_NAMES = ['全局巡航', '河道架桥', '电波组网', '前线争夺', '双翼推进', '报文得分', '电磁压制', '物资投送', '总枢纽冲刺', '终场定格'];
 
   const full = document.getElementById('fullscreen');
   const fullLabel = document.getElementById('fullscreen-label');
@@ -36,21 +42,40 @@
   const sessionProgress = document.getElementById('session-progress');
   const sessionSeek = document.getElementById('session-seek');
   const footPlay = document.getElementById('foot-play');
-  const footSpeed = document.getElementById('foot-speed');
   const stageToggle = document.getElementById('stage-toggle');
+  const liveRedScore = document.getElementById('live-red-score');
+  const liveBlueScore = document.getElementById('live-blue-score');
+  const lensReadout = document.getElementById('lens-readout');
   const camButtons = Array.from(document.querySelectorAll('.cam-preset'));
+  const speedButtons = Array.from(document.querySelectorAll('.speed-pill'));
+  const chapterButtons = Array.from(document.querySelectorAll('.chapter-pill'));
   const scopeLabel = document.getElementById('scope-label');
   scopeLabel.textContent = /^[123]$/.test(game) ? '第 ' + game + ' 局 · ' + (ownOnly ? '本方视图' : simple ? '公开实况' : match ? '完整全视角' : '演示') : '回放';
   const quality = document.getElementById('quality');
   const director = document.getElementById('director');
   const fallback = document.getElementById('fallback');
   const radar = document.getElementById('radar');
-  let finals = params.get('quality') === 'finals' || (stage && params.get('quality') !== 'ordinary');
-  let directing = !simple && (params.get('director') === '1' || (stage && params.get('director') !== '0'));
+  let finals = params.get('quality') === 'finals' || ((stage || standaloneStage) && params.get('quality') !== 'ordinary');
+  let directing = !simple && (params.get('director') === '1' || ((stage || standaloneStage) && params.get('director') !== '0'));
   let lost = false, snapshot = null, controlsReady = false;
   let isPlayingNow = false;
-  const speedSteps = [1, 1.5, 2, 3, 0.5];
-  let speedIdx = 0;
+  let activePreset = 'corridor';
+  let currentSpeed = 1;
+
+  function syncSpeedHighlight(val) {
+    currentSpeed = val;
+    for (const btn of speedButtons) {
+      const sp = Number(btn.getAttribute('data-speed'));
+      btn.classList.toggle('is-active', Math.abs(sp - val) < 0.05);
+    }
+  }
+
+  function syncPresetHighlight(preset) {
+    activePreset = preset;
+    for (const btn of camButtons) {
+      btn.classList.toggle('is-active', !directing && btn.getAttribute('data-preset') === preset);
+    }
+  }
 
   function applyStageMode() {
     const useStageInUnity = stage || standaloneStage;
@@ -60,7 +85,7 @@
       shell.dataset.standaloneStage = standaloneStage ? '1' : '0';
       if (stageToggle) {
         stageToggle.setAttribute('aria-pressed', String(standaloneStage));
-        stageToggle.textContent = standaloneStage ? '详单面板' : '纯净沙盘';
+        stageToggle.textContent = standaloneStage ? '纯净沙盘 · 开' : '原版详单面板';
       }
     }
     if (instance) {
@@ -78,6 +103,7 @@
       instance.SendMessage('ObserverRoot', 'PresentationCommand',
         high ? (on ? 'finals' : 'ordinary') : (on ? 'director-on' : 'director-off'));
     }
+    if (!high) syncPresetHighlight(activePreset);
     if (high) requestCanvasSize();
   }
 
@@ -88,11 +114,12 @@
     director.disabled = simple;
     if (stageToggle) stageToggle.disabled = false;
     if (footPlay) footPlay.disabled = false;
-    if (footSpeed) footSpeed.disabled = false;
     if (sessionSeek) sessionSeek.disabled = false;
     for (const btn of camButtons) btn.disabled = false;
+    for (const btn of speedButtons) btn.disabled = false;
+    for (const btn of chapterButtons) btn.disabled = false;
     if (simple) director.title = '精简视图仅提供全景和手动机位';
-    if (stage || standaloneStage) applyStageMode();
+    applyStageMode();
     applyMode(quality);
     if (!simple) applyMode(director);
   }
@@ -117,7 +144,25 @@
         directing = false;
         applyMode(director);
       }
+      syncPresetHighlight(preset);
       instance.SendMessage('ObserverRoot', 'PresentationCommand', 'camera-preset:' + preset);
+    });
+  }
+  for (const btn of speedButtons) {
+    btn.addEventListener('click', () => {
+      const val = Number(btn.getAttribute('data-speed'));
+      if (!instance || !Number.isFinite(val)) return;
+      syncSpeedHighlight(val);
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', 'speed:' + val);
+    });
+  }
+  for (const btn of chapterButtons) {
+    btn.addEventListener('click', () => {
+      const target = Number(btn.getAttribute('data-tick'));
+      if (!instance || !Number.isFinite(target)) return;
+      const maxDur = Number(shell.dataset.durationTicks || '9000');
+      const clamped = Math.max(0, Math.min(maxDur, target));
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', (isPlayingNow ? 'seek-play:' : 'seek:') + clamped);
     });
   }
   if (footPlay) {
@@ -131,15 +176,6 @@
       } else {
         instance.SendMessage('ObserverRoot', 'ReplayCommand', isPlayingNow ? 'pause' : 'play');
       }
-    });
-  }
-  if (footSpeed) {
-    footSpeed.addEventListener('click', () => {
-      if (!instance) return;
-      speedIdx = (speedIdx + 1) % speedSteps.length;
-      const val = speedSteps[speedIdx];
-      footSpeed.textContent = val + '×';
-      instance.SendMessage('ObserverRoot', 'ReplayCommand', 'speed:' + val);
     });
   }
   if (sessionSeek) {
@@ -316,6 +352,7 @@
       return true;
     }
     if (data.command === 'speed' && Number.isFinite(data.value) && data.value >= 0.25 && data.value <= 4) {
+      syncSpeedHighlight(Number(data.value));
       instance.SendMessage('ObserverRoot', 'ReplayCommand', 'speed:' + Number(data.value));
       return true;
     }
@@ -340,6 +377,7 @@
     }
     if (data.command === 'camera') {
       if (typeof data.preset === 'string' && /^[a-z-]+$/.test(data.preset)) {
+        syncPresetHighlight(data.preset);
         instance.SendMessage('ObserverRoot', 'PresentationCommand', 'camera-preset:' + data.preset);
         return true;
       }
@@ -376,7 +414,7 @@
   function showPlayback(data) {
     loading.hidden = true;
     isPlayingNow = Boolean(data.playing);
-    if (footPlay) footPlay.textContent = isPlayingNow ? '暂停' : '播放';
+    if (footPlay) footPlay.textContent = isPlayingNow ? '⏸ 暂停' : '▶ 播放';
     shell.dataset.tick = String(data.tick);
     shell.dataset.durationTicks = String(data.durationTicks);
     shell.dataset.frames = String(data.frames);
@@ -402,6 +440,8 @@
       if (match && shell.dataset.frames !== String(data.frames)) return;
       const [info,...units] = data.message.split('|').map(row => row.split(',').map(Number));
       snapshot = { tick:data.tick, info, units };
+      if (liveRedScore && Number.isFinite(info[2])) liveRedScore.textContent = String(info[2] / 2);
+      if (liveBlueScore && Number.isFinite(info[3])) liveBlueScore.textContent = String(info[3] / 2);
       shell.dataset.viewport = info.slice(4,7).join('x');
       shell.dataset.tier = String(info[7]);
       shell.dataset.finals = String(info[8]);
@@ -415,6 +455,12 @@
           shell.dataset.stage = String(info[16]);
         }
         shell.dataset.speed = String(info[17]);
+        if (lensReadout) {
+          const zStr = (info[11] / 100).toFixed(2) + '×';
+          const pStr = Math.round(info[14] / 10) + '°';
+          const sName = info[10] === 1 ? ('AI 导播：' + (SHOT_NAMES[info[15]] || '巡航')) : '手动机位';
+          lensReadout.textContent = sName + ' · ' + zStr + ' · ' + pStr;
+        }
       }
       quality.title = ['原生分辨率','降低渲染比例','关闭柔和投影','简化模型'][info[7]];
       if (embedded) {
@@ -442,8 +488,11 @@
     else if (data.state === 'loaded' || data.state === 'playback') {
       showPlayback(data);
       if (data.state === 'loaded') {
-        if (stage || standaloneStage) applyStageMode();
+        applyStageMode();
         if (!simple && directing) applyMode(director);
+        else if (standaloneStage && instance) {
+          instance.SendMessage('ObserverRoot', 'PresentationCommand', 'camera-preset:corridor');
+        }
         flushPendingCommands();
       }
       if (autoplay && !autoPlayed && instance && data.state === 'loaded' && !data.playing) {
@@ -519,9 +568,12 @@
     requestCanvasSize();
     loadReplay();
     if (!match && ready) {
-      showPlayback({ ...readyData, state: 'loaded' });
+      showPlayback({ ...dataSafe(readyData), state: 'loaded' });
       flushPendingCommands();
     }
+  }
+  function dataSafe(d) {
+    return d || { tick: 0, durationTicks: 300, frames: 301, playing: false };
   }
   window.addEventListener('unhandledrejection', event => fail('3D 回放运行失败：' + String(event.reason?.message || event.reason)));
   start().catch(error => fail(error.message));
