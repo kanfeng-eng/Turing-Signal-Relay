@@ -33,8 +33,86 @@ namespace TuringSignalRelay
         private Vector2 pan;
         public int Selected = -1;
         public bool Follow, FollowEvents;
+        public bool StageMode { get; private set; }
         internal readonly DirectorController Director = new DirectorController();
         internal ObserverQuality Quality => world3D.Quality;
+
+        public void SetStageMode(bool enabled)
+        {
+            if (StageMode == enabled) return;
+            StageMode = enabled;
+            Director.StageMode = enabled;
+            if (world3D != null)
+            {
+                world3D.SetStageMode(enabled);
+                if (enabled)
+                {
+                    Quality.Select(true);
+                    Director.Enable(true);
+                }
+            }
+            drawnFrame = null;
+            labelFrame = null;
+        }
+
+        public bool ApplyCameraPreset(string preset, float holdSeconds = 10f)
+        {
+            if (Mini || world3D == null) return false;
+            float targetZoom;
+            Vector2 targetTile;
+            switch ((preset ?? "").Trim().ToLowerInvariant())
+            {
+                case "corridor": targetZoom = 2.05f; targetTile = new Vector2(48f, 48f); break;
+                case "center": targetZoom = 3.15f; targetTile = new Vector2(48f, 48f); break;
+                case "west": targetZoom = 2.85f; targetTile = new Vector2(37.5f, 48f); break;
+                case "east": targetZoom = 2.85f; targetTile = new Vector2(58.5f, 48f); break;
+                case "red-hq": targetZoom = 3.05f; targetTile = new Vector2(9.5f, 9.5f); break;
+                case "blue-hq": targetZoom = 3.05f; targetTile = new Vector2(86.5f, 86.5f); break;
+                case "hub": targetZoom = 3.20f; targetTile = new Vector2(48f, 48f); break;
+                case "board": targetZoom = 1.00f; targetTile = new Vector2(48f, 48f); break;
+                default: return false;
+            }
+            return ApplyCameraView(targetZoom, targetTile.x, targetTile.y, holdSeconds);
+        }
+
+        private void SyncSourceIfNeeded()
+        {
+            if (controller == null || controller.Playback.Frames.Count == 0 || sourceVersion == controller.SourceVersion)
+                return;
+            foreach (var pair in units)
+                Release(pair.Value.gameObject);
+            units.Clear();
+            foreach (var line in links)
+                Release(line.gameObject);
+            links.Clear();
+            Selected = -1;
+            FollowEvents = false;
+            eventTick = -1;
+            pulseTick = -1;
+            ResetView();
+            drawnFrame = null;
+            sourceVersion = controller.SourceVersion;
+        }
+
+        public bool ApplyCameraView(float targetZoom, float tileX, float tileY, float holdSeconds = 8f)
+        {
+            if (Mini || world3D == null || !float.IsFinite(targetZoom + tileX + tileY + holdSeconds)) return false;
+            SyncSourceIfNeeded();
+            Follow = FollowEvents = false;
+            Director.HoldManual(Time.realtimeSinceStartup, holdSeconds);
+            zoom = Mathf.Clamp(targetZoom, .5f, 4f);
+            world3D.SyncRotation(zoom);
+            Vector2 center = world3D.BoardCenter;
+            if (center == Vector2.zero && controller != null && controller.Playback.Frames.Count > 0)
+            {
+                var f = controller.Frame;
+                bool duel = f.rulesVersion != null && f.rulesVersion.Contains(RelayDuelDefinition.FeatureSet);
+                center = ObserverValley.FrameArea(f.width, f.height, f.terrain, duel).center;
+            }
+            pan = new Vector2(Mathf.Clamp(tileX, 0f, 96f), Mathf.Clamp(tileY, 0f, 96f)) - center;
+            drawnFrame = null;
+            return true;
+        }
 
         internal void SelectQuality(bool finals)
         {
@@ -109,22 +187,7 @@ namespace TuringSignalRelay
         {
             if (controller == null || controller.Playback.Frames.Count == 0)
                 return;
-            if (sourceVersion != controller.SourceVersion)
-            {
-                foreach (var pair in units)
-                    Release(pair.Value.gameObject);
-                units.Clear();
-                foreach (var line in links)
-                    Release(line.gameObject);
-                links.Clear();
-                Selected = -1;
-                FollowEvents = false;
-                eventTick = -1;
-                pulseTick = -1;
-                ResetView();
-                drawnFrame = null;
-                sourceVersion = controller.SourceVersion;
-            }
+            SyncSourceIfNeeded();
             var frame = controller.Frame;
             float baseScale = Math.Min(viewport.rect.width / frame.width, viewport.rect.height / frame.height);
             if (baseScale <= 0) return;
@@ -159,11 +222,13 @@ namespace TuringSignalRelay
                 int seek = controller.Playback.SeekVersion;
                 Director.Sample(frame, controller.Side, sourceVersion, seek, now, playing, MotionEnabled,
                     Follow || FollowEvents, ref zoom, ref pan);
+                // Strictly update dynamic zoom rotation first so FocusOffset, DrawField, and Project share identical matrices.
+                bool rotationChanged = world3D.SyncRotation(zoom);
 #if UNITY_WEBGL && !UNITY_EDITOR
                 sceneChanged |= Quality.Measure(Time.unscaledDeltaTime, playing && Application.isFocused);
 #endif
                 bool viewportChanged = world3D.SetViewport(viewport.rect.size, pixels);
-                sceneChanged |= world3D.UsingField != Diorama || (Diorama && (drawnMotion != MotionEnabled ||
+                sceneChanged |= rotationChanged || world3D.UsingField != Diorama || (Diorama && (drawnMotion != MotionEnabled ||
                     drawnPlaying != playing || drawnSeek != seek || drawnZoom != zoom));
                 if (sceneChanged)
                 {
@@ -282,12 +347,32 @@ namespace TuringSignalRelay
                 view.sizeDelta = Vector2.one * (Mini ? 5 : Math.Max(18, (world3D != null ? world3D.ProjectedUnitScale : scale) * 2.7f));
                 view.GetComponent<Image>().color = world3D != null ? Color.clear : entity.side < 0 ? new Color(.7f, .72f, .65f) : entity.side == 0 ? new Color(.88f, .4f, .35f) : new Color(.36f, .7f, .91f);
                 var labelText = view.GetComponentInChildren<Text>();
-                labelText.enabled = Labels && !Mini && (world3D == null || zoom >= 1.8f || entity.id == Selected || entity.zoneWidth > 0);
-                if (labelText.enabled) labelText.color = Diorama && world3D != null ? new Color32(42, 37, 29, 255) : Color.white;
-                if (labelText.enabled && (sceneLabelsChanged || !ReferenceEquals(labelFrame, frame)))
-                    labelText.text = (entity.side < 0 ? "" : entity.side == 0 ? "红·" : "蓝·") +
-                    (string.IsNullOrEmpty(entity.shortLabel) ? KindLabels[entity.kind] : entity.shortLabel) +
-                    (entity.suppressed ? " [受压制]" : "");
+                if (StageMode && world3D != null)
+                {
+                    string stageStatus = StageStatusCaption(entity);
+                    bool showStageLabel = Labels && !Mini && (entity.id == Selected ||
+                        (entity.zoneWidth > 0 && zoom >= 1.6f) ||
+                        (stageStatus != null && zoom >= 2.4f));
+                    labelText.enabled = showStageLabel;
+                    if (showStageLabel)
+                    {
+                        labelText.color = new Color32(36, 31, 24, 255);
+                        string prefix = entity.side < 0 ? "" : entity.side == 0 ? "红·" : "蓝·";
+                        string body = stageStatus != null ? stageStatus :
+                            (string.IsNullOrEmpty(entity.shortLabel) ? KindLabels[entity.kind] : entity.shortLabel);
+                        string desired = prefix + body;
+                        if (labelText.text != desired) labelText.text = desired;
+                    }
+                }
+                else
+                {
+                    labelText.enabled = Labels && !Mini && (world3D == null || zoom >= 1.8f || entity.id == Selected || entity.zoneWidth > 0);
+                    if (labelText.enabled) labelText.color = Diorama && world3D != null ? new Color32(42, 37, 29, 255) : Color.white;
+                    if (labelText.enabled && (sceneLabelsChanged || !ReferenceEquals(labelFrame, frame)))
+                        labelText.text = (entity.side < 0 ? "" : entity.side == 0 ? "红·" : "蓝·") +
+                        (string.IsNullOrEmpty(entity.shortLabel) ? KindLabels[entity.kind] : entity.shortLabel) +
+                        (entity.suppressed ? " [受压制]" : "");
+                }
             }
             labelFrame = frame;
             labelSelection = Selected;
@@ -472,6 +557,46 @@ namespace TuringSignalRelay
                     }
                 }
         }
+        private static string StageStatusCaption(ObserverEntity e)
+        {
+            // Strictly drawn from the 721-glyph static subset of RelayObserverSC.ttf (zero missing WebGL glyphs).
+            if (e.suppressed) return "[受压制]";
+            if (e.kind > 2) return null;
+            if (e.activity == "decode") return "正在译电";
+            if (e.activity == "buildBridge") return "正在建桥";
+            if (e.activity == "setupStation") return "正在架台";
+            if (e.activity == "buildRelay") return "正在建中继";
+            if (e.activity == "deliverMaterials") return "向枢纽交付器材";
+            return null;
+        }
+
+        internal string BuildRadarPayload(ObserverFrame frame, int perspectiveSide, System.Text.StringBuilder sb)
+        {
+            var image = world3D != null ? world3D.Image : null;
+            int rtW = image != null ? image.width : 0;
+            int rtH = image != null ? image.height : 0;
+            int aa = image != null ? image.antiAliasing : 1;
+            int pitch10 = world3D != null ? Mathf.RoundToInt(world3D.CurrentPitch * 10f) : 550;
+            int speed100 = controller != null ? Mathf.RoundToInt(controller.Playback.Speed * 100f) : 100;
+            sb.Clear().Append(frame.width).Append(',').Append(frame.height).Append(',')
+                .Append(frame.scoreHalfPoints[0]).Append(',').Append(frame.scoreHalfPoints[1]).Append(',')
+                .Append(rtW).Append(',').Append(rtH).Append(',').Append(aa)
+                .Append(',').Append(world3D != null ? Quality.Step : 0).Append(',').Append(world3D != null && Quality.Finals ? 1 : 0)
+                .Append(',').Append(world3D != null && world3D.UsingField && world3D.Field.Low ? 1 : 0).Append(',').Append(Director.Enabled ? 1 : 0)
+                .Append(',').Append(Mathf.RoundToInt(zoom * 100f))
+                .Append(',').Append(Mathf.RoundToInt(pan.x * 100f))
+                .Append(',').Append(Mathf.RoundToInt(pan.y * 100f))
+                .Append(',').Append(pitch10)
+                .Append(',').Append((int)Director.Current)
+                .Append(',').Append(StageMode ? 1 : 0)
+                .Append(',').Append(speed100);
+            foreach (var e in frame.entities)
+                if (e.kind < 3 && frame.Visible(e, perspectiveSide))
+                    sb.Append('|').Append(e.side).Append(',').Append(e.kind).Append(',')
+                        .Append(Mathf.RoundToInt((e.x + .5f) * 100)).Append(',').Append(Mathf.RoundToInt((e.y + .5f) * 100));
+            return sb.ToString();
+        }
+
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Local display fallback only. Never include hidden units, network addresses, or future data.
         [System.Runtime.InteropServices.DllImport("__Internal")]
@@ -485,17 +610,8 @@ namespace TuringSignalRelay
             radarNext = now + .25f;
             radarSide = controller.Side;
             radarSource = sourceVersion;
-            var image = world3D.Image;
-            radar.Clear().Append(frame.width).Append(',').Append(frame.height).Append(',')
-                .Append(frame.scoreHalfPoints[0]).Append(',').Append(frame.scoreHalfPoints[1]).Append(',')
-                .Append(image.width).Append(',').Append(image.height).Append(',').Append(image.antiAliasing)
-                .Append(',').Append(Quality.Step).Append(',').Append(Quality.Finals ? 1 : 0)
-                .Append(',').Append(world3D.UsingField && world3D.Field.Low ? 1 : 0).Append(',').Append(Director.Enabled ? 1 : 0);
-            foreach (var e in frame.entities)
-                if (e.kind < 3 && frame.Visible(e, radarSide))
-                    radar.Append('|').Append(e.side).Append(',').Append(e.kind).Append(',')
-                        .Append(Mathf.RoundToInt((e.x + .5f) * 100)).Append(',').Append(Mathf.RoundToInt((e.y + .5f) * 100));
-            RelayObserverMessage("radar", frame.tick, frame.durationTicks, controller.Playback.Frames.Count, 0, radar.ToString());
+            RelayObserverMessage("radar", frame.tick, frame.durationTicks, controller.Playback.Frames.Count, 0,
+                BuildRadarPayload(frame, radarSide, radar));
         }
 #endif
         private void OnDestroy()

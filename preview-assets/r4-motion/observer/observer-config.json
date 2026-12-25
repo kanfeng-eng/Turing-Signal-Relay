@@ -1,8 +1,8 @@
 {
-    "loaderUrl": "Build/9575f400860e1ab74d4fbf2bd5f54f58.loader.js",
-    "dataUrl": "Build/7b592bad88cd660ca9da116861e0b14c.data.gz",
+    "loaderUrl": "Build/ce0a801841dfe9afd26ccc8dc06954c0.loader.js",
+    "dataUrl": "Build/0bc82feca33b2e253df1232215e8cb44.data.gz",
     "frameworkUrl": "Build/72407abd2d258d3766d46980a9037189.framework.js.gz",
-    "codeUrl": "Build/6e7cf9b196571bb67592d36551533404.wasm.gz",
+    "codeUrl": "Build/9ab5de021365bf4a08c53cdd876c8057.wasm.gz",
     "streamingAssetsUrl": "StreamingAssets",
     "companyName": "Turing Signal Relay",
     "productName": "电波接力",

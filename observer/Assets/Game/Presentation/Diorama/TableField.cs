@@ -31,7 +31,8 @@ namespace TuringSignalRelay
         {
             public readonly Signalman[] rigs=new Signalman[2];
             public int role,side,at=-1;
-            public float distance,heading;
+            public bool stageStyle;
+            public float distance,heading,displayYaw;
             public Vector3 from,position,trail,action,prior;
             public float fromHeading;
             public Signalman.Footfall left,right;
@@ -39,34 +40,83 @@ namespace TuringSignalRelay
             public void Hide() { foreach(var rig in rigs) if(rig!=null) rig.Root.gameObject.SetActive(false); active=false; }
         }
 
+        struct ZoneState
+        {
+            public float progress;
+            public int side;
+            public bool captured;
+            public float interruptedAt;
+        }
+
+        struct InstalledFacility
+        {
+            public int id,side;
+            public float x,y;
+            public string activity;
+            public bool constructing;
+        }
+
         public readonly Transform Root;
-        readonly Material paint,shadow,wire;
-        readonly Batch terrain,works,contact,detail,feet,groundShade;
+        readonly Material paint,shadow,wire,zonePaint;
+        readonly Batch terrain,works,contact,detail,feet,groundShade,zoneOverlay;
         internal readonly TableScenery scenery=new TableScenery();
         readonly List<Actor> pool=new List<Actor>();
         readonly Dictionary<int,Actor> actors=new Dictionary<int,Actor>();
         readonly List<int> retired=new List<int>();
         readonly Dictionary<int,ObserverEntity> visible=new Dictionary<int,ObserverEntity>();
         readonly Dictionary<int,Vector3> positions=new Dictionary<int,Vector3>();
-        readonly List<ObserverEntity> installed=new List<ObserverEntity>();
+        readonly Dictionary<int,Vector3> wireNodes=new Dictionary<int,Vector3>();
+        readonly Dictionary<int,int> carrierSlots=new Dictionary<int,int>();
+        readonly Dictionary<int,ZoneState> zoneStates=new Dictionary<int,ZoneState>();
+        readonly List<InstalledFacility> installed=new List<InstalledFacility>();
         public readonly FieldSignals signals;
         int source=-1,side=-2,seek=-1;
         ObserverFrame previous;
         Rect bounds;
         float received;
+        float stormWeight,interfWeight;
+        public bool StageMode {get;private set;}
+        public float StormWeight=>stormWeight;
+        public float InterfWeight=>interfWeight;
+        public Mesh ZoneOverlayMesh=>zoneOverlay.mesh;
         public bool Low {get;private set;}
         public float FigureScale {get;private set;}
         public float FacilityScale {get;private set;}
         public float AccentScale {get;private set;}
         float baseRadius;
         readonly MaterialPropertyBlock facilityOptions=new MaterialPropertyBlock();
+
+        public void SetStageMode(bool enabled)
+        {
+            if(StageMode==enabled) return;
+            StageMode=enabled;
+            FacilityScale=-1;
+            stormWeight=interfWeight=0;
+            paint.SetFloat("_StormWeight",0);
+            paint.SetFloat("_InterfWeight",0);
+            zoneOverlay.renderer.enabled=enabled;
+            Invalidate();
+        }
+
         void ScaleForView(float zoom)
         {
-            float far=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,2.8f,zoom));
-            FigureScale=1.05f+.55f*far;
-            float facilityScale=1+.28f*far;
-            AccentScale=1+.30f*far;
-            baseRadius=Mathf.Lerp(.574f,1.033f,far)*AccentScale;
+            float facilityScale;
+            if(StageMode)
+            {
+                float far=1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1f,2.25f,zoom));
+                FigureScale=Mathf.Lerp(1.48f,2.10f,far);
+                facilityScale=Mathf.Lerp(1.0f,1.24f,far);
+                AccentScale=Mathf.Lerp(1.0f,1.24f,far);
+                baseRadius=Mathf.Lerp(.574f,.86f,far)*AccentScale;
+            }
+            else
+            {
+                float far=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,2.8f,zoom));
+                FigureScale=1.05f+.55f*far;
+                facilityScale=1+.28f*far;
+                AccentScale=1+.30f*far;
+                baseRadius=Mathf.Lerp(.574f,1.033f,far)*AccentScale;
+            }
             if(FacilityScale==facilityScale) return;
             FacilityScale=facilityScale;
             // Non-facility meshes can alias missing TEXCOORD1 to UV0. Never displace them.
@@ -79,8 +129,10 @@ namespace TuringSignalRelay
         public int Allocated=>pool.Count;
         public int Decks {get;private set;}
         public int Stakes {get;private set;}
+        public int ConstructingBridges {get;private set;}
         public bool Visible(int id)=>visible.ContainsKey(id);
         public Vector3 Position(ObserverEntity e)=>positions.TryGetValue(e.id,out var p)?p:At(e);
+        public Vector3 WireAnchor(int id)=>wireNodes.TryGetValue(id,out var p)?p:positions.TryGetValue(id,out var q)?q+Vector3.up*2.53f:Vector3.zero;
         public Signalman Figure(int id)=>actors[id].rigs[Low?1:0];
         public bool Lean=>Application.platform==RuntimePlatform.WebGLPlayer;
         ObserverQuality quality;
@@ -109,7 +161,11 @@ namespace TuringSignalRelay
             paint.SetFloat("_RiverPulse",-1);
             shadow=new Material(Resources.Load<Shader>("Relay3D_Diorama/Contact"));
             wire=new Material(Resources.Load<Shader>("Relay3D_Diorama/Wire"));
+            var zoneShader=Resources.Load<Shader>("Relay3D_Diorama/ZoneOverlay");
+            zonePaint=new Material(zoneShader!=null?zoneShader:Shader.Find("Sprites/Default"));
             terrain=new Batch(Root,"Inlaid table",paint);
+            zoneOverlay=new Batch(Root,"Frontline zone overlay",zonePaint);
+            zoneOverlay.renderer.enabled=false;
             groundShade=new Batch(Root,"Soft ground impressions",shadow);
             works=new Batch(Root,"Visible fieldworks",paint);
             contact=new Batch(Root,"Foundations",shadow);
@@ -152,6 +208,9 @@ namespace TuringSignalRelay
         {
             previous=null;
             signals.Reset();
+            zoneStates.Clear();
+            zoneOverlay.data.Clear();
+            zoneOverlay.Flush();
             foreach(var a in actors.Values) a.Hide();
             actors.Clear();
             installed.Clear();
@@ -161,9 +220,9 @@ namespace TuringSignalRelay
         {
             Actor a=null;
             foreach(var item in pool)
-                if(!item.active && item.role==e.kind && item.side==e.side) {a=item; break;}
-            if(a==null) {a=new Actor{role=e.kind,side=e.side};pool.Add(a);}
-            a.active=true; a.walking=false; a.heading=e.side==1?211:31; a.at=-1; a.distance=0;
+                if(!item.active && item.role==e.kind && item.side==e.side && item.stageStyle==StageMode) {a=item; break;}
+            if(a==null) {a=new Actor{role=e.kind,side=e.side,stageStyle=StageMode};pool.Add(a);}
+            a.active=true; a.walking=false; a.heading=e.side==1?211:31; a.displayYaw=a.heading; a.at=-1; a.distance=0;
             a.from=a.position=At(e);
             a.left=a.right=default;
             a.fromHeading=a.heading; a.trail=a.action=a.prior=Vector3.zero;
@@ -247,7 +306,7 @@ namespace TuringSignalRelay
             var rig=a.rigs[index];
             if(rig==null)
             {
-                rig=a.rigs[index]=new Signalman(Root,paint,Low,e.kind,e.side,true);
+                rig=a.rigs[index]=new Signalman(Root,paint,Low,e.kind,e.side,true,StageMode);
             }
             rig.Root.localScale=Vector3.one*FigureScale;
             if(!rig.Root.gameObject.activeSelf) rig.Root.gameObject.SetActive(true);
@@ -329,6 +388,7 @@ namespace TuringSignalRelay
             }
             else p+=delta*fraction;
             a.position=p;
+            a.displayYaw=yaw;
             p.y=DeckHeight(f,p);
             positions[e.id]=p;
             rig.Sample(ticks,p,yaw,travel/1.05f,moving,weights.y>0?.5f:-1,weights.z,motion,weights.y,weights.x,1.05f/FigureScale,left,right,f);
@@ -350,7 +410,25 @@ namespace TuringSignalRelay
                 detail.data.Rod(basePoint,basePoint+Vector3.up*.036f,r,rim,edges,2);
                 detail.data.Rod(basePoint+Vector3.up*.038f,basePoint+Vector3.up*.052f,r*.88f,team,edges,6);
             }
-            if(e.kind==0) detail.data.Oval(Root.InverseTransformPoint(rig.Tip),Vector3.one*.052f,C(0xfff6d4),5,2,6);
+            Vector3 tipLocal=Vector3.zero;
+            if(e.kind==0)
+            {
+                tipLocal=Root.InverseTransformPoint(rig.Tip);
+                detail.data.Oval(tipLocal,Vector3.one*.052f,C(0xfff6d4),5,2,6);
+                if(StageMode)
+                {
+                    wireNodes[e.id]=tipLocal;
+                    bool hasStation=e.activity=="setupStation" || e.activity=="decode" ||
+                        (e.label!=null && e.label.Contains("台站已架设"));
+                    if(hasStation)
+                        FieldRadioStation(detail.data,p,yaw,e.suppressed,e.activity=="decode",e.side,ticks,motion);
+                }
+            }
+            else if(StageMode && (e.kind==1 || e.kind==2))
+            {
+                int mats=ParseUnitMaterials(e.label);
+                if(mats>0) CarriedCrate(detail.data,p,yaw,FigureScale,e.kind,mats);
+            }
             a.trail=Vector3.zero;
             if(moving && replay!=null && replay.Playing)
             {
@@ -369,37 +447,53 @@ namespace TuringSignalRelay
             }
         }
 
+        bool IsBridgeConstructing(ObserverEntity bridge)
+        {
+            if(!StageMode || bridge.activity==null || !bridge.activity.StartsWith("BuiltBridge:unavailable",StringComparison.Ordinal))
+                return false;
+            foreach(var u in visible.Values)
+                if(u.kind==1 && u.activity=="buildBridge" && Mathf.Abs(u.x-bridge.x)<=1.6f && Mathf.Abs(u.y-bridge.y)<=1.6f)
+                    return true;
+            return false;
+        }
+
         void Structures(bool reset,bool duel)
         {
             int at=0;
             foreach(var e in visible.Values)
             {
                 if(e.kind!=4 || e.activity=="hub" || e.activity=="frontline") continue;
+                bool constructing=IsBridgeConstructing(e);
                 if(!reset && at<installed.Count)
                 {
                     var old=installed[at];
-                    reset=old.id!=e.id || old.activity!=e.activity || old.side!=e.side || old.x!=e.x || old.y!=e.y;
+                    reset=old.id!=e.id || old.activity!=e.activity || old.side!=e.side || old.x!=e.x || old.y!=e.y || old.constructing!=constructing;
                 }
                 else reset=true;
                 at++;
             }
             if(!reset && at==installed.Count) return;
             installed.Clear();works.data.Clear();contact.data.Clear();
-            Decks=Stakes=0;
+            Decks=Stakes=ConstructingBridges=0;
             foreach(var e in visible.Values)
             {
                 if(e.kind!=4 || e.activity=="hub" || e.activity=="frontline") continue;
+                bool constructing=IsBridgeConstructing(e);
                 bool duplicate=false;
                 foreach(var other in installed)
                     if(other.x==e.x && other.y==e.y && other.activity==e.activity) {duplicate=true;break;}
-                installed.Add(e);
+                installed.Add(new InstalledFacility{id=e.id,side=e.side,x=e.x,y=e.y,activity=e.activity,constructing=constructing});
                 if(duplicate) continue;
                 if(e.activity!=null && e.activity.StartsWith("BuiltBridge:",StringComparison.Ordinal))
-                { if(Open(e.activity)) Decks++; else Stakes++; }
+                {
+                    if(Open(e.activity)) Decks++;
+                    else { Stakes++; if(constructing) ConstructingBridges++; }
+                }
                 int start=works.data.VertexCount,shadeStart=contact.data.VertexCount;
-                Building(works.data,contact.data,e,duel,duel);
+                Building(works.data,contact.data,e,duel,duel,StageMode,constructing);
                 string kind=e.activity;
                 if(kind=="relay" || kind=="headquarters" || kind=="depot" || kind=="central-depot" ||
+                   (StageMode && (kind=="report" || kind=="airdrop")) ||
                    (Crossing(kind) && !kind.StartsWith("Ferry:",StringComparison.Ordinal)))
                 {
                     works.data.MarkFacility(start,At(e));
@@ -409,6 +503,36 @@ namespace TuringSignalRelay
             works.Flush();contact.Flush();
         }
 
+        void UpdateWeather(ObserverFrame f,bool continuous)
+        {
+            if(!StageMode)
+            {
+                if(stormWeight!=0 || interfWeight!=0)
+                {
+                    stormWeight=interfWeight=0;
+                    paint.SetFloat("_StormWeight",0);
+                    paint.SetFloat("_InterfWeight",0);
+                }
+                return;
+            }
+            bool storm=f.weather!=null && string.Equals(f.weather,"storm",StringComparison.OrdinalIgnoreCase);
+            bool interf=f.weather!=null && string.Equals(f.weather,"interference",StringComparison.OrdinalIgnoreCase);
+            float targetStorm=storm?1f:0f;
+            float targetInterf=interf?1f:0f;
+            if(!continuous)
+            {
+                stormWeight=targetStorm;
+                interfWeight=targetInterf;
+            }
+            else
+            {
+                stormWeight=Mathf.MoveTowards(stormWeight,targetStorm,.12f);
+                interfWeight=Mathf.MoveTowards(interfWeight,targetInterf,.15f);
+            }
+            paint.SetFloat("_StormWeight",stormWeight);
+            paint.SetFloat("_InterfWeight",interfWeight);
+        }
+
         public void Sample(ObserverFrame f,ObserverFrame next,int perspective,float fraction,int version,Rect area,float zoom,
             ObserverPlayback replay,bool motion,bool playing,bool live,bool hold,int seekVersion)
         {
@@ -416,22 +540,23 @@ namespace TuringSignalRelay
             bool reset=previous==null || source!=version || bounds!=area || side!=perspective;
             if(reset) Invalidate();
             bool jump=reset || seek!=seekVersion || previous.tick>f.tick;
-            if(jump) signals.Reset();
+            if(jump) { signals.Reset(); zoneStates.Clear(); }
             side=perspective;source=version;seek=seekVersion;bounds=area;
             bool rebuild=reset || previous.terrain!=f.terrain || previous.staticTerrainKnown!=f.staticTerrainKnown ||
                 (!f.staticTerrainKnown && side>=0 && previous.visibleToMask!=f.visibleToMask);
             if(rebuild)
             {
                 paint.SetFloat("_FullField",bounds.width*.5f+1.18f);
-                TableLandscape.Build(terrain.data,f,bounds,side,Lean);
+                TableLandscape.Build(terrain.data,f,bounds,side,Lean,StageMode);
                 scenery.Build(f,bounds,side,Lean,terrain.data,terrain.mesh,groundShade.mesh);
             }
             if(f!=previous) received=Time.realtimeSinceStartup;
             float ticks=f.tick+fraction;
             paint.SetFloat("_ReelTime",motion?ticks*.1f:0);
-            visible.Clear();positions.Clear();
+            UpdateWeather(f,playing && !jump && motion);
+            visible.Clear();positions.Clear();wireNodes.Clear();carrierSlots.Clear();
             foreach(var e in f.entities) if(f.Visible(e,side)) { visible.Add(e.id,e); positions.Add(e.id,At(e)); }
-            if(rebuild || f!=previous) scenery.Clearings(visible,terrain.mesh,groundShade.mesh);
+            if(rebuild || f!=previous) scenery.Clearings(visible,terrain.mesh,groundShade.mesh,StageMode);
             retired.Clear();
             foreach(var pair in actors)
                 if(!visible.TryGetValue(pair.Key,out var e) || e.kind!=pair.Value.role || e.side!=pair.Value.side)
@@ -441,7 +566,12 @@ namespace TuringSignalRelay
             Lod(quality.Low(zoom,Lean));
             Structures(reset,duel);
             detail.data.Clear();feet.data.Clear();
+            if(StageMode) zoneOverlay.data.Clear();
             Winner=Outcome(f);
+
+            // Sample articulated figures first so positions[id], displayYaw and Figure(id).Tip are exact on this sub-tick!
+            foreach(var e in visible.Values) if(e.kind<=2) Pose(e,f,next,replay,fraction,live,hold,motion,ticks);
+
             int hubs=0;
             Vector3 hub=Vector3.zero;
             foreach(var e in visible.Values)
@@ -449,17 +579,78 @@ namespace TuringSignalRelay
                 var p=At(e);
                 if(e.kind==3)
                 {
-                    detail.data.Box(p+V(0,.215f,0),V(.46f,.15f,.325f),C(0xf6d59e),0);
-                    detail.data.Box(p+V(0,.228f,0),V(.09f,.165f,.334f),Team(e.side),2);
+                    if(StageMode)
+                    {
+                        ParseMessageLabel(e.label,out int carrierId,out bool decoded);
+                        if(carrierId>=0)
+                        {
+                            if(actors.TryGetValue(carrierId,out var carrier) && positions.TryGetValue(carrierId,out var cPos))
+                            {
+                                carrierSlots.TryGetValue(carrierId,out int slot);
+                                carrierSlots[carrierId]=slot+1;
+                                CarriedDispatch(detail.data,cPos,carrier.displayYaw,FigureScale,e.side,e.shortLabel=="密报",decoded,slot,ticks,motion);
+                            }
+                        }
+                        else GroundDispatch(detail.data,e,p,ticks,motion);
+                    }
+                    else
+                    {
+                        detail.data.Box(p+V(0,.215f,0),V(.46f,.15f,.325f),C(0xf6d59e),0);
+                        detail.data.Box(p+V(0,.228f,0),V(.09f,.165f,.334f),Team(e.side),2);
+                    }
                 }
-                else if(e.activity=="frontline") Zone(detail.data,p,e.zoneWidth,e.zoneHeight,Progress(e),e.side,false);
+                else if(e.activity=="frontline")
+                {
+                    float prog=Progress(e);
+                    if(StageMode)
+                    {
+                        bool captured=e.side>=0 && e.label!=null && e.label.Contains("已夺取");
+                        bool contested=e.side<0 && e.label!=null && e.label.Contains("争夺中");
+                        bool ultimate=e.label!=null && e.label.Contains("奖励 120 分");
+                        if(!playing || jump)
+                        {
+                            zoneStates[e.id]=new ZoneState{progress=prog,side=e.side,captured=captured,interruptedAt=-100f};
+                        }
+                        else
+                        {
+                            zoneStates.TryGetValue(e.id,out var prev);
+                            float intr=prev.interruptedAt;
+                            if(f!=previous && prev.progress>=.15f && !prev.captured && !captured && (prog<prev.progress-.05f || e.side!=prev.side))
+                                intr=ticks;
+                            zoneStates[e.id]=new ZoneState{progress=prog,side=e.side,captured=captured,interruptedAt=intr};
+                        }
+                        float interruptPulse=playing && !jump && zoneStates.TryGetValue(e.id,out var st) && st.interruptedAt>0
+                            ?Mathf.Clamp01(1f-(ticks-st.interruptedAt)/6f):0f;
+                        StageZone(detail.data,zoneOverlay.data,p,e.zoneWidth,e.zoneHeight,prog,e.side,captured,contested,ultimate,interruptPulse,ticks,motion);
+                    }
+                    else Zone(detail.data,p,e.zoneWidth,e.zoneHeight,prog,e.side,false);
+                }
                 else if(e.activity=="hub") { hub+=p; hubs++; }
-                else if(e.activity=="relay") detail.data.Oval(p+Vector3.up*(2.65f*FacilityScale),Vector3.one*FacilityScale*((Low?.233f:.135f)+(motion?.02f*Mathf.Sin(ticks*.34f):0)),e.suppressed?Violet:Mint,6,3,6);
+                else if(e.activity=="relay")
+                {
+                    Vector3 beacon=p+Vector3.up*(2.65f*FacilityScale);
+                    detail.data.Oval(beacon,Vector3.one*FacilityScale*((Low?.233f:.135f)+(motion?.02f*Mathf.Sin(ticks*.34f):0)),e.suppressed?Violet:Mint,6,3,6);
+                    if(StageMode) wireNodes[e.id]=beacon;
+                }
+                else if(StageMode && e.activity=="headquarters")
+                {
+                    wireNodes[e.id]=p+Vector3.up*(HqDipoleApex*FacilityScale);
+                }
             }
             if(hubs>0)
             {
-                float progress=duel && f.hubProgressBySide!=null && f.hubProgressBySide.Length>0?Mathf.Clamp01(f.hubProgressBySide[0]):0;
-                Zone(detail.data,hub/hubs,2,2,Winner>=0?1:progress,Winner>=0?Winner:progress>0?0:-1,true);
+                Vector3 hubCenter=hub/hubs;
+                if(StageMode && !duel)
+                {
+                    float redHub=f.hubProgressBySide!=null && f.hubProgressBySide.Length>0?Mathf.Clamp01(f.hubProgressBySide[0]):0f;
+                    float blueHub=f.hubProgressBySide!=null && f.hubProgressBySide.Length>1?Mathf.Clamp01(f.hubProgressBySide[1]):0f;
+                    JointHub(detail.data,hubCenter,redHub,blueHub,f.tick>=5400,ticks,motion);
+                }
+                else
+                {
+                    float progress=duel && f.hubProgressBySide!=null && f.hubProgressBySide.Length>0?Mathf.Clamp01(f.hubProgressBySide[0]):0;
+                    Zone(detail.data,hubCenter,2,2,Winner>=0?1:progress,Winner>=0?Winner:progress>0?0:-1,true);
+                }
             }
             if(Winner>=0)
             {
@@ -471,12 +662,13 @@ namespace TuringSignalRelay
                     detail.data.Beam(mid-dir*bounds.width*.5f,mid+dir*bounds.width*.5f,.256f,.062f,glow,6);
                 }
             }
-            foreach(var e in visible.Values) if(e.kind<=2) Pose(e,f,next,replay,fraction,live,hold,motion,ticks);
-            signals.Draw(f,visible,positions,detail.data,ticks,motion,playing && !jump,Winner,side,AccentScale,FacilityScale);
+            signals.Draw(f,visible,positions,detail.data,ticks,motion,playing && !jump,Winner,side,AccentScale,FacilityScale,
+                StageMode?wireNodes:null,StageMode,interfWeight);
             if(playing && !jump && replay!=null)
                 foreach(var pair in actors)
                     if(pair.Value.trail!=Vector3.zero) signals.Trail(positions[pair.Key],pair.Value.trail);
             detail.Flush();feet.Flush();
+            if(StageMode) zoneOverlay.Flush();
             previous=f;
         }
 
@@ -488,8 +680,8 @@ namespace TuringSignalRelay
         {
             foreach(var a in pool) foreach(var rig in a.rigs) if(rig!=null) {Drop(rig.Skin);Drop(rig.Clip);}
             if(finals) paint.mainTexture.anisoLevel=normalAniso;
-            Drop(terrain.mesh);Drop(groundShade.mesh);Drop(works.mesh);Drop(contact.mesh);Drop(detail.mesh);Drop(feet.mesh);
-            Drop(paint);Drop(shadow);Drop(wire);Drop(Root.gameObject);
+            Drop(terrain.mesh);Drop(zoneOverlay.mesh);Drop(groundShade.mesh);Drop(works.mesh);Drop(contact.mesh);Drop(detail.mesh);Drop(feet.mesh);
+            Drop(paint);Drop(zonePaint);Drop(shadow);Drop(wire);Drop(Root.gameObject);
         }
     }
 }

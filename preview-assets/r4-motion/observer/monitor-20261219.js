@@ -13,11 +13,14 @@
   const ownOnly = view === 'own';
   const simple = ownOnly || view === 'public';
   const game = params.get('game') || '1';
+  let stage = params.get('stage') === '1';
+  if (stage) shell.dataset.stage = '1';
   let instance = null;
   let ready = false;
   let readyData = null;
   let replay = null;
   let sent = false;
+  const pendingCommands = [];
 
   const full = document.getElementById('fullscreen');
   const fullLabel = document.getElementById('fullscreen-label');
@@ -32,9 +35,17 @@
   const director = document.getElementById('director');
   const fallback = document.getElementById('fallback');
   const radar = document.getElementById('radar');
-  let finals = params.get('quality') === 'finals';
-  let directing = false;
+  let finals = params.get('quality') === 'finals' || (stage && params.get('quality') !== 'ordinary');
+  let directing = !simple && (params.get('director') === '1' || (stage && params.get('director') !== '0'));
   let lost = false, snapshot = null, controlsReady = false;
+
+  function applyStageMode() {
+    shell.dataset.stage = stage ? '1' : '0';
+    if (instance) {
+      instance.SendMessage('ObserverRoot', 'PresentationCommand', stage ? 'stage-on' : 'stage-off');
+      requestCanvasSize();
+    }
+  }
 
   function applyMode(button) {
     const high = button === quality;
@@ -51,7 +62,9 @@
     quality.disabled = false;
     director.disabled = simple;
     if (simple) director.title = '精简数据仅提供全景和手动操作';
+    if (stage) applyStageMode();
     applyMode(quality);
+    if (!simple) applyMode(director);
   }
   quality.addEventListener('click', () => { finals = !finals; applyMode(quality); });
   director.addEventListener('click', () => { directing = !directing; applyMode(director); });
@@ -69,7 +82,7 @@
       ctx.beginPath(); ctx.moveTo(x + w*unit*i/8,y); ctx.lineTo(x + w*unit*i/8,y+h*unit);
       ctx.moveTo(x,y + h*unit*i/8); ctx.lineTo(x+w*unit,y+h*unit*i/8); ctx.stroke();
     }
-    ctx.textAlign='center'; ctx.fillStyle='#e6dfd3';
+    ctx.textAlign='center'; ctx.fillStyle=stage ? '#2a251d' : '#e6dfd3';
     ctx.font = 'bold ' + Math.max(12,unit*3.4) + 'px sans-serif';
     ctx.fillText('2D 战术快照 · ' + clock(snapshot.tick) + '    红 ' + red/2 + '   蓝 ' + blue/2,
       radar.width/2, y-unit*4, radar.width-12);
@@ -159,8 +172,6 @@
   }, true);
   window.addEventListener('pagehide', () => { if (focusedFallback) setFocusMode(false); });
 
-  // Size the actual WebGL drawing buffer, not just the CSS box. The explicit
-  // cap bounds render-target pixels and memory on large displays.
   let scheduledResize = 0;
   let resolutionQuery = null;
   function resizeCanvas() {
@@ -190,7 +201,6 @@
   window.visualViewport?.addEventListener('resize', requestCanvasSize);
   watchResolution();
 
-
   function notify(state, extra = {}) {
     shell.dataset.state = state === 'playback' ? 'loaded' : state;
     const labelText = state === 'error' ? '回放失败' : state === 'loaded' || state === 'playback'
@@ -208,6 +218,64 @@
     help.textContent = '请返回比赛结果页，确认登录状态后重新打开回放。';
     progress.hidden = true;
     notify('error', { message });
+  }
+
+  function dispatchCommand(data) {
+    if (!instance) return false;
+    if (data.command === 'play' || data.command === 'pause') {
+      autoPlayed = true;
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', data.command);
+      return true;
+    }
+    if ((data.command === 'seek' || data.command === 'seek-play') && Number.isSafeInteger(data.tick) && data.tick >= 0) {
+      autoPlayed = true;
+      const shouldPlay = data.command === 'seek-play' || Boolean(data.play);
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', (shouldPlay ? 'seek-play:' : 'seek:') + data.tick);
+      return true;
+    }
+    if (data.command === 'speed' && Number.isFinite(data.value) && data.value >= 0.25 && data.value <= 4) {
+      instance.SendMessage('ObserverRoot', 'ReplayCommand', 'speed:' + Number(data.value));
+      return true;
+    }
+    if (data.command === 'director' && typeof data.enabled === 'boolean' && !simple) {
+      directing = data.enabled;
+      applyMode(director);
+      return true;
+    }
+    if (data.command === 'stage' && typeof data.enabled === 'boolean') {
+      stage = data.enabled;
+      applyStageMode();
+      if (stage) {
+        finals = true;
+        applyMode(quality);
+      }
+      return true;
+    }
+    if (data.command === 'quality' && typeof data.finals === 'boolean') {
+      finals = data.finals;
+      applyMode(quality);
+      return true;
+    }
+    if (data.command === 'camera') {
+      if (typeof data.preset === 'string' && /^[a-z-]+$/.test(data.preset)) {
+        instance.SendMessage('ObserverRoot', 'PresentationCommand', 'camera-preset:' + data.preset);
+        return true;
+      }
+      if (Number.isFinite(data.zoom) && Number.isFinite(data.x) && Number.isFinite(data.y)) {
+        const hold = Number.isFinite(data.hold) ? Math.max(0, data.hold) : 8;
+        instance.SendMessage('ObserverRoot', 'PresentationCommand',
+          'camera:' + data.zoom + ',' + data.x + ',' + data.y + ',' + hold);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function flushPendingCommands() {
+    if (!instance || shell.dataset.state !== 'loaded' || pendingCommands.length === 0) return;
+    while (pendingCommands.length > 0) {
+      dispatchCommand(pendingCommands.shift());
+    }
   }
 
   function loadReplay() {
@@ -249,7 +317,24 @@
       shell.dataset.finals = String(info[8]);
       shell.dataset.lod = String(info[9]);
       shell.dataset.director = String(info[10]);
+      if (info.length >= 18) {
+        shell.dataset.zoom = String(info[11]);
+        shell.dataset.pitch = String(info[14]);
+        shell.dataset.shot = String(info[15]);
+        shell.dataset.stage = String(info[16]);
+        shell.dataset.speed = String(info[17]);
+      }
       quality.title = ['原生分辨率','降低渲染比例','关闭柔和投影','简化模型'][info[7]];
+      if (embedded) {
+        window.parent.postMessage({
+          type: 'tsr-observer-radar',
+          game: Number(game),
+          tick: data.tick,
+          durationTicks: data.durationTicks,
+          info,
+          units
+        }, location.origin);
+      }
       return;
     }
     if (data.state === 'ready') {
@@ -257,10 +342,18 @@
       readyData = data;
       notify('ready');
       loadReplay();
-      if (!match && instance) showPlayback({ ...data, state: 'loaded' });
+      if (!match && instance) {
+        showPlayback({ ...data, state: 'loaded' });
+        flushPendingCommands();
+      }
     } else if (data.state === 'error') fail(data.message);
     else if (data.state === 'loaded' || data.state === 'playback') {
       showPlayback(data);
+      if (data.state === 'loaded') {
+        if (stage) applyStageMode();
+        if (!simple && directing) applyMode(director);
+        flushPendingCommands();
+      }
       if (autoplay && !autoPlayed && instance && data.state === 'loaded' && !data.playing) {
         autoPlayed = true;
         instance.SendMessage('ObserverRoot', 'ReplayCommand', 'play');
@@ -273,10 +366,11 @@
     const data = event.data;
     if (!data || data.type !== 'tsr-observer-command') return;
     if (data.command === 'exit-focus') { if (focusedFallback) setFocusMode(false); return; }
-    if (!instance || shell.dataset.state !== 'loaded') return;
-    if (data.command === 'play' || data.command === 'pause') instance.SendMessage('ObserverRoot', 'ReplayCommand', data.command);
-    else if (data.command === 'seek' && Number.isSafeInteger(data.tick) && data.tick >= 0)
-      instance.SendMessage('ObserverRoot', 'ReplayCommand', 'seek:' + data.tick);
+    if (!instance || shell.dataset.state !== 'loaded') {
+      if (pendingCommands.length < 32) pendingCommands.push(data);
+      return;
+    }
+    dispatchCommand(data);
   });
 
   async function start() {
@@ -318,7 +412,10 @@
     }, value => { progress.value = value; });
     requestCanvasSize();
     loadReplay();
-    if (!match && ready) showPlayback({ ...readyData, state: 'loaded' });
+    if (!match && ready) {
+      showPlayback({ ...readyData, state: 'loaded' });
+      flushPendingCommands();
+    }
   }
   window.addEventListener('unhandledrejection', event => fail('3D 回放运行失败：' + String(event.reason?.message || event.reason)));
   start().catch(error => fail(error.message));

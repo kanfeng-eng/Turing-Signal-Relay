@@ -184,7 +184,7 @@ namespace TuringSignalRelay
             shadows=Combine(contact,shade,rimShade);
         }
 
-        public void Clearings(Dictionary<int,ObserverEntity> visible,Mesh geometry,Mesh contact)
+        public void Clearings(Dictionary<int,ObserverEntity> visible,Mesh geometry,Mesh contact,bool stageMode=false)
         {
             System.Array.Clear(blocked,0,width*height);
             foreach(var e in visible.Values)
@@ -192,8 +192,9 @@ namespace TuringSignalRelay
                 bool span=FieldWorks.Crossing(e.activity);
                 float radius=span?3.52f:e.kind<3?2.45f:e.kind==3?1.1f:e.activity=="headquarters"?3.2f:2.25f;
                 float rx=radius+e.zoneWidth*.5f,rz=radius+e.zoneHeight*.5f;
+                float southExtra=stageMode && (e.kind<=3 || e.activity=="frontline")?.0f+1.1f:0f;
                 int xmax=Mathf.Min(width-1,Mathf.FloorToInt(e.x+rx)), zmax=Mathf.Min(height-1,Mathf.FloorToInt(e.y+rz));
-                for(int z=Mathf.Max(0,Mathf.CeilToInt(e.y-rz));z<=zmax;z++)
+                for(int z=Mathf.Max(0,Mathf.CeilToInt(e.y-rz-southExtra));z<=zmax;z++)
                 for(int x=Mathf.Max(0,Mathf.CeilToInt(e.x-rx));x<=xmax;x++) blocked[z*width+x]=true;
             }
             bool changed=false;

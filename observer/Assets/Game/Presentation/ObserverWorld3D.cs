@@ -23,15 +23,58 @@ namespace TuringSignalRelay
         private Light key;
         internal TableField Field { get; private set; }
         internal readonly ObserverQuality Quality = new ObserverQuality();
+        public const float StageFitScale = 0.91f;
         private bool targetFinals;
         private int targetStep;
         internal bool UsingField { get; private set; }
+        internal bool StageMode { get; private set; }
+        internal float CurrentPitch => PitchForZoom(zoom, StageMode);
+
+        internal static float PitchForZoom(float magnification, bool stage)
+        {
+            if (!stage) return 55f;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.35f, 3.30f, magnification));
+            return Mathf.Lerp(53f, 33f, t);
+        }
+
+        internal static Quaternion RotationForZoom(float magnification, bool stage)
+        {
+            if (!stage) return Quaternion.Euler(55f, 8f, 0f);
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.35f, 3.30f, magnification));
+            return Quaternion.Euler(Mathf.Lerp(53f, 33f, t), Mathf.Lerp(8f, 14f, t), 0f);
+        }
+
+        internal void SetStageMode(bool enabled)
+        {
+            if (StageMode == enabled) return;
+            StageMode = enabled;
+            if (Field != null) Field.SetStageMode(enabled);
+            if (UsingField && sceneCamera != null)
+            {
+                sceneCamera.transform.localRotation = RotationForZoom(zoom, StageMode);
+                if (framing.width > 0) ApplyFraming();
+            }
+        }
+
+        internal bool SyncRotation(float magnification)
+        {
+            if (!UsingField || sceneCamera == null) return false;
+            Quaternion desired = RotationForZoom(magnification, StageMode);
+            if (sceneCamera.transform.localRotation == desired) return false;
+            sceneCamera.transform.localRotation = desired;
+            if (framing.width > 0) ApplyFraming();
+            return true;
+        }
 
         internal void UseField(bool enabled)
         {
             if (UsingField == enabled) return;
             UsingField = enabled;
-            if (enabled && Field == null) Field = new TableField(sceneRoot.transform);
+            if (enabled && Field == null)
+            {
+                Field = new TableField(sceneRoot.transform);
+                Field.SetStageMode(StageMode);
+            }
             if (Field != null)
             {
                 Field.Invalidate();
@@ -43,6 +86,7 @@ namespace TuringSignalRelay
             key.transform.localRotation = enabled ? Quaternion.Euler(38, 135, 0) : Quaternion.Euler(43, -43, 0);
             key.shadows = enabled ? LightShadows.None : LightShadows.Soft;
             sceneCamera.backgroundColor = enabled ? BenchMesh.C(0xe6dfd3) : new Color32(158, 181, 176, 255);
+            sceneCamera.farClipPlane = enabled ? 420f : 250f;
             if (!enabled && scenery != null)
             {
                 sceneCamera.transform.localRotation = Quaternion.Euler(55, 20, 0);
@@ -66,14 +110,30 @@ namespace TuringSignalRelay
                     new Rect(0, 0, frame.width, frame.height);
             }
             var area = fieldArea;
-            if (framing != area || sceneCamera.transform.localRotation != Quaternion.Euler(55, 8, 0))
+            Quaternion desiredRotation = RotationForZoom(magnification, StageMode);
+            if (framing != area || sceneCamera.transform.localRotation != desiredRotation)
             {
                 framing = area;
-                sceneCamera.transform.localRotation = Quaternion.Euler(55, 8, 0);
+                sceneCamera.transform.localRotation = desiredRotation;
                 ApplyFraming();
             }
             Field.ApplyQuality(Quality);
             Field.Sample(frame, next, side, fraction, sourceVersion, area, magnification, replay, motion, playing, live, hold, seek);
+            if (StageMode && key != null)
+            {
+                Color baseKey = new Color(1f, .955f, .855f);
+                Color stormKey = new Color(.88f, .93f, .98f);
+                Color interfKey = new Color(.96f, .91f, .95f);
+                key.color = Color.Lerp(Color.Lerp(baseKey, stormKey, Field.StormWeight * .55f), interfKey, Field.InterfWeight * .35f);
+                sceneCamera.backgroundColor = Color.Lerp(
+                    Color.Lerp(BenchMesh.C(0xe6dfd3), new Color(.765f, .798f, .828f), Field.StormWeight * .68f),
+                    new Color(.852f, .822f, .836f), Field.InterfWeight * .34f);
+            }
+            else if (key != null && key.color != new Color(1f, .955f, .855f))
+            {
+                key.color = new Color(1f, .955f, .855f);
+                sceneCamera.backgroundColor = BenchMesh.C(0xe6dfd3);
+            }
         }
         private RenderTexture image;
         private Mesh terrain, backdropMesh, skyMesh, boardRelief;
@@ -226,25 +286,39 @@ namespace TuringSignalRelay
         private void ApplyFraming()
         {
             var center = new Vector3(framing.center.x, 0, framing.center.y);
-            fitSize = ObserverValley.Fit(sceneCamera, center, framing.width, framing.height);
+            if (UsingField && StageMode)
+            {
+                fitSize = ObserverValley.FitAtRotation(Quaternion.Euler(53f, 8f, 0f), sceneCamera.aspect, center, framing.width, framing.height) * StageFitScale;
+                if (framing.width > 40f && sceneCamera.aspect > .01f)
+                    fitSize = Mathf.Max(fitSize, 78.0f / sceneCamera.aspect);
+            }
+            else
+            {
+                fitSize = ObserverValley.Fit(sceneCamera, center, framing.width, framing.height);
+            }
+            sceneCamera.farClipPlane = UsingField ? 420f : 250f;
+            float pullBack = UsingField ? 180f : 130f;
             var focal = center + new Vector3(pan.x, 0, pan.y);
-            sceneCamera.transform.localPosition = focal + sceneCamera.transform.localRotation * Vector3.back * 130;
+            sceneCamera.transform.localPosition = focal + sceneCamera.transform.localRotation * Vector3.back * pullBack;
             sceneCamera.orthographicSize = fitSize / zoom;
             if(skyPlate!=null) skyPlate.localScale = new Vector3(sceneCamera.orthographicSize*sceneCamera.aspect*1.005f,sceneCamera.orthographicSize*1.005f,1f);
         }
 
         // Intersect a parallel camera ray with the board in scene-local coordinates.
-        private Vector2 OnBoard(Vector3 point)
+        private static Vector2 OnBoard(Vector3 point, Quaternion rotation)
         {
-            Vector3 forward = sceneCamera.transform.localRotation * Vector3.forward;
+            Vector3 forward = rotation * Vector3.forward;
             point -= forward * (point.y / forward.y);
             return new Vector2(point.x, point.z);
         }
 
+        private Vector2 OnBoard(Vector3 point) => OnBoard(point, sceneCamera.transform.localRotation);
+
         internal Vector2 GroundDelta(Vector2 local, float magnification)
         {
             if (fitSize == 0) return Vector2.zero;
-            return OnBoard(sceneCamera.transform.localRotation * (Vector3)local) * (2 * fitSize / (viewHeight * magnification));
+            Quaternion rot = UsingField ? RotationForZoom(magnification, StageMode) : sceneCamera.transform.localRotation;
+            return OnBoard(rot * (Vector3)local, rot) * (2 * fitSize / (viewHeight * magnification));
         }
 
         internal Vector2 FocusOffset(ObserverEntity entity)
@@ -258,9 +332,11 @@ namespace TuringSignalRelay
 
         internal bool SetCamera(float magnification, Vector2 offset)
         {
-            if (zoom == magnification && pan == offset) return false;
+            Quaternion desired = UsingField ? RotationForZoom(magnification, StageMode) : sceneCamera.transform.localRotation;
+            if (zoom == magnification && pan == offset && sceneCamera.transform.localRotation == desired) return false;
             zoom = magnification;
             pan = offset;
+            sceneCamera.transform.localRotation = desired;
             ApplyFraming();
             return true;
         }

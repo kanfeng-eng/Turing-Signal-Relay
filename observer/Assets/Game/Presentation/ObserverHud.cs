@@ -52,6 +52,28 @@ namespace TuringSignalRelay
         private float scoreSignalTime;
         private Color recentPulseColor;
         private Image recentSignal;
+        private Image rootBackdrop, mapBackdrop;
+        private readonly System.Collections.Generic.List<GameObject> chrome = new System.Collections.Generic.List<GameObject>(16);
+        private bool stageMode;
+        public bool StageMode => stageMode;
+
+        public void SetStageMode(bool enabled)
+        {
+            if (stageMode == enabled) return;
+            stageMode = enabled;
+            for (int i = 0; i < chrome.Count; i++)
+                if (chrome[i] != null) chrome[i].SetActive(!stageMode);
+            if (rootBackdrop != null) rootBackdrop.color = stageMode ? BenchMesh.C(0xe6dfd3) : Backdrop;
+            if (mapBackdrop != null) mapBackdrop.color = stageMode ? BenchMesh.C(0xe6dfd3) : Panel;
+            if (map != null)
+            {
+                map.SetStageMode(stageMode);
+                var board = (RectTransform)map.transform;
+                if (stageMode) board.offsetMin = board.offsetMax = Vector2.zero;
+            }
+            lastCanvasSize = Vector2.zero;
+            refreshModes?.Invoke();
+        }
 
         public void Initialize(ObserverController sourceController)
         {
@@ -73,7 +95,7 @@ namespace TuringSignalRelay
             scaler.referenceResolution = new Vector2(1280, 800);
             scaler.matchWidthOrHeight = 0;
             var root = (RectTransform)canvasObject.transform;
-            Surface(root, Backdrop);
+            rootBackdrop = Surface(root, Backdrop);
             if (FindFirstObjectByType<EventSystem>() == null)
                 new GameObject("ObserverInput", typeof(EventSystem), typeof(StandaloneInputModule)).transform.SetParent(transform, false);
 
@@ -87,6 +109,7 @@ namespace TuringSignalRelay
         private void BuildHeader(RectTransform root)
         {
             var band = Rect(root, "Match header", 0, 0, 1280, 76);
+            chrome.Add(band.gameObject);
             Horizontal(band, 0, 0);
             Surface(band, Panel);
             Horizontal(Surface(Rect(band, "Header rule", 0, 75, 1, 1), Edge).rectTransform, 0, 0);
@@ -119,18 +142,26 @@ namespace TuringSignalRelay
             source = Label(right, "", 0, 0, 107, 44, 13, Signal, TextAnchor.MiddleRight);
             motionLabel = Button(right, "Motion", "动效", 114, 6, 87, 32, ToggleMotion).GetComponentInChildren<Text>();
 
-            Label(root, "视角", 16, 87, 49, 34, 13, Muted);
+            var viewLabel = Label(root, "视角", 16, 87, 49, 34, 13, Muted);
+            chrome.Add(viewLabel.gameObject);
             perspective[0] = Button(root, "All", "全图", 64, 87, 66, 34, () => controller.SelectSide(-1));
             perspective[1] = Button(root, "Red view", "红方视角", 136, 87, 89, 34, () => controller.SelectSide(0));
             perspective[2] = Button(root, "Blue view", "蓝方视角", 231, 87, 89, 34, () => controller.SelectSide(1));
-            Button(root, "Reset camera", "重置镜头", 332, 87, 89, 34, () => map.ResetCamera());
+            var resetBtn = Button(root, "Reset camera", "重置镜头", 332, 87, 89, 34, () => map.ResetCamera());
             phase = Label(root, "", 440, 87, 780, 34, 14, Muted, TextAnchor.MiddleRight);
+            chrome.Add(perspective[0].gameObject);
+            chrome.Add(perspective[1].gameObject);
+            chrome.Add(perspective[2].gameObject);
+            chrome.Add(resetBtn.gameObject);
+            chrome.Add(phase.gameObject);
 #if UNITY_WEBGL && !UNITY_EDITOR
             Horizontal(phase.rectTransform, 446, 16);
 #else
             Horizontal(phase.rectTransform, 644, 16);
             var quality = Button(root, "Quality", "普通浏览", 428, 87, 102, 34, () => map.SelectQuality(!map.Quality.Finals));
             var director = Button(root, "Director", "导播关", 537, 87, 94, 34, () => map.Director.Enable(!map.Director.Enabled));
+            chrome.Add(quality.gameObject);
+            chrome.Add(director.gameObject);
             void RefreshModes()
             {
                 SetText(quality.GetComponentInChildren<Text>(), map.Quality.Finals ? "决赛演播" : "普通浏览");
@@ -151,7 +182,7 @@ namespace TuringSignalRelay
             mapArea.anchorMax = Vector2.one;
             mapArea.offsetMin = new Vector2(16, 133);
             mapArea.offsetMax = new Vector2(-353, -132);
-            Surface(mapArea, Panel, true);
+            mapBackdrop = Surface(mapArea, Panel, true);
             mapArea.gameObject.AddComponent<RectMask2D>();
             map = mapArea.gameObject.AddComponent<ObserverMap>();
             map.MotionEnabled = motionEnabled;
@@ -159,6 +190,7 @@ namespace TuringSignalRelay
             refreshModes?.Invoke();
             // Keep the battlefield caption above the map without intercepting clicks.
             var legend = Rect(mapArea, "Battlefield legend", 9, 9, 282, 31);
+            chrome.Add(legend.gameObject);
             Surface(legend, new Color32(10, 20, 31, 235));
             Label(legend, "战场", 9, 0, 49, 31, 15, Ink).fontStyle = FontStyle.Bold;
             Label(legend, "拖动平移  ·  滚轮缩放  ·  点击查看单位", 56, 0, 218, 31, 12, Muted);
@@ -175,18 +207,22 @@ namespace TuringSignalRelay
                 style.text = map.Diorama ? tableName : originalName;
             }).GetComponentInChildren<Text>();
             Right((RectTransform)style.transform.parent, 99);
-            style.transform.parent.gameObject.SetActive(map.GetComponent<ObserverWorld3D>().LegacyAvailable);
+            bool hasLegacy = map.GetComponent<ObserverWorld3D>().LegacyAvailable;
+            style.transform.parent.gameObject.SetActive(hasLegacy);
+            if (hasLegacy) chrome.Add(style.transform.parent.gameObject);
             labels = Button(mapArea, "Map labels", "标记开", 0, 9, 82, 31, () =>
             {
                 map.Labels = !map.Labels;
                 labels.text = map.Labels ? "标记开" : "标记关";
             }).GetComponentInChildren<Text>();
             Right((RectTransform)labels.transform.parent, 9);
+            chrome.Add(labels.transform.parent.gameObject);
         }
 
         private void BuildSidebar(RectTransform root)
         {
             var sidebar = Rect(root, "Data panel", 0, 132, 324, 500);
+            chrome.Add(sidebar.gameObject);
             sidebar.anchorMin = new Vector2(1, 0);
             sidebar.anchorMax = Vector2.one;
             sidebar.offsetMin = new Vector2(-340, 133);
@@ -281,6 +317,7 @@ namespace TuringSignalRelay
         private void BuildTransport(RectTransform root)
         {
             var dock = Rect(root, "Replay controls", 0, 0, 1280, 109);
+            chrome.Add(dock.gameObject);
             dock.anchorMin = new Vector2(0, 0);
             dock.anchorMax = new Vector2(1, 0);
             dock.offsetMin = new Vector2(16, 14);
@@ -347,30 +384,42 @@ namespace TuringSignalRelay
         {
             if (controller == null || timeline == null || controller.Playback.Frames.Count == 0)
                 return;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (!Application.isBatchMode && UnityEngine.Input.GetKeyDown(KeyCode.F2))
+                SetStageMode(!stageMode);
+#endif
             if (scaler.enabled)
             {
                 var size = ((RectTransform)canvas.transform).rect.size;
                 if (lastCanvasSize != size && size.x > 0)
                 {
                     lastCanvasSize = size;
-                    var panel = (RectTransform)sidebarScroll.transform;
                     var board = (RectTransform)map.transform;
-                    bool portrait = size.y > size.x * 1.32f;
-                    // A tall viewport can fit both a square map and a readable, scrollable data panel.
-                    float panelScale = portrait ? (size.x - 32) / 324 : 1;
-                    float panelHeight = portrait ? (size.y - 275) * .49f : size.y - 265;
-                    panel.anchorMin = panel.anchorMax = new Vector2(1, 0);
-                    panel.pivot = new Vector2(1, 0);
-                    panel.anchoredPosition = new Vector2(-16, 133);
-                    panel.sizeDelta = new Vector2(324, panelHeight / panelScale);
-                    panel.localScale = Vector3.one * panelScale;
-                    board.offsetMax = new Vector2(portrait ? -16 : -353, -132);
-                    board.offsetMin = new Vector2(16, portrait ? 143 + panelHeight : 133);
+                    if (stageMode)
+                    {
+                        board.offsetMin = Vector2.zero;
+                        board.offsetMax = Vector2.zero;
+                    }
+                    else
+                    {
+                        var panel = (RectTransform)sidebarScroll.transform;
+                        bool portrait = size.y > size.x * 1.32f;
+                        // A tall viewport can fit both a square map and a readable, scrollable data panel.
+                        float panelScale = portrait ? (size.x - 32) / 324 : 1;
+                        float panelHeight = portrait ? (size.y - 275) * .49f : size.y - 265;
+                        panel.anchorMin = panel.anchorMax = new Vector2(1, 0);
+                        panel.pivot = new Vector2(1, 0);
+                        panel.anchoredPosition = new Vector2(-16, 133);
+                        panel.sizeDelta = new Vector2(324, panelHeight / panelScale);
+                        panel.localScale = Vector3.one * panelScale;
+                        board.offsetMax = new Vector2(portrait ? -16 : -353, -132);
+                        board.offsetMin = new Vector2(16, portrait ? 143 + panelHeight : 133);
+                    }
                 }
                 // Keep the full toolbar on narrow buffers. Rebuild dynamic glyphs at the new pixel density.
                 float referenceWidth = Mathf.Clamp(canvas.pixelRect.width, 960, 1280);
                 scaler.referenceResolution = new Vector2(referenceWidth, 800);
-                if (textScale != canvas.scaleFactor)
+                if (!stageMode && textScale != canvas.scaleFactor)
                 {
                     textScale = canvas.scaleFactor;
                     foreach (var label in canvas.GetComponentsInChildren<Text>(true))
@@ -380,6 +429,14 @@ namespace TuringSignalRelay
                     }
                 }
             }
+            else if (stageMode)
+            {
+                var board = (RectTransform)map.transform;
+                board.offsetMin = Vector2.zero;
+                board.offsetMax = Vector2.zero;
+            }
+            // Early return while chrome is hidden in StageMode to eliminate per-frame string formatting GC.
+            if (stageMode) return;
             var frame = controller.Frame;
             bool changedSource = controller.SourceVersion != sourceVersion;
             bool seeked = controller.Playback.SeekVersion != seekVersion;

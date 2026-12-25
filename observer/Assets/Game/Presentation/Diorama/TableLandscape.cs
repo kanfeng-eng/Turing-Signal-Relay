@@ -12,7 +12,7 @@ namespace TuringSignalRelay
             m.Quad(V(x,y,z),V(x,y,z+d),V(x+w,y,z+d),V(x+w,y,z),c,f);
         }
 
-        public static void Build(BenchMesh m,ObserverFrame frame,Rect area,int side,bool lean)
+        public static void Build(BenchMesh m,ObserverFrame frame,Rect area,int side,bool lean,bool stageMode=false)
         {
             m.Clear();
             int x0=(int)area.xMin,x1=(int)area.xMax,z0=(int)area.yMin,z1=(int)area.yMax;
@@ -112,6 +112,35 @@ namespace TuringSignalRelay
                 m.Face(brassCenter,brassCenter-v,tip,j==16?C(0xc84b31):gold,1);
             }
             m.Rod(brassCenter,brassCenter+Vector3.up*.086f,radius*.12f,gold,12,1);
+            if(stageMode && !island)
+            {
+                BuildCornerPlaque(m,V(x0-.58f*scale,0,z0-.58f*scale),1f,1f,C(0xc84b31),scale);
+                BuildCornerPlaque(m,V(x1+.58f*scale,0,z1+.58f*scale),-1f,-1f,C(0x2d6e9e),scale);
+            }
+        }
+
+        // Pure geometric brass-rimmed enamel faction corner plaques at SW (0,0) and NE (96,96) walnut miters.
+        static void BuildCornerPlaque(BenchMesh m,Vector3 corner,float sx,float sz,Color enamel,float scale)
+        {
+            float y=.292f*scale;
+            m.Rod(corner+Vector3.up*y,corner+Vector3.up*(y+.038f*scale),.70f*scale,gold,6,1,.66f*scale);
+            m.Rod(corner+Vector3.up*(y+.038f*scale),corner+Vector3.up*(y+.056f*scale),.54f*scale,enamel,6,2,.52f*scale);
+            // Flush inlaid top plates along the two meeting walnut rails
+            float w=.20f*scale, len=1.42f*scale, yPlate=y+.034f*scale, yInlay=y+.040f*scale;
+            m.Quad(corner+V(0,yPlate,-w),corner+V(0,yPlate,w),corner+V(sx*len,yPlate,w),corner+V(sx*len,yPlate,-w),gold,1);
+            m.Quad(corner+V(-w,yPlate,0),corner+V(w,yPlate,0),corner+V(w,yPlate,sz*len),corner+V(-w,yPlate,sz*len),gold,1);
+            float wi=.13f*scale;
+            m.Quad(corner+V(sx*.28f*scale,yInlay,-wi),corner+V(sx*.28f*scale,yInlay,wi),corner+V(sx*(len-.14f*scale),yInlay,wi),corner+V(sx*(len-.14f*scale),yInlay,-wi),enamel,2);
+            m.Quad(corner+V(-wi,yInlay,sz*.28f*scale),corner+V(wi,yInlay,sz*.28f*scale),corner+V(wi,yInlay,sz*(len-.14f*scale)),corner+V(-wi,yInlay,sz*(len-.14f*scale)),enamel,2);
+            // Geometric brass chevron arrow pointing diagonally into the faction's home quadrant
+            Vector3 dir=new Vector3(sx,0,sz).normalized;
+            Vector3 perp=new Vector3(-dir.z,0,dir.x);
+            Vector3 tip=corner+dir*(.36f*scale)+Vector3.up*(y+.062f*scale);
+            Vector3 tail=corner-dir*(.16f*scale)+Vector3.up*(y+.062f*scale);
+            m.Face(tail,tip,corner+perp*(.22f*scale)+Vector3.up*(y+.060f*scale),C(0xf3d48c),1);
+            m.Face(tail,corner-perp*(.22f*scale)+Vector3.up*(y+.060f*scale),tip,gold,1);
+            m.Rod(corner+V(sx*(len-.14f*scale),y+.038f*scale,0),corner+V(sx*(len-.14f*scale),y+.058f*scale,0),.058f*scale,gold,4,1);
+            m.Rod(corner+V(0,y+.038f*scale,sz*(len-.14f*scale)),corner+V(0,y+.058f*scale,sz*(len-.14f*scale)),.058f*scale,gold,4,1);
         }
     }
 }
