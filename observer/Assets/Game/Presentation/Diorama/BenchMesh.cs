@@ -131,6 +131,16 @@ namespace TuringSignalRelay
             }
         }
 
+        public void SetLastQuadUV()
+        {
+            int n = uv.Count;
+            if (n < 4) return;
+            uv[n - 4] = new Vector2(-1f, -1f);
+            uv[n - 3] = new Vector2(-1f, 1f);
+            uv[n - 2] = new Vector2(1f, 1f);
+            uv[n - 1] = new Vector2(1f, -1f);
+        }
+
         public void Shadow(Vector3 p, float rx, float rz, float strength)
         {
             int i = vertices.Count;

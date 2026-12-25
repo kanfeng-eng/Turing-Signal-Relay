@@ -16,7 +16,7 @@ Shader "RelayDiorama/Enamel"
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
             sampler2D _MainTex;
-            float _ReelTime, _RiverPulse, _FullField, _FacilityBoost;
+            float _ReelTime, _RiverPulse, _FullField, _FacilityBoost, _StormWeight, _InterfWeight;
             struct app {float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 uv:TEXCOORD0; float3 offset:TEXCOORD1;};
             struct vary {float4 pos:SV_POSITION; float4 color:COLOR; float3 normal:TEXCOORD0; float3 world:TEXCOORD1;
                          float3 surface:TEXCOORD2; float edge:TEXCOORD4; SHADOW_COORDS(3)};
@@ -28,9 +28,11 @@ Shader "RelayDiorama/Enamel"
                 if(v.uv.x==8. || v.uv.x==13.)
                 {
                     float2 root=v.vertex.xz;
-                    float wind=sin(_ReelTime*1.67+dot(root,float2(.56,.43)))+.31*sin(_ReelTime*2.31+root.x);
+                    float sway=1.+1.4*_StormWeight;
+                    float rate=1.+.45*_StormWeight;
+                    float wind=sin(_ReelTime*1.67*rate+dot(root,float2(.56,.43)))+.31*sin(_ReelTime*2.31*rate+root.x);
                     float bend=v.uv.x==13.?saturate(v.vertex.y*3.4):saturate(v.vertex.y*.86);
-                    v.vertex.xz+=float2(.031,.009)*wind*bend*bend;
+                    v.vertex.xz+=float2(.031,.009)*sway*wind*bend*bend;
                 }
                 o.pos=UnityObjectToClipPos(v.vertex);
                 o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
@@ -64,7 +66,10 @@ Shader "RelayDiorama/Enamel"
                         float2 rim=abs(uv-48.)-_FullField;
                         float falloff=length(max(rim+float2(-.6,.6),0.));
                         float ao=.18*exp(-falloff*.51)+.12*exp(-falloff*1.53);
-                        return float4(float3(.902,.875,.828)-ao+.04*(grain.r-.9),1);
+                        float3 desk=float3(.902,.875,.828)-ao+.04*(grain.r-.9);
+                        desk=lerp(desk,float3(.765,.798,.828)-ao*.85+.04*(grain.r-.9),_StormWeight*.68);
+                        desk=lerp(desk,float3(.852,.822,.836)-ao*.92+.04*(grain.r-.9),_InterfWeight*.34);
+                        return float4(desk,1);
                     }
                     float paper=.039*(grain.r-.89)+.034*cos(length(i.world.xz)*.24);
                     return float4(float3(.862,.837,.789)+paper,1);
@@ -126,11 +131,12 @@ Shader "RelayDiorama/Enamel"
                         float flow=sin(along*6.-_ReelTime*1.68+sin(bank*28.+_ReelTime)*1.84);
                         base+=smoothstep(.93,1.,flow)*.052;
                     }
-                    float rip=sin(p.y*36+sin(p.x*4+_ReelTime)*1.35+_ReelTime*2.2)+.38*sin(p.x*8.-p.y*47+_ReelTime*1.1);
-                    n=normalize(n+float3(.043*sin(p.x*7+p.y*31+_ReelTime),0,rip*.085));
+                    float wClock=_ReelTime*(1.+.85*_StormWeight);
+                    float rip=sin(p.y*36+sin(p.x*4+wClock)*1.35+wClock*2.2)+.38*sin(p.x*8.-p.y*47+wClock*1.1);
+                    n=normalize(n+float3(.043*sin(p.x*7+p.y*31+wClock),0,rip*(.085+.042*_StormWeight)));
                     float travel=exp(-pow(abs(p.x-(_RiverPulse*13.-6.5))*.82,2))*step(0.,_RiverPulse);
-                    base+=float3(.13,.42,.315)*travel+float3(.023,.046,.039)*rip;
-                    base+=smoothstep(1.16,1.38,rip)*float3(.12,.19,.155);
+                    base+=float3(.13,.42,.315)*travel+float3(.023,.046,.039)*rip*(1.+.35*_StormWeight);
+                    base+=smoothstep(1.16-.12*_StormWeight,1.38,rip)*float3(.12,.19,.155);
                 }
                 if(f==6) return float4(i.color.rgb,1);
                 float nl=saturate(dot(n,l)), nv=saturate(dot(n,v));
@@ -157,7 +163,12 @@ Shader "RelayDiorama/Enamel"
                     float cloud=sin(p.x+.69*sin(p.y*1.37))+cos(p.y+.57*cos(p.x*1.64));
                     lit*=1.-.054*smoothstep(-.72,1.49,cloud);
                 }
-                if(kind==10.) lit=lerp(i.color.rgb,lit,.31);
+                if(kind==10.)
+                {
+                    lit=lerp(i.color.rgb,lit,.31);
+                    lit=lerp(lit,float3(.64,.70,.75),.42*_StormWeight);
+                    lit=lerp(lit,float3(.76,.72,.78),.24*_InterfWeight);
+                }
                 if(f==5) lit=lerp(lit,float3(.76,.86,.79),.14*pow(1.-nv,2));
                 return float4(lit,1);
             }

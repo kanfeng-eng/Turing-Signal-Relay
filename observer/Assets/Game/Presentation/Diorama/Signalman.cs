@@ -31,10 +31,16 @@ namespace TuringSignalRelay
             return mesh.Bake(parent, name, paint).transform;
         }
 
-        public Signalman(Transform parent, Material material, bool coarse, int profession=0, int team=0, bool batch=false)
+        public Signalman(Transform parent, Material material, bool coarse, int profession=0, int team=0, bool batch=false, bool stageMode=false)
         {
             role=profession;
             if(team==1) red=C(0x2d6e9e);
+            if(stageMode)
+            {
+                Color tint=team==1?C(0x235b8c):C(0xa83824);
+                coat=Color.Lerp(coat,tint,.40f);
+                cloth=Color.Lerp(cloth,tint,.40f);
+            }
             low = coarse;
             paint = material;
             string name=role==0?"Signalman":role==1?"Engineer":"Porter";

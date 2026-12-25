@@ -122,7 +122,12 @@ namespace TuringSignalRelay
                 else LoadDemo();
             } else LoadDemo();
 #endif
-            gameObject.AddComponent<ObserverHud>().Initialize(this);
+            var hud = gameObject.AddComponent<ObserverHud>();
+            hud.Initialize(this);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-stage") >= 0)
+                PresentationCommand("stage-on");
+#endif
             StartCoroutine(Poll());
             ReportWeb("ready");
         }
@@ -215,9 +220,14 @@ namespace TuringSignalRelay
                 while (more)
                 {
                     Exception failure = null;
+                    float deadline = Time.realtimeSinceStartup + .010f;
                     try
                     {
-                        for (int i = 0; i < 30 && more; i++) more = steps.MoveNext();
+                        do
+                        {
+                            more = steps.MoveNext();
+                        }
+                        while (more && Time.realtimeSinceStartup < deadline);
                     }
                     catch (Exception exception) { failure = exception; }
                     if (failure != null)
@@ -249,27 +259,64 @@ namespace TuringSignalRelay
         [UnityEngine.Scripting.Preserve]
         public void PresentationCommand(string command)
         {
-            foreach (var map in GetComponentsInChildren<ObserverMap>())
+            if (string.IsNullOrEmpty(command)) return;
+            if (command == "stage-on" || command == "stage-off")
+            {
+                bool stageOn = command == "stage-on";
+                var hud = GetComponent<ObserverHud>();
+                if (hud != null) hud.SetStageMode(stageOn);
+                foreach (var map in GetComponentsInChildren<ObserverMap>(true))
+                    if (!map.Mini) map.SetStageMode(stageOn);
+                return;
+            }
+            foreach (var map in GetComponentsInChildren<ObserverMap>(true))
             {
                 if (map.Mini) continue;
                 if (command == "ordinary" || command == "finals") map.SelectQuality(command == "finals");
-                if (command == "director-on" || command == "director-off") map.Director.Enable(command == "director-on");
+                else if (command == "director-on" || command == "director-off") map.Director.Enable(command == "director-on");
+                else if (command.StartsWith("camera-preset:", StringComparison.Ordinal))
+                    map.ApplyCameraPreset(command.Substring(14));
+                else if (command.StartsWith("camera:", StringComparison.Ordinal))
+                {
+                    string[] parts = command.Substring(7).Split(',');
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var style = System.Globalization.NumberStyles.Float;
+                    if (parts.Length >= 3 &&
+                        float.TryParse(parts[0], style, inv, out float z) &&
+                        float.TryParse(parts[1], style, inv, out float x) &&
+                        float.TryParse(parts[2], style, inv, out float y))
+                    {
+                        float hold = parts.Length >= 4 && float.TryParse(parts[3], style, inv, out float h) ? h : 8f;
+                        map.ApplyCameraView(z, x, y, hold);
+                    }
+                }
             }
         }
         [UnityEngine.Scripting.Preserve]
         public void ReplayCommand(string command)
         {
-            if (Playback.Frames.Count == 0 || IsLive) return;
+            if (Playback.Frames.Count == 0 || IsLive || string.IsNullOrEmpty(command)) return;
             if (command == "play")
             {
                 if (Playback.Index == Playback.Frames.Count - 1) Playback.Seek(0);
                 Playback.Playing = true;
             }
             else if (command == "pause") Playback.Playing = false;
+            else if (command.StartsWith("seek-play:", StringComparison.Ordinal) && int.TryParse(command.Substring(10), out var jumpTick))
+            {
+                Playback.Seek(jumpTick);
+                Playback.Playing = true;
+            }
             else if (command.StartsWith("seek:", StringComparison.Ordinal) && int.TryParse(command.Substring(5), out var tick))
             {
                 Playback.Playing = false;
                 Playback.Seek(tick);
+            }
+            else if (command.StartsWith("speed:", StringComparison.Ordinal) &&
+                float.TryParse(command.Substring(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var speed) &&
+                float.IsFinite(speed) && speed >= .25f && speed <= 4f)
+            {
+                Playback.Speed = speed;
             }
             else return;
             ReportWeb("playback");

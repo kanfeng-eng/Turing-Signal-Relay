@@ -24,7 +24,12 @@ namespace TuringSignalRelay
 
         internal static float Fit(Camera camera, Vector3 center, float width, float height)
         {
-            Quaternion inverse = Quaternion.Inverse(camera.transform.localRotation);
+            return FitAtRotation(camera.transform.localRotation, camera.aspect, center, width, height);
+        }
+
+        internal static float FitAtRotation(Quaternion rotation, float aspect, Vector3 center, float width, float height)
+        {
+            Quaternion inverse = Quaternion.Inverse(rotation);
             float horizontal = 0, vertical = 0;
             for (int x = -1; x <= 1; x += 2)
                 for (int z = -1; z <= 1; z += 2)
@@ -34,7 +39,7 @@ namespace TuringSignalRelay
                         horizontal = Mathf.Max(horizontal, Mathf.Abs(corner.x));
                         vertical = Mathf.Max(vertical, Mathf.Abs(corner.y));
                     }
-            return Mathf.Max(vertical, horizontal / camera.aspect) / .9f;
+            return Mathf.Max(vertical, horizontal / Mathf.Max(.01f, aspect)) / .9f;
         }
 
         internal static Mesh Build(Transform backdrop, float width, float height, bool duel, Material ground, Material foothills, Material peaks)
