@@ -119,22 +119,22 @@ function buildCutlineText(row: PublicStandingRow, all: PublicStandingRow[]): str
   const r8 = all[7]
   const r9 = all[8]
   if (row.rank <= 4) {
-    if (!r5) return '胜者组 TOP 4 · 线下双败两条命'
+    if (!r5) return '一档种子池 TOP 4 · 线下平等双败'
     const lead = row.seriesPoints - r5.seriesPoints
     return lead > 0
-      ? `胜者组 TOP 4 · 领先第 5 名 +${lead} 分`
-      : '胜者组 TOP 4 · 与第 5 名同分，凭破平领先'
+      ? `一档种子池 TOP 4 · 领先第 5 名 +${lead} 分`
+      : '一档种子池 TOP 4 · 与第 5 名同分，凭破平领先'
   }
   if (row.rank <= 8) {
     const to4 = r4 ? Math.max(0, r4.seriesPoints - row.seriesPoints) : 0
     const lead9 = r9 ? row.seriesPoints - r9.seriesPoints : 0
-    const a = to4 > 0 ? `距胜者组差 ${to4} 分` : '与第 4 名同分（拼破平）'
+    const a = to4 > 0 ? `距一档种子差 ${to4} 分` : '与第 4 名同分（拼破平）'
     const b = r9 ? (lead9 > 0 ? `领先第 9 名 +${lead9} 分` : '与第 9 名同分') : ''
-    return b ? `败者组 TOP 8 · ${a} · ${b}` : `败者组 TOP 8 · ${a}`
+    return b ? `二档挑战池 TOP 8 · ${a} · ${b}` : `二档挑战池 TOP 8 · ${a}`
   }
   const to8 = r8 ? Math.max(0, r8.seriesPoints - row.seriesPoints) : 0
   const to4 = r4 ? Math.max(0, r4.seriesPoints - row.seriesPoints) : 0
-  return `距败者组线（第 8 名）差 ${to8} 分 · 距胜者组线差 ${to4} 分`
+  return `距决赛晋级线（第 8 名）差 ${to8} 分 · 距一档种子差 ${to4} 分`
 }
 
 function RecordBar({ wins, draws, losses }: { wins: number; draws: number; losses: number }) {
@@ -180,8 +180,8 @@ function renderFlexCard(
             : '#818cf8'
 
   const tierBadge = row.rank === 1 ? '初赛榜首 · TOP 1'
-    : row.rank <= 4 ? '胜者组晋级 · TOP 4（双败两条命）'
-      : row.rank <= 8 ? '败者组晋级 · TOP 8（线下决赛圈）'
+    : row.rank <= 4 ? '决赛一档种子 · TOP 4（线下平等双败）'
+      : row.rank <= 8 ? '决赛八强晋级 · TOP 8（二档挑战池）'
         : data.isLive
           ? `${data.summary.teamCount} 强全员单循环激战中`
           : `2026 图灵杯初赛 · ${data.summary.teamCount} 强正式完赛`
@@ -845,8 +845,8 @@ export function PublicBoardPage({ focusTeam }: { focusTeam?: string | undefined 
             {/* Zero-Horizontal-Scroll Responsive Standings Board */}
             <section className="pb-board-card" aria-label="初赛实时积分滚榜">
               <div className="pb-legend-strip">
-                <span className="pb-leg"><i className="leg-w" />前 4 胜者组（两条命）</span>
-                <span className="pb-leg"><i className="leg-l" />5–8 败者组（一条命）</span>
+                <span className="pb-leg"><i className="leg-w" />前 4 一档种子池</span>
+                <span className="pb-leg"><i className="leg-l" />5–8 二档挑战池（八强均两条命）</span>
                 <span className="pb-leg pb-mobile-hint">轻点任意行展开详细破平数据</span>
               </div>
               <table className="pb-table">
@@ -991,12 +991,12 @@ export function PublicBoardPage({ focusTeam }: { focusTeam?: string | undefined 
 
                         {afterTop4 && (
                           <tr className="pb-cutline cut-w">
-                            <td colSpan={8}><div><span>▲ 胜者组线 · TOP 4（双败两条命）</span></div></td>
+                            <td colSpan={8}><div><span>▲ 一档种子池 · TOP 4（分档保护抽签）</span></div></td>
                           </tr>
                         )}
                         {afterTop8 && (
                           <tr className="pb-cutline cut-l">
-                            <td colSpan={8}><div><span>▲ 败者组线 · TOP 8（线下决赛圈）</span></div></td>
+                            <td colSpan={8}><div><span>▲ 决赛晋级线 · TOP 8（线下八强平等双败）</span></div></td>
                           </tr>
                         )}
                       </Fragment>

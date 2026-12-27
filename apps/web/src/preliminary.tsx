@@ -190,22 +190,22 @@ function buildCutlineSummary(own: StandingRow, all: StandingRow[]): string {
   const r8 = all[7]
   const r9 = all[8]
   if (own.rank <= 4) {
-    if (!r5) return '当前位列胜者组（Top 4 · 线下双败两条命）'
+    if (!r5) return '当前位列一档种子池（Top 4 · 线下平等双败）'
     const lead = own.seriesPoints - r5.seriesPoints
     return lead > 0
-      ? `胜者组（Top 4）· 领先第 5 名 +${lead} 分`
-      : '胜者组（Top 4）· 与第 5 名同分，凭破平领先'
+      ? `一档种子池（Top 4）· 领先第 5 名 +${lead} 分`
+      : '一档种子池（Top 4）· 与第 5 名同分，凭破平领先'
   }
   if (own.rank <= 8) {
     const to4 = r4 ? Math.max(0, r4.seriesPoints - own.seriesPoints) : 0
     const lead9 = r9 ? own.seriesPoints - r9.seriesPoints : 0
-    const gap4Text = to4 > 0 ? `距胜者组差 ${to4} 分` : '与第 4 名同分（看破平）'
+    const gap4Text = to4 > 0 ? `距一档种子差 ${to4} 分` : '与第 4 名同分（看破平）'
     const lead9Text = r9 ? (lead9 > 0 ? `领先第 9 名 +${lead9} 分` : '与第 9 名同分') : ''
-    return lead9Text ? `败者组（Top 8）· ${gap4Text} · ${lead9Text}` : `败者组（Top 8）· ${gap4Text}`
+    return lead9Text ? `二档挑战池（Top 8）· ${gap4Text} · ${lead9Text}` : `二档挑战池（Top 8）· ${gap4Text}`
   }
   const to8 = r8 ? Math.max(0, r8.seriesPoints - own.seriesPoints) : 0
   const to4 = r4 ? Math.max(0, r4.seriesPoints - own.seriesPoints) : 0
-  return `距败者组线（第 8 名）差 ${to8} 分 · 距胜者组线（第 4 名）差 ${to4} 分`
+  return `距决赛晋级线（第 8 名）差 ${to8} 分 · 距一档种子（第 4 名）差 ${to4} 分`
 }
 
 export function PreliminaryPage({ session }: { session: Session }) {
@@ -621,7 +621,7 @@ export function PreliminaryPage({ session }: { session: Session }) {
             <li><strong>小场 Bo2 净胜场数</strong>：<code>胜场 − 负场</code>（鼓励 <code>2:0</code> 干脆取胜）。</li>
             <li><strong>场均 Bo2 净胜分</strong>：<code>总净胜分 ÷ 实际进行的 Bo2 场次</code>（确保早停与打满 3 场公平）。</li>
           </ol>
-          <p className="muted">前 <strong>4</strong> 名晋级线下决赛<strong>胜者组（两条命）</strong>，第 <strong>5–8</strong> 名进入<strong>败者组（一条命）</strong>。</p>
+          <p className="muted">前 <strong>8</strong> 名晋级线下八强平等双败决赛（全员从胜者组两条命起跑）：前 <strong>4</strong> 名为一档种子池，第 <strong>5–8</strong> 名为二档挑战池，首轮分档保护抽签对阵。</p>
         </div>
       </details>
 
@@ -720,8 +720,8 @@ export function PreliminaryPage({ session }: { session: Session }) {
                     <div className="own-spot-title">
                       <strong>{ownRow.teamName}</strong>
                       {liveTeamIds.has(ownRow.teamId) && <span className="prelim-live-pill">LIVE</span>}
-                      {ownRow.bracketZone === 'winner' && <span className="prelim-zone zone-winner">胜者组</span>}
-                      {ownRow.bracketZone === 'loser' && <span className="prelim-zone zone-loser">败者组</span>}
+                      {ownRow.bracketZone === 'winner' && <span className="prelim-zone zone-winner">一档种子</span>}
+                      {ownRow.bracketZone === 'loser' && <span className="prelim-zone zone-loser">二档挑战</span>}
                     </div>
                     <p className="own-spot-gap">{buildCutlineSummary(ownRow, data.standings)}</p>
                   </div>
@@ -743,7 +743,7 @@ export function PreliminaryPage({ session }: { session: Session }) {
                 title={isLive ? '初赛实时积分滚榜' : '初赛正式积分榜单'}
                 caption={isLive
                   ? '名次变动自动平滑超车并标注升降；点击任意战队查看该队全部双边 Bo2 比分与 2D/3D 公开回放。'
-                  : '依据 4 级破平规则最终结算（前 4 晋级线下胜者组、5–8 名进败者组）；点击任意战队查看全部双边 Bo2 比分与 2D/3D 公开回放。'}
+                  : '依据 4 级破平规则最终结算（前 8 晋级线下平等双败决赛：1–4 名一档种子、5–8 名二档挑战）；点击任意战队查看全部双边 Bo2 比分与 2D/3D 公开回放。'}
               >
                 {!filteredStandings.length ? (
                   <Empty title={data.standings.length ? '未找到匹配战队' : '暂无正式赛积分记录'}>
@@ -817,8 +817,8 @@ export function PreliminaryPage({ session }: { session: Session }) {
                                     </button>
                                     {isPlaying && <span className="prelim-live-pill" title="当前正在进行正式赛">LIVE</span>}
                                     {isOwn && <span className="prelim-zone zone-own">本队</span>}
-                                    {row.bracketZone === 'winner' && <span className="prelim-zone zone-winner prelim-hide-sm">胜者组</span>}
-                                    {row.bracketZone === 'loser' && <span className="prelim-zone zone-loser prelim-hide-sm">败者组</span>}
+                                    {row.bracketZone === 'winner' && <span className="prelim-zone zone-winner prelim-hide-sm">一档种子</span>}
+                                    {row.bracketZone === 'loser' && <span className="prelim-zone zone-loser prelim-hide-sm">二档挑战</span>}
                                     {row.disqualified && <span className="muted">（已取消资格）</span>}
                                   </div>
                                   <div className="prelim-mobile-sub mono">
@@ -862,19 +862,19 @@ export function PreliminaryPage({ session }: { session: Session }) {
                               </td>
                             </tr>
                             {afterWinnerCut && (
-                              <tr className="prelim-cutline-row cut-winner" aria-label="胜者组晋级线">
+                              <tr className="prelim-cutline-row cut-winner" aria-label="一档种子池分界线">
                                 <td colSpan={7}>
                                   <div className="prelim-cutline-inner">
-                                    <span>▲ 胜者组晋级线 · TOP 4（线下双败两条命）</span>
+                                    <span>▲ 一档种子池 · TOP 4（分档保护抽签种子）</span>
                                   </div>
                                 </td>
                               </tr>
                             )}
                             {afterLoserCut && (
-                              <tr className="prelim-cutline-row cut-loser" aria-label="败者组晋级线">
+                              <tr className="prelim-cutline-row cut-loser" aria-label="决赛晋级线">
                                 <td colSpan={7}>
                                   <div className="prelim-cutline-inner">
-                                    <span>▲ 败者组晋级线 · TOP 8（线下决赛入场券）</span>
+                                    <span>▲ 决赛晋级线 · TOP 8（线下八强平等双败 · 均两条命）</span>
                                   </div>
                                 </td>
                               </tr>
