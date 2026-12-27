@@ -12,7 +12,7 @@ internal sealed class EvaluationQueue(ContestDb db)
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var due=db.Matches.AsNoTracking().Where(m=>m.Status=="queued"&&m.Attempts<2&&(m.ScheduledUtc==null||m.ScheduledUtc<=now));
         DateTime yieldCutoff=now.AddSeconds(-45);
-        var match=await Order(due.Where(m=>m.Kind=="official"),yieldCutoff).FirstOrDefaultAsync(ct);
+        var match=await Order(due.Where(m=>m.Kind=="finals"||m.Kind=="official"),yieldCutoff).FirstOrDefaultAsync(ct);
         if(match==null)
         {
             var build=await db.Submissions.AsNoTracking().Where(s=>s.Status=="queued"&&s.Attempts<2)

@@ -171,6 +171,12 @@ internal sealed class AtomicEvaluation(ContestDb db,ContestPaths paths,SandboxCl
         }
         var outcomes = await Task.WhenAll(RunGameAsync(0, new[] { 0, 1 }, config, map), RunGameAsync(1, new[] { 1, 0 }, config, map));
         var series = RelaySeries.Aggregate(outcomes[0], outcomes[1], match.DecisiveAttackerTeam, decisiveRequired: allowDecisive);
+        if (match.Kind == "finals" && series.status == "needs-decisive-stage")
+        {
+            series.status = "completed";
+            series.decision = "draw";
+            series.winnerTeam = -1;
+        }
         if (series.status == "needs-decisive-stage")
         {
             string progText = mysteryBox ? "加密盲盒对局仍在结算中。" : "常规双局完全同分，正在进行3分钟攻防决胜。";

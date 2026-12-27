@@ -23,7 +23,8 @@ builder.Services.ConfigureApplicationCookie(options => {
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Strict;
     options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    options.ExpireTimeSpan = TimeSpan.FromHours(2);
+    options.ExpireTimeSpan = TimeSpan.FromHours(6);
+    options.SlidingExpiration = true;
     options.LoginPath = "/Login";
     options.Events.OnRedirectToLogin = context => {
         if (context.Request.Path.StartsWithSegments("/api")) context.Response.StatusCode = 401;
@@ -139,6 +140,14 @@ using (var scope = app.Services.CreateScope())
         Console.WriteLine("JUDGE_ACCOUNT_CREATED " + args[1]);
         return;
     }
+    if (args.Length == 2 && args[0] == "create-screen")
+    {
+        string password = Console.ReadLine() ?? "";
+        var result = await scope.ServiceProvider.GetRequiredService<AccountAdmin>().CreateScreenAsync(args[1], password);
+        if (!result.Succeeded) throw new InvalidOperationException(string.Join(" ", result.Errors.Select(x => x.Description)));
+        Console.WriteLine("SCREEN_ACCOUNT_CREATED " + args[1]);
+        return;
+    }
     if (args.Length == 2 && args[0] == "backup")
     {
         if (ContestProvider.UsePostgres) throw new InvalidOperationException("Use an approved PostgreSQL backup, not the SQLite backup command."); string destination = Path.GetFullPath(args[1]);
@@ -156,9 +165,15 @@ app.Use(async (context, next) => {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "same-origin";
     bool observer = context.Request.Path.StartsWithSegments("/observer");
-    context.Response.Headers["Content-Security-Policy"] = observer
-        ? "default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
-        : "default-src 'self'; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    bool desk = context.Request.Path.StartsWithSegments("/desk");
+    bool audience = context.Request.Path.StartsWithSegments("/live-client") || context.Request.Path.StartsWithSegments("/key");
+    context.Response.Headers["Content-Security-Policy"] = desk
+        ? "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+        : observer
+            ? "default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+            : audience
+                ? "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+                : "default-src 'self'; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     context.Response.Headers.CacheControl = "no-store";
     await next();
 });
@@ -191,6 +206,7 @@ ContestApi.Map(app); SessionApi.Map(app); WorkflowApi.Map(app); R4FeatureApi.Map
 JudgeTeamApi.Map(app);
 FinalEntryApi.Map(app);
 FinalsPortalApi.Map(app);
+BroadcastRelay.Map(app);
 JudgeMessageApi.Map(app);
 SubmissionPackageApi.Map(app);
 PlatformUpgradeApi.Map(app);

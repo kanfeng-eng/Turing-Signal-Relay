@@ -31,7 +31,7 @@ type JudgeTeamSearch = { teamId?: string }
 function safeReturn(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || raw.includes('#') || raw.includes('\\')) return undefined
   const path = raw.split('?')[0] ?? ''
-  if (!/^\/(?:lobby|team|versions|finals|challenges|practice|trials|playground|survey|dossier|preliminary|judge(?:\/teams)?|matches(?:\/[A-Za-z0-9_-]{1,80})?)$/.test(path) || raw.length > 200) return undefined
+  if (!/^\/(?:lobby|team|versions|finals|challenges|practice|trials|playground|survey|dossier|preliminary|desk(?:\/[A-Za-z0-9_/-]{0,80})?|judge(?:\/teams)?|matches(?:\/[A-Za-z0-9_-]{1,80})?)$/.test(path) || raw.length > 200) return undefined
   return raw
 }
 function listSearch(raw: Record<string, unknown>): ListSearch {
@@ -43,7 +43,7 @@ function viewSearch(raw: Record<string, unknown>): ViewSearch {
   return from ? {game,from} : {game}
 }
 function loginSearch(raw: Record<string, unknown>): LoginSearch {
-  const next = safeReturn(raw.next)
+  const next = safeReturn(raw.next) ?? safeReturn(raw.returnUrl)
   return next ? { next } : {}
 }
 function Protected({ render }: { render: (session: Session) => ReactNode }) {
@@ -62,6 +62,10 @@ function Protected({ render }: { render: (session: Session) => ReactNode }) {
   if (a.pending) return <div className="center-state"><Pending/></div>
   if (a.error && !a.data) return <div className="center-state"><ErrorNotice error={a.error} retry={a.retry}/></div>
   if (!a.data) return <div className="center-state"><Pending>正在返回登录页…</Pending></div>
+  if (a.data.isScreen && !a.data.isJudge) {
+    window.location.replace('/desk/screen')
+    return <div className="center-state"><Pending>正在进入大屏输出…</Pending></div>
+  }
   return <Shell key={JSON.stringify(scope(a.data))} session={a.data} onLogout={a.signOut}>{render(a.data)}</Shell>
 }
 function LoginPage() {
@@ -70,7 +74,7 @@ function LoginPage() {
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   useEffect(() => {
-    if (a.data) window.location.replace(next ?? '/lobby')
+    if (a.data) window.location.replace(a.data.isScreen && !a.data.isJudge ? '/desk/screen' : (next ?? '/lobby'))
   },[a.data,next])
   if (a.data) return <div className="center-state"><Pending>正在进入赛事工作台…</Pending></div>
   const send = async (event: FormEvent<HTMLFormElement>) => {
@@ -81,7 +85,7 @@ function LoginPage() {
     const username = String(fields.get('username') ?? '')
     const password = String(fields.get('password') ?? '')
     setError(''); setBusy(true)
-    try { await login(username,password); form.reset(); window.location.replace(next ?? '/lobby') }
+    try { const s = await login(username,password); form.reset(); window.location.replace(s.isScreen && !s.isJudge ? '/desk/screen' : (next ?? '/lobby')) }
     catch (e) {
       const input = form.elements.namedItem('password')
       if (input instanceof HTMLInputElement) input.value = ''

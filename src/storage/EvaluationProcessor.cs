@@ -28,7 +28,7 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
     public async Task<bool> ProcessOneAsync(CancellationToken cancellation)
     {
         DateTime now = DateTime.UtcNow;
-        bool officialDue = await db.Matches.AnyAsync(x => x.Status == "queued" && x.Kind == "official" &&
+        bool officialDue = await db.Matches.AnyAsync(x => x.Status == "queued" && (x.Kind == "finals" || x.Kind == "official") &&
             (x.ScheduledUtc == null || x.ScheduledUtc <= now), cancellation);
         var submission = officialDue ? null : await db.Submissions.OrderBy(x => x.CreatedUtc).FirstOrDefaultAsync(x => x.Status == "queued", cancellation);
         if (submission != null)
@@ -59,7 +59,8 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
             await using var claim = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation);
             DateTime yieldCutoff = now.AddSeconds(-45);
             match = await db.Matches.Where(x => x.Status == "queued" && (x.ScheduledUtc == null || x.ScheduledUtc <= now))
-                .OrderByDescending(x => x.Kind == "official")
+                .OrderByDescending(x => x.Kind == "finals")
+                .ThenByDescending(x => x.Kind == "official")
                 .ThenBy(x => x.EventName == OfficialAiOperations.EvoHuntEvent && x.CreatedUtc > yieldCutoff)
                 .ThenBy(x => x.ScheduledUtc ?? x.CreatedUtc).ThenBy(x => x.CreatedUtc)
                 .FirstOrDefaultAsync(cancellation);
@@ -190,6 +191,12 @@ public sealed class EvaluationProcessor(ContestDb db, ContestPaths paths, Sandbo
         }
         var outcomes = await Task.WhenAll(RunGameAsync(0, new[] { 0, 1 }, config, map), RunGameAsync(1, new[] { 1, 0 }, config, map));
         var series = RelaySeries.Aggregate(outcomes[0], outcomes[1], match.DecisiveAttackerTeam, decisiveRequired: allowDecisive);
+        if (match.Kind == "finals" && series.status == "needs-decisive-stage")
+        {
+            series.status = "completed";
+            series.decision = "draw";
+            series.winnerTeam = -1;
+        }
         if (series.status == "needs-decisive-stage")
         {
             match.Diagnostic = mysteryBox ? "加密盲盒对局仍在结算中。" : "常规双局完全同分，正在进行3分钟攻防决胜。";

@@ -17,6 +17,40 @@ import type { FinalsTeamWorkspace } from './finals-api'
 import { Button, Empty, ErrorNotice, Icon, Panel, Pending, Status } from './ui'
 import './finals.css'
 
+function ReleasedGames() {
+  const [rows, setRows] = useState<Array<{ key: string, red: string, blue: string }>>([])
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    let timer = 0
+    const refresh = async () => {
+      try {
+        if (document.hidden) return
+        const response = await fetch('/api/broadcast/replays', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+        if (!response.ok) throw new Error()
+        const data = await response.json()
+        if (active) { setRows(data); setFailed(false) }
+      } catch {
+        if (active) { setRows([]); setFailed(true) }
+      } finally {
+        if (active) timer = window.setTimeout(refresh, 6000)
+      }
+    }
+    void refresh()
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [])
+  return <section aria-label="解说回放">
+    <h2>已解说的单场回放</h2>
+    <p className="fn-note">{failed ? '回放连接中断，正在重试。' : rows.length ? '按上传时间排列，红方在前。' : '等待现场裁判上传。'}</p>
+    {rows.map(row => <p key={row.key}>
+      <a className="button button-secondary" href={'/api/broadcast/replays/'+encodeURIComponent(row.key)} download>
+        {row.key}　{row.red} 对 {row.blue}　↓ 下载
+      </a>
+    </p>)}
+  </section>
+}
+
+
 function formatCountdown(targetIso: string | null | undefined, nowMs: number): string {
   if (!targetIso) return '待定'
   const diffSec = Math.max(0, Math.floor((new Date(targetIso).getTime() - nowMs) / 1000))
@@ -271,6 +305,7 @@ export function FinalsPage({ session }: { session: Session }) {
           </div>
         </div>
         <h1>{d.teamName} · 总决赛专区</h1>
+        <ReleasedGames />
         {d.announcementNote && <p className="fn-note">{d.announcementNote}</p>}
 
         {hotfixPhase === 'open' && d.hotfixEligible ? (

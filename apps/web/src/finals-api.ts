@@ -243,3 +243,11 @@ export const bindJudgeFinalsReplayPack = (fileName: string, note: string) =>
 
 export const uploadJudgeFinalsReplayPack = (body: FormData) =>
   finalsPost<JudgeFinalsOverview>('/api/judge/finals/replay-pack/upload', body)
+
+export type JudgeDeskMode = { mode: 'live' | 'rehearsal'; rehearsalAvailable: boolean }
+
+export const getJudgeDeskMode = (signal?: AbortSignal) =>
+  partyGet<JudgeDeskMode>('/api/judge/finals/desk-mode', signal)
+
+export const setJudgeDeskMode = (mode: 'live' | 'rehearsal') =>
+  finalsPost<JudgeDeskMode>('/api/judge/finals/desk-mode', { mode })

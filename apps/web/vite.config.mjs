@@ -11,7 +11,7 @@ if (!['http:', 'https:'].includes(api.protocol) || !['127.0.0.1', 'localhost', '
 const port = Number(process.env.TSR_VITE_PORT ?? '5173')
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid TSR_VITE_PORT')
 const proxy = Object.fromEntries(
-  ['/api', '/observer', '/downloads', '/health','^/Register(?:[/?]|$)','/vendor/tabler','/css','/js','/images'].map(path => [path, { target: api.origin }])
+  ['/api', '^/broadcast(?:[/?]|$)', '^/desk(?:[/?]|$)', '^/live-client(?:[/?]|$)', '/live-api/', '^/key(?:[/?]|$)', '/relay/', '/observer', '/downloads', '/health','^/Register(?:[/?]|$)','/vendor/tabler','/css','/js','/images'].map(path => [path, { target: api.origin }])
 )
 export default defineConfig({
   plugins: [react(), tailwind()],

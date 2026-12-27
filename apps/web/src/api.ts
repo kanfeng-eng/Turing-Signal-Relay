@@ -7,7 +7,7 @@ export type Side = NonNullable<Wire['MatchRound']['ownSide']>
 export type Seat = Wire['MatchRound']['redSeat']
 export type Game = Wire['MatchRound']['game']
 
-export type Session = Omit<Wire['SessionProfile'], 'username'> & { username: string; teamName?: string }
+export type Session = Omit<Wire['SessionProfile'], 'username'> & { username: string; teamName?: string; isScreen?: boolean }
 export type VersionOption = Wire['LobbyVersion']
 export type Lobby = Wire['LobbyVersionsPage']
 export type MatchRow = Pick<Wire['MatchMetadata'], 'id' | 'kind' | 'status' | 'createdUtc' | 'teamAId' | 'teamBId' |
@@ -104,7 +104,7 @@ function asSession(body: unknown): Session {
   const username = str(v.username)
   if (!username || typeof v.isJudge !== 'boolean') throw new ApiError(502)
   const teamName = str(v.teamName)
-  return { username, teamId: maybeString(v.teamId), isJudge: v.isJudge, ...(teamName ? { teamName } : {}) }
+  return { username, teamId: maybeString(v.teamId), isJudge: v.isJudge, isScreen: v.isScreen === true, ...(teamName ? { teamName } : {}) }
 }
 export async function currentSession(signal?: AbortSignal): Promise<Session | null> {
   try { return asSession(await getJson('/api/session', signal)) }

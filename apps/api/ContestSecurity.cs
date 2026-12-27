@@ -8,7 +8,14 @@ namespace TuringSignalRelay.Platform;
 public sealed class AccountAdmin(ContestDb db, UserManager<ContestUser> users, RoleManager<IdentityRole> roles)
 {
     // The server bootstrap command is the only account-provisioning path for judges.
-    public async Task<IdentityResult> CreateJudgeAsync(string username, string password)
+    public Task<IdentityResult> CreateJudgeAsync(string username, string password) =>
+        CreateRoleAccountAsync(username, password, "Judge");
+
+    // Provision a strict read-only big-screen projection account (no Judge control permissions).
+    public Task<IdentityResult> CreateScreenAsync(string username, string password) =>
+        CreateRoleAccountAsync(username, password, "BroadcastScreen");
+
+    private async Task<IdentityResult> CreateRoleAccountAsync(string username, string password, string roleName)
     {
         if (username.Length is < 3 or > 64 || password.Length > 256)
             return IdentityResult.Failed(new IdentityError { Description = "用户名须为 3–64 个字符。"});
@@ -16,12 +23,12 @@ public sealed class AccountAdmin(ContestDb db, UserManager<ContestUser> users, R
         var account = new ContestUser { UserName = username };
         var result = await users.CreateAsync(account, password);
         if (!result.Succeeded) return result;
-        if (!await roles.RoleExistsAsync("Judge"))
+        if (!await roles.RoleExistsAsync(roleName))
         {
-            result = await roles.CreateAsync(new IdentityRole("Judge"));
+            result = await roles.CreateAsync(new IdentityRole(roleName));
             if (!result.Succeeded) return result;
         }
-        result = await users.AddToRoleAsync(account, "Judge");
+        result = await users.AddToRoleAsync(account, roleName);
         if (!result.Succeeded) return result;
         await transaction.CommitAsync();
         return result;

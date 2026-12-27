@@ -26,7 +26,7 @@ internal static class SessionApi
             if (!result.Succeeded) return Results.Json(new { error = "Sign-in failed." }, statusCode: result.IsLockedOut ? 429 : 401);
             var account = await users.FindByNameAsync(input.Username);
             if (account is null) { await signIn.SignOutAsync(); return Results.Unauthorized(); }
-            return Results.Ok(new { username = account.UserName, teamId = account.TeamId, isJudge = await users.IsInRoleAsync(account, "Judge") });
+            return Results.Ok(new { username = account.UserName, teamId = account.TeamId, isJudge = await users.IsInRoleAsync(account, "Judge"), isScreen = await users.IsInRoleAsync(account, "BroadcastScreen") });
         });
         app.MapPost("/api/session/logout", async (HttpContext context, IAntiforgery csrf, SignInManager<ContestUser> signIn) =>
         {
@@ -60,6 +60,6 @@ internal static class SessionApi
     }
 
     private static object View(HttpContext context, ContestUser user) =>
-        new { username = user.UserName, teamId = user.TeamId, isJudge = context.User.IsInRole("Judge") };
+        new { username = user.UserName, teamId = user.TeamId, isJudge = context.User.IsInRole("Judge"), isScreen = context.User.IsInRole("BroadcastScreen") };
 }
 

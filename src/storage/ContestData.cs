@@ -129,6 +129,14 @@ public sealed class ContestDb(DbContextOptions<ContestDb> options) : IdentityDbC
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        // Hide private finals matches & artifacts from all normal portal/contestant/legacy queries.
+        // Worker, Bridge, Fixture (and explicitly IgnoreQueryFilters internal bridge endpoints) can access them.
+        if (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name is not ("Worker" or "Bridge" or "Fixture")
+            || Environment.GetEnvironmentVariable("LIVE_QA_FILTER") == "1")
+        {
+            builder.Entity<ContestMatch>().HasQueryFilter(row => row.Kind != "finals");
+            builder.Entity<MatchArtifact>().HasQueryFilter(row => Matches.Any(m => m.Id == row.MatchId && m.Kind != "finals"));
+        }
         builder.Entity<TeamDossierContact>().HasKey(x => x.TeamId);
         builder.Entity<TeamDossierContact>().HasOne<Team>().WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<PersonalHiddenAiVersion>().HasKey(x => new { x.UserId, x.SubmissionId });
@@ -289,7 +297,7 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
         requestKey = requestId.ToString("N");
         await using var transaction = db.Database.CurrentTransaction == null
             ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellation) : null;
-        var existing = await db.Matches.SingleOrDefaultAsync(x => x.RequestKey == requestKey, cancellation);
+        var existing = await db.Matches.IgnoreQueryFilters().SingleOrDefaultAsync(x => x.RequestKey == requestKey, cancellation);
         if (existing != null)
         {
             if (existing.InitiatorUserId != null && initiatorUserId != existing.InitiatorUserId)
@@ -310,7 +318,7 @@ public sealed class ContestOperations(ContestDb db, ContestPaths paths, IConfigu
             throw new ArgumentException("官方 AI 仅可通过挑战入口使用。");
         if (await db.Teams.AnyAsync(x => (x.Id == first.TeamId || x.Id == second.TeamId) && x.Disqualified, cancellation))
             throw new ArgumentException("存在已取消参赛资格的队伍。");
-        if (kind != "official")
+        if (kind != "official" && kind != "finals")
         {
             int teamLimit = MaxActivePerTeam;
             var participants = (officialAi || playground) ? [first.TeamId] : new[] { first.TeamId, second.TeamId };

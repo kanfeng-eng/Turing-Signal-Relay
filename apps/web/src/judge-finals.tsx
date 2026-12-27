@@ -8,9 +8,11 @@ import { partyError } from './party-api'
 import {
   bindJudgeFinalsReplayPack,
   controlJudgeFinalsHotfix,
+  getJudgeDeskMode,
   getJudgeFinalsOverview,
   proxyUploadJudgeFinalsHotfix,
   saveJudgeFinalsConfig,
+  setJudgeDeskMode,
   updateJudgeFinalsTeam,
   uploadJudgeFinalsReplayPack,
 } from './finals-api'
@@ -50,6 +52,25 @@ export function JudgeFinalsPanel({ session }: { session: Session }) {
     queryFn: ({ signal }) => getJudgeFinalsOverview(signal),
     enabled: session.isJudge,
     refetchInterval: collapsed ? false : 10000,
+  })
+  const deskModeKey = ['judge-finals-desk-mode'] as const
+  const deskModeQ = useQuery({
+    queryKey: deskModeKey,
+    queryFn: ({ signal }) => getJudgeDeskMode(signal),
+    enabled: session.isJudge,
+    refetchInterval: collapsed ? false : 10000,
+  })
+  const deskModeMut = useMutation({
+    mutationFn: (mode: 'live' | 'rehearsal') => setJudgeDeskMode(mode),
+    onSuccess: async res => {
+      setErrMsg('')
+      setToast(res.mode === 'rehearsal' ? '导播台已切入【彩排模式】（完全隔离正式库，可放心演练）。' : '导播台已切回【正式模式】（直连八强封版与正式评测）。')
+      await qc.invalidateQueries({ queryKey: deskModeKey })
+    },
+    onError: e => {
+      setToast('')
+      setErrMsg(partyError(e))
+    },
   })
 
   const [deadlineLocal, setDeadlineLocal] = useState('')
@@ -217,6 +238,7 @@ export function JudgeFinalsPanel({ session }: { session: Session }) {
                 </span>
               </>
             )}
+            <a href="/desk/" className="button button-primary">导播台</a>
             <Link to="/finals" className="button button-secondary">预览专区</Link>
             <Button onClick={toggleCollapsed}>{collapsed ? '展开管理' : '收起'}</Button>
           </div>
@@ -238,6 +260,31 @@ export function JudgeFinalsPanel({ session }: { session: Session }) {
           <>
             {toast && <p role="status" className="notice">{toast}</p>}
             {errMsg && <p role="alert" className="notice notice-error">{errMsg}</p>}
+
+            {deskModeQ.data && (
+              <div className="fn-judge-section">
+                <h3>零、导播台模式切换（正式模式 / 彩排模式）</h3>
+                <div className="fn-actions">
+                  <span className={`fn-pill ${deskModeQ.data.mode === 'live' ? 'fn-pill-hot' : 'fn-pill-warn'}`}>
+                    当前：{deskModeQ.data.mode === 'live' ? '正式模式（finals-20261228 · 真实八强）' : '彩排模式（rehearsal-1228 · 隔离演练）'}
+                  </span>
+                  <a href="/desk/" className="button button-primary">打开导播台 (/desk/)</a>
+                  <a href="/desk/screen" target="_blank" rel="noreferrer" className="button button-secondary">独立大屏 (/desk/screen)</a>
+                  {deskModeQ.data.rehearsalAvailable && (
+                    <Button
+                      disabled={deskModeMut.isPending}
+                      onClick={() => deskModeMut.mutate(deskModeQ.data!.mode === 'live' ? 'rehearsal' : 'live')}
+                    >
+                      {deskModeMut.isPending
+                        ? '切换中…'
+                        : deskModeQ.data.mode === 'live'
+                          ? '切入彩排模式（隔离演练）'
+                          : '切回正式模式（正式比赛）'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="fn-judge-kpis">
               <div className="fn-judge-kpi">

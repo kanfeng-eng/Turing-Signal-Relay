@@ -109,17 +109,24 @@ function Nav({
   finalsInitialFrozen?: boolean
 }) {
   return <nav className="side-nav" aria-label="赛事导航">
-    {showFinals && <>
+    {(showFinals || judge) && <>
       <span className="group-label fn-nav-group">2026 总决赛</span>
-      <Link to="/finals" className="side-link side-link-finals" activeProps={{'aria-current':'page'}} title="总决赛专区"
+      {showFinals && <Link to="/finals" className="side-link side-link-finals" activeProps={{'aria-current':'page'}} title="总决赛专区"
         data-testid={close ? 'mobile-nav-finals' : 'nav-finals'} onClick={close}>
         <Icon name="trophy"/>
         <span className="fn-nav-label">总决赛专区</span>
         <span className={`fn-nav-badge ${finalsHotfixOpen ? 'fn-nav-badge-hot' : ''}`}>
           {finalsHotfixOpen ? '热修中' : finalsInitialFrozen ? '已封版' : '交稿'}
         </span>
-      </Link>
+      </Link>}
+      {judge && <a className="side-link side-link-finals" href="/desk/" title="总决赛解说导播与裁判值机台"
+        data-testid={close ? 'mobile-nav-desk' : 'nav-desk'} onClick={close}>
+        <Icon name="radio"/><span>总决赛导播台</span>
+      </a>}
     </>}
+    <a className="side-link" href="/broadcast" data-testid={close ? 'mobile-nav-broadcast' : 'nav-broadcast'} onClick={close}>
+      <Icon name="radio"/><span>决赛现场</span>
+    </a>
     <span className="group-label">工作台</span>
     <Link to="/lobby" className="side-link" activeProps={{ 'aria-current': 'page' }}
       data-testid={close ? "mobile-nav-lobby" : "nav-lobby"} title="对战大厅" onClick={close}><Icon name="grid"/><span>对战大厅</span></Link>
