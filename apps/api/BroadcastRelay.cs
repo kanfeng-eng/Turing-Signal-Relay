@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using TuringSignalRelay.Evaluation;
 
@@ -33,6 +34,17 @@ public static class BroadcastRelay
     })
     {
         Timeout = TimeSpan.FromSeconds(45)
+    };
+
+    private static readonly HttpClient MediaClient = new(new HttpClientHandler
+    {
+        UseCookies = false,
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        AutomaticDecompression = DecompressionMethods.None
+    })
+    {
+        Timeout = TimeSpan.FromMinutes(10)
     };
 
     private static readonly Regex KeyPattern = new(@"^[A-Z0-9-]+-[1-9][0-9]*-[12]$", RegexOptions.Compiled);
@@ -129,6 +141,7 @@ public static class BroadcastRelay
             || subPath.StartsWith("cinema/", StringComparison.Ordinal)
             || subPath.StartsWith("observer/", StringComparison.Ordinal)
             || subPath.StartsWith("assets/", StringComparison.Ordinal)
+            || subPath.StartsWith("media/", StringComparison.Ordinal)
             || subPath.StartsWith("data/", StringComparison.Ordinal)
             || subPath.StartsWith("api/matches/", StringComparison.Ordinal);
     }
@@ -230,7 +243,55 @@ public static class BroadcastRelay
             }
         }).RequireAuthorization(p => p.RequireRole("Judge"));
 
-        // 3. Formal Website-Authenticated Reverse Proxy for /desk (Judge = full control, BroadcastScreen = strict read-only screen).
+        // 3. Dedicated streaming upload route for Judge external media (MP4/PPT PNGs/PDF, up to 200 MiB).
+        app.MapPost("/desk/media/upload", async (HttpContext ctx, ContestPaths paths) =>
+        {
+            if (ctx.User.Identity?.IsAuthenticated != true || !ctx.User.IsInRole("Judge"))
+            {
+                ctx.Response.StatusCode = ctx.User.Identity?.IsAuthenticated == true
+                    ? StatusCodes.Status403Forbidden
+                    : StatusCodes.Status401Unauthorized;
+                return;
+            }
+            if (!IsSameOriginPost(ctx))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+            if (!TryGetActiveDeskPort(ctx, paths, out int port, out string activeMode))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+            string? proxySecret = GetConfiguredSecret("TSR_DESK_PROXY_SECRET");
+            if (proxySecret == null)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+            var sizeFeature = ctx.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (sizeFeature != null && !sizeFeature.IsReadOnly)
+                sizeFeature.MaxRequestBodySize = 205L * 1024 * 1024;
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/media/upload");
+            req.Headers.Host = $"127.0.0.1:{port}";
+            req.Headers.TryAddWithoutValidation("Origin", $"http://127.0.0.1:{port}");
+            req.Headers.TryAddWithoutValidation("X-Desk", "1");
+            req.Headers.TryAddWithoutValidation("X-Tsr-Proxy-Secret", proxySecret);
+            req.Headers.TryAddWithoutValidation("X-Tsr-Verified-Role", "judge");
+            req.Headers.TryAddWithoutValidation("X-Tsr-Verified-User", ctx.User.Identity?.Name ?? "");
+            req.Headers.TryAddWithoutValidation("X-Tsr-Desk-Base", "/desk");
+            req.Headers.TryAddWithoutValidation("X-Tsr-Desk-Mode", activeMode);
+            req.Content = new StreamContent(ctx.Request.Body);
+            if (!string.IsNullOrEmpty(ctx.Request.ContentType))
+                req.Content.Headers.TryAddWithoutValidation("Content-Type", ctx.Request.ContentType);
+            if (ctx.Request.ContentLength.HasValue)
+                req.Content.Headers.ContentLength = ctx.Request.ContentLength.Value;
+
+            await ForwardResponseAsync(ctx, req, forwardCookies: false, client: MediaClient);
+        });
+
+        // 3b. Formal Website-Authenticated Reverse Proxy for /desk (Judge = full control, BroadcastScreen = strict read-only screen).
         app.Map("/desk/{**subPath}", async (HttpContext ctx, ContestPaths paths, string? subPath) =>
         {
             await ProxyDeskAsync(ctx, paths, subPath ?? "");
@@ -384,6 +445,10 @@ public static class BroadcastRelay
             req.Headers.TryAddWithoutValidation("If-None-Match", inm.ToArray());
         if (ctx.Request.Headers.TryGetValue("Accept", out var acc))
             req.Headers.TryAddWithoutValidation("Accept", acc.ToArray());
+        if (ctx.Request.Headers.TryGetValue("Range", out var rng))
+            req.Headers.TryAddWithoutValidation("Range", rng.ToArray());
+        if (ctx.Request.Headers.TryGetValue("If-Range", out var irng))
+            req.Headers.TryAddWithoutValidation("If-Range", irng.ToArray());
 
         // Inject server-verified identity headers (never trusted from browser!).
         req.Headers.TryAddWithoutValidation("X-Tsr-Proxy-Secret", proxySecret);
@@ -392,7 +457,8 @@ public static class BroadcastRelay
         req.Headers.TryAddWithoutValidation("X-Tsr-Desk-Base", "/desk");
         req.Headers.TryAddWithoutValidation("X-Tsr-Desk-Mode", activeMode);
 
-        await ForwardResponseAsync(ctx, req, forwardCookies: false);
+        bool longStream = subPath.StartsWith("media/file/", StringComparison.Ordinal) || subPath.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase);
+        await ForwardResponseAsync(ctx, req, forwardCookies: false, client: longStream ? MediaClient : ProxyClient);
     }
 
     private static async Task ProxyAudienceAsync(HttpContext ctx, ContestPaths paths, string targetPath)
@@ -453,11 +519,11 @@ public static class BroadcastRelay
         await ForwardResponseAsync(ctx, req, forwardCookies: true);
     }
 
-    private static async Task ForwardResponseAsync(HttpContext ctx, HttpRequestMessage req, bool forwardCookies)
+    private static async Task ForwardResponseAsync(HttpContext ctx, HttpRequestMessage req, bool forwardCookies, HttpClient? client = null)
     {
         try
         {
-            using var resp = await ProxyClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted);
+            using var resp = await (client ?? ProxyClient).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted);
             ctx.Response.StatusCode = (int)resp.StatusCode;
             foreach (var h in resp.Headers)
             {
