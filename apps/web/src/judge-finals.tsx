@@ -10,12 +10,15 @@ import {
   controlJudgeFinalsHotfix,
   getJudgeDeskMode,
   getJudgeFinalsOverview,
+  getJudgePracticeAccess,
   proxyUploadJudgeFinalsHotfix,
   saveJudgeFinalsConfig,
   setJudgeDeskMode,
+  setJudgePracticeAccess,
   updateJudgeFinalsTeam,
   uploadJudgeFinalsReplayPack,
 } from './finals-api'
+import type { JudgePracticeAccessMode } from './finals-api'
 import { Button, ErrorNotice, Icon, Panel, Pending } from './ui'
 import './finals.css'
 
@@ -66,6 +69,31 @@ export function JudgeFinalsPanel({ session }: { session: Session }) {
       setErrMsg('')
       setToast(res.mode === 'rehearsal' ? '导播台已切入【彩排模式】（完全隔离正式库，可放心演练）。' : '导播台已切回【正式模式】（直连八强封版与正式评测）。')
       await qc.invalidateQueries({ queryKey: deskModeKey })
+    },
+    onError: e => {
+      setToast('')
+      setErrMsg(partyError(e))
+    },
+  })
+  const practiceAccessKey = ['judge-finals-practice-access'] as const
+  const practiceAccessQ = useQuery({
+    queryKey: practiceAccessKey,
+    queryFn: ({ signal }) => getJudgePracticeAccess(signal),
+    enabled: session.isJudge,
+    refetchInterval: collapsed ? false : 10000,
+  })
+  const practiceAccessMut = useMutation({
+    mutationFn: (mode: JudgePracticeAccessMode) => setJudgePracticeAccess(mode),
+    onSuccess: async res => {
+      setErrMsg('')
+      setToast(
+        res.mode === 'finalists_only'
+          ? '已切为【仅八强可对战】：非八强选手全部禁止对局，决赛八强可随时自测/对战官方AI。'
+          : res.mode === 'lock_all'
+            ? '已切为【全员暂停练习】：100% 算力仅用于正式决赛局与四强热修烟测。'
+            : '已切为【全站恢复开放】：所有选手已恢复自由练习与代码提交。',
+      )
+      await qc.invalidateQueries({ queryKey: practiceAccessKey })
     },
     onError: e => {
       setToast('')
@@ -282,6 +310,54 @@ export function JudgeFinalsPanel({ session }: { session: Session }) {
                           : '切回正式模式（正式比赛）'}
                     </Button>
                   )}
+                </div>
+              </div>
+            )}
+
+            {practiceAccessQ.data && (
+              <div className="fn-judge-section">
+                <h3>全站练习与对局算力权限（随时一键切换）</h3>
+                <p className="fn-compact-meta">
+                  正式决赛局（Kind=finals）、四强热修编译与 30s 烟测永远自动插队最前；此开关控制常规练习/自测/官方AI/游乐场对局权限。
+                </p>
+                <div className="fn-actions">
+                  <span
+                    className={`fn-pill ${
+                      practiceAccessQ.data.mode === 'finalists_only'
+                        ? 'fn-pill-ok'
+                        : practiceAccessQ.data.mode === 'lock_all'
+                          ? 'fn-pill-hot'
+                          : 'fn-pill-info'
+                    }`}
+                  >
+                    当前：
+                    {practiceAccessQ.data.mode === 'finalists_only'
+                      ? '仅八强可对战（非八强已拦截）'
+                      : practiceAccessQ.data.mode === 'lock_all'
+                        ? '全员暂停练习（仅正式赛与烟测）'
+                        : '全站自由开放'}
+                  </span>
+                  <Button
+                    variant={practiceAccessQ.data.mode === 'finalists_only' ? 'primary' : 'secondary'}
+                    disabled={practiceAccessMut.isPending || practiceAccessQ.data.mode === 'finalists_only'}
+                    onClick={() => practiceAccessMut.mutate('finalists_only')}
+                  >
+                    仅八强可对战（推荐）
+                  </Button>
+                  <Button
+                    variant={practiceAccessQ.data.mode === 'lock_all' ? 'primary' : 'secondary'}
+                    disabled={practiceAccessMut.isPending || practiceAccessQ.data.mode === 'lock_all'}
+                    onClick={() => practiceAccessMut.mutate('lock_all')}
+                  >
+                    全员暂停练习
+                  </Button>
+                  <Button
+                    variant={practiceAccessQ.data.mode === 'open_all' ? 'primary' : 'secondary'}
+                    disabled={practiceAccessMut.isPending || practiceAccessQ.data.mode === 'open_all'}
+                    onClick={() => practiceAccessMut.mutate('open_all')}
+                  >
+                    全站恢复开放
+                  </Button>
                 </div>
               </div>
             )}

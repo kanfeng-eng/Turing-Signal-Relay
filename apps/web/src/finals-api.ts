@@ -251,3 +251,19 @@ export const getJudgeDeskMode = (signal?: AbortSignal) =>
 
 export const setJudgeDeskMode = (mode: 'live' | 'rehearsal') =>
   finalsPost<JudgeDeskMode>('/api/judge/finals/desk-mode', { mode })
+
+export type JudgePracticeAccessMode = 'finalists_only' | 'lock_all' | 'open_all'
+
+export type JudgePracticeAccess = {
+  mode: JudgePracticeAccessMode
+  paused: boolean
+  allowFinalistsPractice: boolean
+  blockSubmissions: boolean
+  message: string
+}
+
+export const getJudgePracticeAccess = (signal?: AbortSignal) =>
+  partyGet<JudgePracticeAccess>('/api/judge/finals/practice-access', signal)
+
+export const setJudgePracticeAccess = (mode: JudgePracticeAccessMode) =>
+  finalsPost<JudgePracticeAccess>('/api/judge/finals/practice-access', { mode })

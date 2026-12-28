@@ -11,6 +11,7 @@ namespace TuringSignalRelay.Platform;
 public sealed record FinalsLockInitialRequest(string SubmissionId);
 public sealed record FinalsRevertRequest(bool RevertToBaseline);
 public sealed record FinalsBindReplayRequest(string FileName, string? Note);
+public sealed record FinalsPracticeAccessRequest(string Mode);
 
 internal static class FinalsPortalApi
 {
@@ -332,6 +333,68 @@ internal static class FinalsPortalApi
             ctx.Response.Headers.CacheControl = "private, no-store";
             var (_, payload) = await svc.BuildExportsAsync(db, ctx.RequestAborted);
             return Results.Ok(payload);
+        });
+
+        judge.MapGet("/practice-access", (HttpContext ctx, ContestPaths paths) =>
+        {
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            var cfg = PracticeQuotaGuard.ReadFreezeConfig(paths);
+            return Results.Ok(new
+            {
+                mode = PracticeQuotaGuard.DescribePracticeAccessMode(cfg),
+                paused = cfg.Paused,
+                allowFinalistsPractice = cfg.AllowFinalistsPractice,
+                blockSubmissions = cfg.BlockSubmissions,
+                message = cfg.Message ?? ""
+            });
+        });
+
+        judge.MapPost("/practice-access", async (
+            FinalsPracticeAccessRequest req,
+            HttpContext ctx,
+            IAntiforgery csrf,
+            ContestPaths paths) =>
+        {
+            if (!await csrf.IsRequestValidAsync(ctx))
+                return Results.BadRequest(new { error = "请刷新页面后重试。" });
+            string mode = (req.Mode ?? "").Trim().ToLowerInvariant();
+            if (mode is not ("finalists_only" or "lock_all" or "open_all"))
+                return Results.BadRequest(new { error = "无效的对局权限模式。" });
+
+            var cfg = PracticeQuotaGuard.ReadFreezeConfig(paths);
+            if (mode == "finalists_only")
+            {
+                cfg.Paused = true;
+                cfg.AllowFinalistsPractice = true;
+                cfg.BlockSubmissions = true;
+                cfg.Message = "当前为总决赛保障时段，仅开放决赛八强队伍进行练习与自测对局；非八强暂暂停对局以保障赛事算力。";
+                cfg.SubmissionMessage = "常规代码提交已封板。晋级总决赛四强队伍在中场热修窗口开启后，请通过左侧「总决赛专区」提交热修版本。";
+            }
+            else if (mode == "lock_all")
+            {
+                cfg.Paused = true;
+                cfg.AllowFinalistsPractice = false;
+                cfg.BlockSubmissions = true;
+                cfg.Message = "总决赛正式评测进行中，全站已暂时暂停练习与自测对局，全力保障正式赛与四强热修烟测。";
+                cfg.SubmissionMessage = "常规代码提交已封板。晋级总决赛四强队伍在中场热修窗口开启后，请通过左侧「总决赛专区」提交热修版本。";
+            }
+            else
+            {
+                cfg.Paused = false;
+                cfg.AllowFinalistsPractice = true;
+                cfg.BlockSubmissions = false;
+                cfg.Message = "";
+                cfg.SubmissionMessage = "";
+            }
+            PracticeQuotaGuard.WriteFreezeConfig(paths, cfg);
+            return Results.Ok(new
+            {
+                mode = PracticeQuotaGuard.DescribePracticeAccessMode(cfg),
+                paused = cfg.Paused,
+                allowFinalistsPractice = cfg.AllowFinalistsPractice,
+                blockSubmissions = cfg.BlockSubmissions,
+                message = cfg.Message ?? ""
+            });
         });
     }
 

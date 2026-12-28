@@ -40,7 +40,9 @@ internal sealed class EvaluationQueue(ContestDb db)
     }
 
     static IOrderedQueryable<ContestMatch> Order(IQueryable<ContestMatch> query, DateTime yieldCutoff) =>
-        query.OrderBy(x=>x.EventName==OfficialAiOperations.EvoHuntEvent&&x.CreatedUtc>yieldCutoff).ThenBy(x=>x.ScheduledUtc??x.CreatedUtc).ThenBy(x=>x.CreatedUtc).ThenBy(x=>x.Id);
+        query.OrderBy(x=>x.EventName!="finals-hotfix-smoke")
+            .ThenBy(x=>x.EventName==OfficialAiOperations.EvoHuntEvent&&x.CreatedUtc>yieldCutoff)
+            .ThenBy(x=>x.ScheduledUtc??x.CreatedUtc).ThenBy(x=>x.CreatedUtc).ThenBy(x=>x.Id);
 
     IQueryable<ContestMatch> Live(ContestMatch match)=>db.Matches.Where(x=>x.Id==match.Id && x.Status=="running" &&
         x.Attempts==match.Attempts && x.ResultDirectory==match.ResultDirectory);
